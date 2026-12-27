@@ -9,10 +9,10 @@ npm install
 npm run dev
 ```
 
-| Command | Purpose |
-|---|---|
-| `npm run check` | Lint, type check, test and build |
-| `npm run format` | Format the code |
+| Command          | Purpose                          |
+| ---------------- | -------------------------------- |
+| `npm run check`  | Lint, type check, test and build |
+| `npm run format` | Format the code                  |
 
 ## Documentation
 
