@@ -13,6 +13,7 @@ npm run dev
 | `npm run format` | Format code                        |
 
 - [Tech stack](docs/TECH_STACK.md)
+- [Quy tắc làm việc](CONTRIBUTING.md)
 - [Nguyên tắc dự án](.specify/memory/constitution.md)
 
 Không commit file sao lưu, khóa mã hóa hoặc dữ liệu khách thuê.
