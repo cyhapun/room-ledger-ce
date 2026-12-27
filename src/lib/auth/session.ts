@@ -21,7 +21,9 @@ export function getAuth(): Auth {
 export type CurrentUser = { id: string; name: string; role: Role };
 
 export async function getCurrentUser(): Promise<CurrentUser | null> {
-  const session = await getAuth().api.getSession({ headers: await headers() });
+  // Read headers first: it marks the page as dynamic, so builds never get here.
+  const requestHeaders = await headers();
+  const session = await getAuth().api.getSession({ headers: requestHeaders });
   if (!session) {
     return null;
   }
