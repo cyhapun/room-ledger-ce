@@ -4,15 +4,22 @@ A rewrite of `rental_management`, an app for running a rental house: rooms, tena
 
 ## Development
 
+Requires Node.js 26. The local database is PostgreSQL embedded in Node, so nothing else needs to be installed.
+
 ```bash
 npm install
+cp .env.example .env.local   # then set BETTER_AUTH_SECRET
+npm run db:dev               # keep running in its own terminal
+npm run db:migrate
+npm run create-admin -- <username>
 npm run dev
 ```
 
-| Command          | Purpose                          |
-| ---------------- | -------------------------------- |
-| `npm run check`  | Lint, type check, test and build |
-| `npm run format` | Format the code                  |
+| Command               | Purpose                                  |
+| --------------------- | ---------------------------------------- |
+| `npm run check`       | Lint, type check, test and build         |
+| `npm run db:generate` | Create a migration after a schema change |
+| `npm run format`      | Format the code                          |
 
 ## Documentation
 
