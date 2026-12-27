@@ -12,6 +12,7 @@ These rules apply to people and AI agents alike.
 - Never commit directly to `main`. Every feature or fix gets its own branch, created from the latest `main`.
 - Name branches `<type>/<short-description>`, lowercase and hyphenated.
 - Features with a Spec Kit specification include its number: `feat/001-auth`.
+- Keep merged branches, both on GitHub and locally. Do not delete them.
 
 | Type       | Use for                                  | Example                        |
 | ---------- | ---------------------------------------- | ------------------------------ |
