@@ -8,14 +8,14 @@
 - Tên nhánh bằng tiếng Anh, chữ thường, nối bằng dấu gạch ngang: `<type>/<short-description>`.
 - Tính năng có đặc tả Spec Kit thì thêm số của đặc tả: `feat/001-auth`.
 
-| Loại | Dùng khi | Ví dụ |
-|---|---|---|
-| `feat` | Thêm tính năng | `feat/001-auth` |
-| `fix` | Sửa lỗi | `fix/duplicate-invoice` |
-| `refactor` | Đổi cấu trúc code, giữ nguyên hành vi | `refactor/billing-service` |
-| `docs` | Chỉ sửa tài liệu | `docs/contribution-guidelines` |
-| `test` | Chỉ thêm hoặc sửa test | `test/settlement-cases` |
-| `chore` | Cấu hình, công cụ, thư viện | `chore/upgrade-next` |
+| Loại       | Dùng khi                              | Ví dụ                          |
+| ---------- | ------------------------------------- | ------------------------------ |
+| `feat`     | Thêm tính năng                        | `feat/001-auth`                |
+| `fix`      | Sửa lỗi                               | `fix/duplicate-invoice`        |
+| `refactor` | Đổi cấu trúc code, giữ nguyên hành vi | `refactor/billing-service`     |
+| `docs`     | Chỉ sửa tài liệu                      | `docs/contribution-guidelines` |
+| `test`     | Chỉ thêm hoặc sửa test                | `test/settlement-cases`        |
+| `chore`    | Cấu hình, công cụ, thư viện           | `chore/upgrade-next`           |
 
 ## Commit
 
