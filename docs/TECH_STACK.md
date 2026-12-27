@@ -1,40 +1,41 @@
-# Tech stack
+# Tech Stack
 
-Chốt ngày 28/12/2026. Các phiên bản dưới đây đã được cài chung và build thử thành công với TypeScript 7 và Node 26. Đăng nhập, database và AI mới chỉ thử ở mức biên dịch, chưa kết nối dịch vụ thật.
+Decided on 2026-12-28. These versions were installed together and built successfully with TypeScript 7 and Node 26.
 
-| Lớp              | Lựa chọn                               | Phiên bản       | Trạng thái                   |
-| ---------------- | -------------------------------------- | --------------- | ---------------------------- |
-| Runtime          | Node.js LTS                            | 26.x            | Đã có                        |
-| Ngôn ngữ         | TypeScript, chế độ strict              | 7.1.2           | Đã có                        |
-| Web              | Next.js App Router, React              | 16.5.3, 19.3.1  | Đã có                        |
-| Giao diện        | Tailwind CSS                           | 4.3.5           | Đã có                        |
-| Lint, format     | Biome                                  | 2.6.12          | Đã có                        |
-| Unit test        | Vitest                                 | 5.1.2           | Đã có                        |
-| Quy trình        | Spec Kit                               | 1.5.1           | Đã có                        |
-| Component        | shadcn/ui                              | 4.24.1          | Thêm ở màn hình đầu tiên     |
-| Kiểm tra dữ liệu | Zod                                    | 4.6.7           | Thêm ở `001-auth`            |
-| Database         | PostgreSQL trên Neon, Singapore        |                 | Thêm ở `001-auth`            |
-| ORM, migration   | Drizzle ORM, drizzle-kit               | 0.45.4, 0.31.11 | Thêm ở `001-auth`            |
-| Đăng nhập        | Better Auth                            | 1.7.32          | Thêm ở `001-auth`            |
-| Test giao diện   | Playwright                             | 1.66.1          | Thêm ở `001-auth`            |
-| Chatbot          | `@anthropic-ai/sdk`, `claude-opus-5-6` | 1.25.0          | Thêm ở `010-assistant-query` |
-| Hosting          | Vercel, Singapore                      |                 | Thêm khi triển khai          |
+| Layer              | Choice                                 | Version         | Status                              |
+| ------------------ | -------------------------------------- | --------------- | ----------------------------------- |
+| Runtime            | Node.js LTS                            | 26.x            | Installed                           |
+| Language           | TypeScript, strict mode                | 7.1.2           | Installed                           |
+| Web                | Next.js App Router, React              | 16.5.3, 19.3.1  | Installed                           |
+| Styling            | Tailwind CSS                           | 4.3.5           | Installed                           |
+| Lint and format    | Biome                                  | 2.6.12          | Installed                           |
+| Unit tests         | Vitest                                 | 5.1.2           | Installed                           |
+| CI                 | GitHub Actions                         |                 | Installed                           |
+| Workflow           | Spec Kit                               | 1.5.1           | Installed                           |
+| Components         | shadcn/ui                              | 4.24.1          | Added with the first real screen    |
+| Validation         | Zod                                    | 4.6.7           | Added with `001-auth`               |
+| Database           | PostgreSQL on Neon, Singapore          |                 | Added with `001-auth`               |
+| ORM and migrations | Drizzle ORM, drizzle-kit               | 0.45.4, 0.31.11 | Added with `001-auth`               |
+| Authentication     | Better Auth                            | 1.7.32          | Added with `001-auth`               |
+| Browser tests      | Playwright                             | 1.66.1          | Added when there are flows to cover |
+| Chatbot            | `@anthropic-ai/sdk`, `claude-opus-5-6` | 1.25.0          | Added with `010-assistant-query`    |
+| Hosting            | Vercel, Singapore                      |                 | Added at deployment                 |
 
-Thư viện chỉ được cài khi có tính năng dùng tới, để không lặp lại tình trạng khai báo mà không dùng của bản cũ.
+A library is installed only when a feature uses it. The legacy app declared several it never imported.
 
-## Lưu ý
+## Notes
 
-- **npm** là trình quản lý gói duy nhất. Không thêm lockfile khác.
-- **Next.js** phải từ 16.5.2 trở lên vì bản vá bảo mật tháng 12/2026.
-- **Drizzle** dùng nhánh 0.45 ổn định. Chỉ lên 1.0 khi có bản chính thức.
-- **drizzle-kit** kéo theo một bản esbuild cũ có cảnh báo mức trung bình trong `npm audit`. Đây là công cụ lúc phát triển, không nằm trong app chạy thật.
-- **Vercel Hobby** chỉ cho mục đích phi thương mại. Khi chạy thật cho việc thu tiền trọ, dự trù gói Pro $20 mỗi tháng.
+- **npm** is the only package manager. Do not add another lockfile.
+- **Next.js** must stay at 16.5.2 or later for the December 2026 security fixes.
+- **Drizzle** stays on the stable 0.45 line until 1.0 is released.
+- **drizzle-kit** pulls in an old esbuild that `npm audit` reports as moderate. It is a development tool and is not part of the deployed app.
+- **Vercel Hobby** is limited to non-commercial use. Budget for Pro, $20 per month, before using the app to collect rent.
 
-## Đã loại
+## Rejected
 
-| Lựa chọn        | Lý do                                                                 |
-| --------------- | --------------------------------------------------------------------- |
-| Rust            | Mạnh về hiệu năng, trong khi app chủ yếu là form và tính tiền         |
-| Ruby on Rails   | Phù hợp loại app này, nhưng thêm một ngôn ngữ mới bên cạnh JavaScript |
-| FastAPI + React | Hai ứng dụng và hai bộ kiểu dữ liệu phải bảo trì                      |
-| MongoDB         | Dữ liệu là quan hệ, cần khóa ngoại, unique và transaction             |
+| Option             | Reason                                                                             |
+| ------------------ | ---------------------------------------------------------------------------------- |
+| Rust               | Its strength is performance; this app is mostly forms and billing rules            |
+| Ruby on Rails      | A good fit for this kind of app, but adds a language next to JavaScript            |
+| FastAPI with React | Two applications and two sets of types to maintain                                 |
+| MongoDB            | The data is relational and needs foreign keys, unique constraints and transactions |

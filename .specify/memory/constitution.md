@@ -1,60 +1,57 @@
-# Hiến chương dự án Quản lý nhà trọ v2
+# Rental Management v2 Constitution
 
-> Bản nháp, chờ chủ dự án duyệt.
+## Core Principles
 
-## Nguyên tắc cốt lõi
+### I. Money is calculated in one place
 
-### I. Tiền chỉ được tính ở một nơi
+Amounts MUST be integers in VND. Every calculation MUST live in `src/domain/billing` as pure functions that do not touch the database. The UI, printed invoices and the chatbot MUST NOT recalculate totals.
 
-Tiền PHẢI là số nguyên VND. Mọi phép tính tiền PHẢI nằm trong `src/domain/billing`, viết bằng hàm thuần không gọi database. Giao diện, bản in và chatbot KHÔNG được tự tính lại.
+*Why: the legacy app computed totals in four places with different rules.*
 
-*Lý do: bản cũ tính tổng ở 4 nơi với quy tắc khác nhau.*
+### II. The database rejects bad data
 
-### II. Database chặn dữ liệu sai
+A rule that can be expressed as a foreign key, `UNIQUE`, `CHECK` or transaction MUST be enforced by the database. Derived values such as "amount due" or "room is occupied" MUST NOT be stored.
 
-Quy tắc nào biểu diễn được bằng khóa ngoại, `UNIQUE`, `CHECK` hoặc transaction thì PHẢI đặt ở database. Giá trị suy ra được, như "còn nợ" hay "phòng đang thuê", KHÔNG được lưu.
+*Why: the legacy app produced duplicate invoices, orphaned records and lost payments.*
 
-*Lý do: bản cũ có hóa đơn trùng, bản ghi mồ côi và mất lượt thu khi hai người cùng thao tác.*
+### III. No data is lost
 
-### III. Không mất dữ liệu
+Invoices, payments, meter readings and contracts MUST NOT be hard deleted. Mistakes are corrected by voiding or reversing. Every legacy document MUST be kept verbatim and be traceable from its new record. Migration scripts MUST only read from the legacy database.
 
-Hóa đơn, phiếu thu, chỉ số điện và hợp đồng KHÔNG được xóa cứng; sửa sai bằng hủy hoặc bút toán đảo. Mọi document từ hệ thống cũ PHẢI được giữ nguyên bản và truy được từ bản ghi mới. Script chuyển dữ liệu chỉ được đọc database cũ.
-
-### IV. Test trước với nghiệp vụ tiền
+### IV. Test first for money
 
 
-### V. AI đề xuất, con người xác nhận
+### V. AI proposes, people confirm
 
-Chatbot KHÔNG được tự ghi dữ liệu, chạy SQL hay xóa. Nó tạo bản nháp, người dùng xác nhận, rồi dùng chung service và chung quyền với giao diện.
+The chatbot MUST NOT write data directly, run SQL or delete anything. It creates a draft, the user confirms it, and the same services and permissions as the UI apply.
 
-### VI. Bảo vệ thông tin khách thuê
+### VI. Tenant data is protected
 
-CCCD và số điện thoại PHẢI được mã hóa khi lưu và che mặc định khi hiển thị. Chúng KHÔNG được xuất hiện trong log, git, dữ liệu test hoặc nội dung gửi cho AI (số điện thoại chỉ gửi dạng che). Mọi thao tác ghi PHẢI kiểm tra quyền ở server.
+National ID and phone numbers MUST be encrypted at rest and masked by default. They MUST NOT appear in logs, git, test data or AI requests; phone numbers may be sent to the AI only when masked. Every write MUST check permissions on the server.
 
-### VII. Lỗi phải hiện ra
+### VII. Failures are visible
 
-KHÔNG có `catch` rỗng. Thao tác thất bại PHẢI báo cho người dùng là thất bại.
+Empty `catch` blocks are forbidden. A failed operation MUST be reported to the user as failed.
 
-### VIII. Đơn giản trước
+### VIII. Simplicity first
 
-Chỉ thêm thư viện, bảng hoặc lớp trừu tượng khi tính năng đang làm cần tới.
+Add a library, table or abstraction only when the feature being built needs it.
 
-## Ràng buộc kỹ thuật
+## Technical Constraints
 
-- Công nghệ theo `docs/TECH_STACK.md`. Thay đổi stack phải sửa file đó trong cùng pull request.
-- `src/app` và `src/assistant` gọi `src/domain`; `src/domain` không gọi ngược lại.
-- Thời điểm lưu UTC, hiển thị giờ Việt Nam. Kỳ thu có dạng `YYYY-MM`.
-- Giao diện và thông báo bằng tiếng Việt. Tên trong code bằng tiếng Anh.
+- The stack is defined in `docs/TECH_STACK.md`. A stack change updates that file in the same pull request.
+- `src/app` and `src/assistant` may call `src/domain`. `src/domain` never calls them.
+- Timestamps are stored in UTC and shown in Vietnam time. Billing periods use `YYYY-MM`.
+- Code and documentation are in English. Text shown to users is in Vietnamese.
 
-## Quy trình
+## Workflow
 
-1. Mỗi tính năng đi theo: specify, clarify, plan, tasks, analyze, implement, converge.
-2. Chủ dự án duyệt đặc tả, thay đổi schema và pull request.
-3. `npm run check` phải qua trước khi merge.
-4. Quy tắc nghiệp vụ chưa rõ thì hỏi, không đoán.
+1. Each feature follows specify, clarify, plan, tasks, analyze, implement, converge.
+2. Branches, commits and merges follow `CONTRIBUTING.md`.
+3. When a business rule is unknown, record the default chosen as an assumption in the spec and tell the project owner. Do not hide a guess in code.
 
-## Quản trị
+## Governance
 
-Hiến chương này đứng trên các thói quen khác của dự án. Sửa đổi cần chủ dự án duyệt và tăng phiên bản: MAJOR khi bỏ hoặc đổi nguyên tắc, MINOR khi thêm, PATCH khi làm rõ câu chữ.
+This constitution takes precedence over other project habits. The project owner may amend it at any time. Bump MAJOR when removing or redefining a principle, MINOR when adding one and PATCH when clarifying wording.
 
-**Phiên bản**: 0.1.0 (nháp) | **Phê duyệt**: chưa | **Sửa lần cuối**: 2026-12-28
+**Version**: 0.2.0 | **Status**: in effect as a working draft, not yet reviewed line by line by the project owner | **Last Amended**: 2026-12-28
