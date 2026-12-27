@@ -1,0 +1,53 @@
+import { headers } from "next/headers";
+import { redirect } from "next/navigation";
+import { getDatabase } from "@/db/client";
+import { getEnv } from "@/lib/env";
+import { type Auth, createAuth } from "./auth";
+import { hasPermission, type Permission, type Role } from "./permissions";
+
+let auth: Auth | undefined;
+
+export function getAuth(): Auth {
+  if (!auth) {
+    const env = getEnv();
+    auth = createAuth(getDatabase(), {
+      secret: env.BETTER_AUTH_SECRET,
+      baseURL: env.BETTER_AUTH_URL,
+    });
+  }
+  return auth;
+}
+
+export type CurrentUser = { id: string; name: string; role: Role };
+
+export async function getCurrentUser(): Promise<CurrentUser | null> {
+  const session = await getAuth().api.getSession({ headers: await headers() });
+  if (!session) {
+    return null;
+  }
+  const { id, name, role } = session.user;
+  return { id, name, role: role as Role };
+}
+
+/** For pages: sends visitors without a session to the sign-in page. */
+export async function requireUser(): Promise<CurrentUser> {
+  return (await getCurrentUser()) ?? redirect("/login");
+}
+
+export class ForbiddenError extends Error {
+  constructor(permission: Permission) {
+    super(`Missing permission: ${permission}`);
+    this.name = "ForbiddenError";
+  }
+}
+
+/** For every write: call before touching data. */
+export async function requirePermission(
+  permission: Permission,
+): Promise<CurrentUser> {
+  const currentUser = await requireUser();
+  if (!hasPermission(currentUser.role, permission)) {
+    throw new ForbiddenError(permission);
+  }
+  return currentUser;
+}
