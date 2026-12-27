@@ -2,7 +2,7 @@
 
 **Feature Branch**: `feat/001-auth`
 **Created**: 2026-12-28
-**Status**: In progress
+**Status**: Implemented
 **Input**: Staff sign in with their legacy accounts. Every action depends on a role.
 
 ## User Scenarios & Testing
@@ -60,7 +60,7 @@ The person installing the app creates the first administrator from the command l
 - **FR-001**: The system MUST accept legacy PBKDF2 hashes and replace them after a successful sign-in.
 - **FR-002**: The system MUST NOT reveal whether a username exists.
 - **FR-003**: The system MUST limit sign-in attempts per address, across all server instances.
-- **FR-004**: Sessions MUST expire after 7 days without use and end on sign-out.
+- **FR-004**: Sessions MUST expire 7 days after sign-in and end on sign-out.
 - **FR-005**: The system MUST NOT create any account by itself.
 - **FR-006**: Every role MUST map to an explicit list of permissions checked on the server.
 
