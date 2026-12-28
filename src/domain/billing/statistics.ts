@@ -11,14 +11,20 @@ import { loadInvoices } from "./queries";
 export type DayAmount = { date: string; amount: number };
 export type Income = DayAmount & { contractId: string };
 
+export async function loadIncome(db: Database): Promise<Income[]> {
+  return incomeFromInvoices(await loadInvoices(db));
+}
+
 /**
  * Money earned from each contract, with the day in Vietnam. A deposit belongs to the tenant until
  * the settlement: then the part that covers what they owe is earned, and giving
  * back the rest is not a loss.
  */
-export async function loadIncome(db: Database): Promise<Income[]> {
+function incomeFromInvoices(
+  bills: Awaited<ReturnType<typeof loadInvoices>>,
+): Income[] {
   const income: Income[] = [];
-  for (const invoice of await loadInvoices(db)) {
+  for (const invoice of bills) {
     const { contractId } = invoice;
     const add = (time: Date, amount: number) =>
       income.push({ contractId, date: vietnamDate(time), amount });
