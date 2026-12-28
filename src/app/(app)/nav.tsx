@@ -1,6 +1,12 @@
 "use client";
 
-import { DoorOpen, type LucideIcon, Users, Zap } from "lucide-react";
+import {
+  DoorOpen,
+  FileSignature,
+  type LucideIcon,
+  Users,
+  Zap,
+} from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
@@ -8,6 +14,7 @@ import { cn } from "@/lib/utils";
 const ITEMS: { href: string; label: string; icon: LucideIcon }[] = [
   { href: "/rooms", label: "Phòng", icon: DoorOpen },
   { href: "/tenants", label: "Khách thuê", icon: Users },
+  { href: "/contracts", label: "Hợp đồng", icon: FileSignature },
   { href: "/prices", label: "Giá điện nước", icon: Zap },
 ];
 

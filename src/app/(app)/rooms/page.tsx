@@ -1,3 +1,4 @@
+import { FilterLinks } from "@/components/filter-links";
 import { LinkButton } from "@/components/link-button";
 import { PageHeader } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
@@ -14,7 +15,6 @@ import { getDatabase } from "@/db/client";
 import { listRooms } from "@/domain/rooms/service";
 import { canWrite, requireUser } from "@/lib/auth/session";
 import { formatMoney, formatNumber } from "@/lib/format";
-import { cn } from "@/lib/utils";
 
 const FILTERS = [
   { value: "all", label: "Tất cả" },
@@ -70,20 +70,7 @@ export default async function RoomsPage({ searchParams }: PageProps<"/rooms">) {
         {editable && <LinkButton href="/rooms/new">Thêm phòng</LinkButton>}
       </PageHeader>
 
-      <nav aria-label="Lọc phòng" className="flex flex-wrap gap-2">
-        {FILTERS.map(({ value, label }) => (
-          <LinkButton
-            key={value}
-            variant="outline"
-            size="sm"
-            href={value === "all" ? "/rooms" : `/rooms?status=${value}`}
-            aria-current={value === filter ? "true" : undefined}
-            className={cn(value === filter && "border-primary text-primary")}
-          >
-            {label}
-          </LinkButton>
-        ))}
-      </nav>
+      <FilterLinks path="/rooms" filters={FILTERS} current={filter} />
 
       {shown.length === 0 ? (
         <p className="text-muted-foreground">Không có phòng nào.</p>
@@ -108,7 +95,9 @@ export default async function RoomsPage({ searchParams }: PageProps<"/rooms">) {
                       {room.meterIndex !== null &&
                         `Số điện: ${formatNumber(room.meterIndex)}`}
                     </p>
-                    {editable && <EditLink room={room} />}
+                    {editable && (
+                      <Actions room={room} archived={filter === "archived"} />
+                    )}
                   </div>
                 </Card>
               </li>
@@ -148,8 +137,8 @@ export default async function RoomsPage({ searchParams }: PageProps<"/rooms">) {
                         formatNumber(room.meterIndex)}
                     </TableCell>
                     {editable && (
-                      <TableCell className="text-right">
-                        <EditLink room={room} />
+                      <TableCell>
+                        <Actions room={room} archived={filter === "archived"} />
                       </TableCell>
                     )}
                   </TableRow>
@@ -163,15 +152,26 @@ export default async function RoomsPage({ searchParams }: PageProps<"/rooms">) {
   );
 }
 
-function EditLink({ room }: { room: Room }) {
+function Actions({ room, archived }: { room: Room; archived: boolean }) {
   return (
-    <LinkButton
-      href={`/rooms/${room.id}`}
-      aria-label={`Sửa phòng ${room.number}`}
-      variant="outline"
-      size="sm"
-    >
-      Sửa
-    </LinkButton>
+    <div className="flex justify-end gap-2">
+      {room.status === "empty" && !archived && (
+        <LinkButton
+          href={`/contracts/new?room=${room.id}`}
+          aria-label={`Cho thuê phòng ${room.number}`}
+          size="sm"
+        >
+          Cho thuê
+        </LinkButton>
+      )}
+      <LinkButton
+        href={`/rooms/${room.id}`}
+        aria-label={`Sửa phòng ${room.number}`}
+        variant="outline"
+        size="sm"
+      >
+        Sửa
+      </LinkButton>
+    </div>
   );
 }
