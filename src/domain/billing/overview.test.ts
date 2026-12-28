@@ -9,7 +9,12 @@ import {
   previewMonthlyInvoice,
   voidInvoice,
 } from "./invoices";
-import { contractsToBill, findInvoice, listInvoices } from "./overview";
+import {
+  contractsToBill,
+  debtByContract,
+  findInvoice,
+  listInvoices,
+} from "./overview";
 import { recordPayment } from "./payments";
 import { contractInvoices, getInvoice } from "./queries";
 import { actor, addContract, payment } from "./testing";
@@ -141,5 +146,6 @@ describe("listInvoices", () => {
       due: 2_085_000,
     });
     expect(await findInvoice(db, "abc")).toBeUndefined();
+    expect(await debtByContract(db)).toEqual(new Map([[id, 4_085_000]]));
   });
 });

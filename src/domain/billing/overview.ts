@@ -1,7 +1,7 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "@/db/client";
-import { contracts, invoices } from "@/db/schema";
+import { contracts, invoices, meterReadings } from "@/db/schema";
 import { listContracts, loadContracts } from "@/domain/contracts/queries";
 import { billableMonths } from "./invoices";
 import { dueDate } from "./period";
@@ -20,8 +20,14 @@ export async function findInvoice(db: Database, id: string) {
     db,
     eq(contracts.id, invoice.contractId),
   );
+  const [reading] = invoice.readingId
+    ? await db
+        .select()
+        .from(meterReadings)
+        .where(eq(meterReadings.id, invoice.readingId))
+    : [];
   const debt = await outstandingDebt(db, invoice.contractId, invoice.id);
-  return { ...invoice, contract, otherDebt: debt.total };
+  return { ...invoice, contract, reading, otherDebt: debt.total };
 }
 
 export type InvoiceFilter = "open" | "month" | "all" | "void";
@@ -75,4 +81,20 @@ export async function contractsToBill(db: Database, period: string) {
         : [];
     })
     .sort((a, b) => a.dueOn.localeCompare(b.dueOn));
+}
+
+/** What each contract still owes. Contracts without debt are left out. */
+export async function debtByContract(
+  db: Database,
+): Promise<Map<string, number>> {
+  const debts = new Map<string, number>();
+  for (const { contractId, due } of await loadInvoices(
+    db,
+    isNull(invoices.voidedAt),
+  )) {
+    if (due > 0) {
+      debts.set(contractId, (debts.get(contractId) ?? 0) + due);
+    }
+  }
+  return debts;
 }
