@@ -50,6 +50,13 @@
       "when": 1798432239306,
       "tag": "0006_legacy_issues",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798432657530,
+      "tag": "0007_audit_entity_text",
+      "breakpoints": true
     }
   ]
 }

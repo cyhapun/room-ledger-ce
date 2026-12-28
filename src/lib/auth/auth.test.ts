@@ -21,11 +21,11 @@ beforeEach(async () => {
     secret: "test-secret-".repeat(4),
     baseURL: BASE_URL,
   });
-  await createAccount(db, {
-    username: "Admin",
-    password: "a long password",
-    role: "admin",
-  });
+  await createAccount(
+    db,
+    { id: null, source: "cli" },
+    { username: "Admin", password: "a long password", role: "admin" },
+  );
 });
 
 function post(path: string, body: object, headers: HeadersInit = {}) {

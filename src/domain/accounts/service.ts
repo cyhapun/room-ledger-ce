@@ -1,25 +1,59 @@
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, eq, isNotNull } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "@/db/client";
-import { account, user, userRole } from "@/db/schema";
+import { account, session, user, userRole } from "@/db/schema";
+import { type Actor, recordAudit } from "@/domain/audit/log";
+import { BusinessRuleError } from "@/domain/errors";
 import { hashPassword } from "@/lib/auth/password";
 
-export const newAccountSchema = z.object({
+export const PASSWORD_MIN = 10;
+const passwordSchema = z.string().min(PASSWORD_MIN).max(128);
+
+export const accountSchema = z.object({
   username: z.string().trim().min(1).max(100),
-  password: z.string().min(10).max(128),
   role: z.enum(userRole.enumValues),
 });
+export const newAccountSchema = accountSchema.extend({
+  password: passwordSchema,
+});
 
-export class UsernameTakenError extends Error {
+export class UsernameTakenError extends BusinessRuleError {
   constructor(username: string) {
-    super(`Username "${username}" is already in use`);
+    super(`Đã có tài khoản "${username}"`);
     this.name = "UsernameTakenError";
   }
 }
 
+const hasPassword = and(
+  eq(account.providerId, "credential"),
+  isNotNull(account.password),
+);
+const byName = new Intl.Collator("vi", { numeric: true });
+
+export async function listAccounts(db: Database) {
+  const rows = await db
+    .select({
+      id: user.id,
+      username: user.name,
+      role: user.role,
+      createdAt: user.createdAt,
+      credentialId: account.id,
+    })
+    .from(user)
+    .leftJoin(account, and(eq(account.userId, user.id), hasPassword));
+  return rows
+    .map(({ credentialId, ...row }) => ({
+      ...row,
+      /** Has no password, so nobody can sign in with it. */
+      locked: credentialId === null,
+    }))
+    .sort((a, b) => byName.compare(a.username, b.username));
+}
+
 export async function createAccount(
   db: Database,
+  actor: Actor,
   input: z.input<typeof newAccountSchema>,
 ): Promise<{ id: string }> {
   const { username, password, role } = newAccountSchema.parse(input);
@@ -31,10 +65,8 @@ export async function createAccount(
       .insert(user)
       .values({
         id,
-        name: username,
         email: `${id}@users.invalid`,
-        username: username.toLowerCase(),
-        displayUsername: username,
+        ...nameFields(username),
         role,
       })
       .onConflictDoNothing({ target: user.username })
@@ -42,15 +74,74 @@ export async function createAccount(
     if (!created) {
       throw new UsernameTakenError(username);
     }
-    await tx.insert(account).values({
-      id: randomUUID(),
-      accountId: id,
-      providerId: "credential",
-      userId: id,
-      password: passwordHash,
-    });
+    await tx.insert(account).values(credentialOf(id, passwordHash));
+    await recordAudit(tx, actor, "account.created", id, { username, role });
   });
   return { id };
+}
+
+export async function updateAccount(
+  db: Database,
+  actor: Actor,
+  id: string,
+  input: z.input<typeof accountSchema>,
+): Promise<void> {
+  const { username, role } = accountSchema.parse(input);
+  await db.transaction(async (tx) => {
+    const before = await lockUser(tx, id);
+    const fields = nameFields(username);
+    const [other] = await tx
+      .select({ id: user.id })
+      .from(user)
+      .where(eq(user.username, fields.username));
+    if (other && other.id !== id) {
+      throw new UsernameTakenError(username);
+    }
+    if (role !== "admin") {
+      await assertOtherAdministrator(tx, id);
+    }
+    await tx
+      .update(user)
+      .set({ ...fields, role })
+      .where(eq(user.id, id));
+    await recordAudit(tx, actor, "account.updated", id, {
+      before: { username: before.name, role: before.role },
+      after: { username, role },
+    });
+  });
+}
+
+/** Also unlocks the account. It has to sign in again everywhere. */
+export async function setPassword(
+  db: Database,
+  actor: Actor,
+  id: string,
+  password: string,
+): Promise<void> {
+  const passwordHash = await hashPassword(passwordSchema.parse(password));
+  await db.transaction(async (tx) => {
+    await lockUser(tx, id);
+    await signOut(tx, id);
+    await tx.insert(account).values(credentialOf(id, passwordHash));
+    await recordAudit(tx, actor, "account.password_set", id, {});
+  });
+}
+
+/**
+ * Takes away the password. The account itself stays, because the log of
+ * changes refers to it.
+ */
+export async function lockAccount(
+  db: Database,
+  actor: Actor,
+  id: string,
+): Promise<void> {
+  await db.transaction(async (tx) => {
+    await lockUser(tx, id);
+    await assertOtherAdministrator(tx, id);
+    await signOut(tx, id);
+    await recordAudit(tx, actor, "account.locked", id, {});
+  });
 }
 
 export async function hasAdministrator(db: Database): Promise<boolean> {
@@ -60,4 +151,65 @@ export async function hasAdministrator(db: Database): Promise<boolean> {
     .where(eq(user.role, "admin"))
     .limit(1);
   return rows.length > 0;
+}
+
+function nameFields(username: string) {
+  return {
+    name: username,
+    username: username.toLowerCase(),
+    displayUsername: username,
+  };
+}
+
+function credentialOf(userId: string, password: string) {
+  return {
+    id: randomUUID(),
+    accountId: userId,
+    providerId: "credential",
+    userId,
+    password,
+  };
+}
+
+/** Ends every session and removes the password. */
+async function signOut(tx: Database, userId: string) {
+  await tx.delete(session).where(eq(session.userId, userId));
+  await tx
+    .delete(account)
+    .where(
+      and(eq(account.userId, userId), eq(account.providerId, "credential")),
+    );
+}
+
+/** Locks every administrator too, so that two changes cannot remove both. */
+async function lockUser(tx: Database, id: string) {
+  await tx
+    .select({ id: user.id })
+    .from(user)
+    .where(eq(user.role, "admin"))
+    .orderBy(user.id)
+    .for("update");
+  const [found] = await tx
+    .select()
+    .from(user)
+    .where(eq(user.id, id))
+    .for("update");
+  if (!found) {
+    throw new BusinessRuleError("Không tìm thấy tài khoản");
+  }
+  return found;
+}
+
+/** Without one, nobody could manage accounts any more. */
+async function assertOtherAdministrator(tx: Database, id: string) {
+  const administrators = await tx
+    .select({ id: user.id })
+    .from(user)
+    .innerJoin(account, and(eq(account.userId, user.id), hasPassword))
+    .where(eq(user.role, "admin"));
+  if (administrators.length === 1 && administrators[0].id === id) {
+    throw new BusinessRuleError(
+      "Đây là tài khoản quản trị duy nhất đăng nhập được. Cần có một tài khoản quản trị khác trước",
+    );
+  }
 }

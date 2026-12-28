@@ -40,11 +40,14 @@ export function optional<T extends z.ZodType<unknown, string>>(schema: T) {
     .pipe(schema.nullable());
 }
 
+/** Passwords are left out: they never go back to the browser. */
 export function typedValues(formData: FormData): Record<string, string> {
   return Object.fromEntries(
     [...formData].filter(
       (entry): entry is [string, string] =>
-        typeof entry[1] === "string" && !entry[0].startsWith("$ACTION"),
+        typeof entry[1] === "string" &&
+        !entry[0].startsWith("$ACTION") &&
+        entry[0] !== "password",
     ),
   );
 }

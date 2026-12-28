@@ -37,6 +37,16 @@ describe("submitForm", () => {
     expect(state.values).toEqual({ price: "abc" });
   });
 
+  it("never returns a password", async () => {
+    const account = new FormData();
+    account.set("username", "an");
+    account.set("password", "a secret");
+    const state = await submitForm(account, () =>
+      Promise.reject(new BusinessRuleError("Trùng")),
+    );
+    expect(state.values).toEqual({ username: "an" });
+  });
+
   it("returns broken rules and throws the rest", async () => {
     const fail = (error: Error) =>
       submitForm(form, () => Promise.reject(error));
