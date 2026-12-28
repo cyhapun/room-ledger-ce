@@ -11,6 +11,7 @@ import { listRooms } from "@/domain/rooms/service";
 import { canWrite, requireUser } from "@/lib/auth/session";
 import { formatMoney, formatNumber } from "@/lib/format";
 import { matches, searchText } from "@/lib/search";
+import { cn } from "@/lib/utils";
 
 const FILTERS = [
   { value: "all", label: "Tất cả" },
@@ -42,7 +43,7 @@ function Price({ room }: { room: Room }) {
     <span className="font-semibold tabular-nums">
       {formatMoney(room.rent ?? room.listPrice)}
       {room.rent !== null && room.rent !== room.listPrice && (
-        <span className="block font-normal text-muted-foreground text-xs">
+        <span className="block whitespace-normal font-normal text-muted-foreground text-xs">
           Giá cho khách mới: {formatMoney(room.listPrice)}
         </span>
       )}
@@ -54,14 +55,22 @@ const COLUMNS: Column<Room>[] = [
   {
     header: "Phòng",
     cell: (room) => (
-      <>
-        <span className="mr-2 font-bold text-base lg:hidden">Phòng</span>
+      <span className="flex min-w-0 items-center gap-3">
         <RoomTag number={room.number} />
-      </>
+        <span
+          className={cn(
+            "whitespace-normal xl:hidden",
+            room.tenantName ? "font-bold" : "text-muted-foreground",
+          )}
+        >
+          {room.tenantName ?? "Chưa có khách"}
+        </span>
+      </span>
     ),
   },
   {
     header: "Khách thuê",
+    inCard: "hidden",
     cell: (room) =>
       room.tenantName && (
         <span className="whitespace-normal font-semibold">
@@ -83,6 +92,7 @@ const COLUMNS: Column<Room>[] = [
   {
     header: "Trạng thái",
     align: "center",
+    inCard: "corner",
     cell: (room) => <Status room={room} />,
   },
 ];

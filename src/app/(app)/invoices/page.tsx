@@ -47,7 +47,7 @@ const COLUMNS: Column<Invoice>[] = [
       <Person
         name={invoice.contract.tenants[0]?.fullName ?? "Chưa rõ khách thuê"}
       >
-        <span className="mt-1 flex gap-1">
+        <span className="mt-1 flex flex-wrap gap-1">
           {invoice.kind === "settlement" && (
             <Badge variant="destructive">Thanh lý</Badge>
           )}
@@ -93,6 +93,7 @@ const COLUMNS: Column<Invoice>[] = [
   {
     header: "Trạng thái",
     align: "center",
+    inCard: "corner",
     cell: (invoice) => <InvoiceBadges invoice={invoice} />,
   },
 ];
@@ -151,28 +152,29 @@ function RoomsToBill({
         </CardTitle>
       </CardHeader>
       <CardContent>
-        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <ul className="grid gap-2 sm:grid-cols-2 md:gap-3 xl:grid-cols-3">
           {toBill.map(({ contract, period, dueOn }) => (
             <li
               key={contract.id}
               className={cn(
-                "flex items-center gap-3 rounded-xl border border-l-4 bg-muted p-3",
+                "flex items-center gap-3 rounded-xl border border-l-4 bg-muted p-2.5",
                 dueOn < day ? "border-l-red-500" : "border-l-amber-400",
               )}
             >
               <RoomTag number={contract.roomNumber} />
               <div className="min-w-0 flex-1">
-                <p className="truncate font-semibold">
-                  {contract.tenants[0]?.fullName}
-                </p>
+                <p className="font-semibold">{contract.tenants[0]?.fullName}</p>
                 <p
                   className={cn(
                     "text-xs",
                     dueOn < day ? "text-red-700" : "text-muted-foreground",
                   )}
                 >
-                  Tháng {formatPeriod(period)},{" "}
-                  {dueOn < day ? "đã tới hạn" : "tới hạn"} {formatDate(dueOn)}
+                  Kỳ {formatPeriod(period)},{" "}
+                  <span className="whitespace-nowrap">
+                    {dueOn < day ? "quá hạn" : "tới hạn"}{" "}
+                    {formatDate(dueOn).slice(0, 5)}
+                  </span>
                 </p>
               </div>
               {editable && (

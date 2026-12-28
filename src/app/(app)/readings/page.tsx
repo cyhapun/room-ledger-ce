@@ -24,11 +24,19 @@ type Reading = Awaited<ReturnType<typeof listReadings>>[number];
 const COLUMNS: Column<Reading>[] = [
   {
     header: "Phòng",
-    cell: ({ roomNumber }) => <RoomTag number={roomNumber} />,
+    cell: ({ roomNumber, period }) => (
+      <span className="flex items-center gap-3">
+        <RoomTag number={roomNumber} />
+        <span className="xl:hidden">
+          <PeriodLabel>{formatPeriod(period)}</PeriodLabel>
+        </span>
+      </span>
+    ),
   },
   {
     header: "Kỳ hóa đơn",
     align: "center",
+    inCard: "hidden",
     cell: ({ period }) => <PeriodLabel>{formatPeriod(period)}</PeriodLabel>,
   },
   {
@@ -50,6 +58,7 @@ const COLUMNS: Column<Reading>[] = [
   {
     header: "Đã dùng",
     align: "center",
+    inCard: "corner",
     cell: ({ usage }) => (
       <Badge variant="warning">
         <Zap aria-hidden />
@@ -59,6 +68,7 @@ const COLUMNS: Column<Reading>[] = [
   },
   {
     header: "Ghi chú",
+    inCard: "full",
     cell: ({ needsReview, replacedMeterUsage }) =>
       (needsReview || replacedMeterUsage > 0) && (
         <span className="flex flex-wrap gap-1">
