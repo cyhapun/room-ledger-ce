@@ -4,6 +4,7 @@ import {
   HandCoins,
   History,
   ImageDown,
+  Pencil,
   ReceiptText,
 } from "lucide-react";
 import Link from "next/link";
@@ -21,7 +22,7 @@ import { today, vietnamDate } from "@/lib/dates";
 import { formatDate, formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { cancelInvoice, savePayment, undoPayment } from "../actions";
-import { InvoiceBadges, invoiceTitle } from "../labels";
+import { canCorrect, InvoiceBadges, invoiceTitle } from "../labels";
 import { InvoiceLines } from "../lines";
 import { NextRoom } from "../next-room";
 import { PaymentForm } from "./payment-form";
@@ -60,6 +61,14 @@ export default async function InvoicePage({
         <LinkButton href={`/contracts/${contract.id}`} variant="outline">
           <FileSignature aria-hidden /> Hợp đồng
         </LinkButton>
+        {editable && canCorrect(invoice) && (
+          <LinkButton
+            href={`/invoices/${invoice.id}/correct`}
+            variant="outline"
+          >
+            <Pencil aria-hidden /> Sửa hóa đơn
+          </LinkButton>
+        )}
         {active && (
           <LinkButton href={`/invoices/${invoice.id}/send`}>
             <ImageDown aria-hidden /> Gửi khách

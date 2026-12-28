@@ -3,6 +3,7 @@
 import { refresh } from "next/cache";
 import { z } from "zod";
 import { getDatabase } from "@/db/client";
+import { correctInvoice } from "@/domain/billing/correct";
 import { voidInvoice } from "@/domain/billing/invoices";
 import {
   recordPayment,
@@ -106,6 +107,27 @@ export async function undoPayment(
       { paymentId, reason },
     );
     return finish(`/invoices/${invoiceId}`, "Đã hoàn tác");
+  });
+}
+
+const correctionForm = z.object({
+  rent: wholeNumber().optional(),
+  currentIndex: wholeNumber(99_999_999).optional(),
+});
+
+export async function saveCorrection(
+  invoiceId: string,
+  _state: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  return submitForm(formData, async () => {
+    const user = await requirePermission("records:write");
+    const { id } = await correctInvoice(
+      getDatabase(),
+      { id: user.id, source: "ui" },
+      { ...correctionForm.parse(Object.fromEntries(formData)), invoiceId },
+    );
+    return finish(`/invoices/${id}`, "Đã sửa hóa đơn");
   });
 }
 
