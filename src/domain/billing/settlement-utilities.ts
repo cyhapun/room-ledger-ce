@@ -26,6 +26,7 @@ export type Rate = {
   waterFee: number;
 };
 export type UtilityBasis = {
+  deposit: number;
   startDate: string;
   firstKnown: string;
   billed: string[];
@@ -35,10 +36,16 @@ export type UtilityBasis = {
 };
 
 // Room-specific rates come first, newest first within each group.
+export function availableRate(rates: Rate[], period: string) {
+  return rates.find((r) => r.effectiveFrom <= firstDayOf(period));
+}
+
+export class MissingRateError extends BusinessRuleError {}
+
 export function rateFor(rates: Rate[], period: string) {
-  const rate = rates.find((r) => r.effectiveFrom <= firstDayOf(period));
+  const rate = availableRate(rates, period);
   if (!rate)
-    throw new BusinessRuleError(
+    throw new MissingRateError(
       `Chưa có giá điện nước áp dụng từ ngày 01/${formatPeriod(period)}`,
     );
   return rate;

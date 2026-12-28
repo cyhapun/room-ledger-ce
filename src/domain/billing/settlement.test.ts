@@ -546,3 +546,19 @@ it("requires a reload if a new reading changed the starting index shown on the f
     previewSettlement(db, leave(contractId, "2027-06-30"), basis),
   ).rejects.toThrow("tải lại");
 });
+
+it("requires a reload when another tab changed the displayed deposit", async () => {
+  const { contractId } = await addPaidContract({ deposit: 1_000_000 });
+  const [contract] = await db
+    .select()
+    .from(contracts)
+    .where(eq(contracts.id, contractId));
+  const basis = await utilityBasis(db, contract);
+  await db
+    .update(contracts)
+    .set({ deposit: 500_000 })
+    .where(eq(contracts.id, contractId));
+  await expect(previewSettlement(db, leave(contractId), basis)).rejects.toThrow(
+    "tải lại",
+  );
+});

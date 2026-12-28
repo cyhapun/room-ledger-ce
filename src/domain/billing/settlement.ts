@@ -58,7 +58,7 @@ export async function previewSettlement(
   return prepareSettlement(db, contract, parsed, expectedBasis);
 }
 
-/** The client gets just periods, prices and the last reading. Always reload on save. */
+/** Include the deposit displayed above the utility fields. Always reload on save. */
 export async function utilityBasis(
   db: Database,
   contract: typeof contracts.$inferSelect,
@@ -75,6 +75,7 @@ export async function utilityBasis(
     : start;
   const last = (await contractReadings(db, contract.id)).at(-1);
   return {
+    deposit: contract.deposit,
     startDate: contract.startDate,
     firstKnown,
     billed: monthly.map((b) => b.period),
@@ -101,7 +102,7 @@ async function prepareSettlement(
   const basis = await utilityBasis(db, contract, existing);
   if (expectedBasis && !isDeepStrictEqual(basis, expectedBasis))
     throw new BusinessRuleError(
-      "Chỉ số, kỳ thu hoặc giá đã thay đổi. Hãy tải lại trang để kiểm tra.",
+      "Tiền cọc, chỉ số, kỳ thu hoặc giá đã thay đổi. Hãy tải lại trang để kiểm tra.",
     );
   const { reading, utilities, unbilledRentPeriods, missingElectricity } =
     settlementUtilities(basis, input);
