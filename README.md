@@ -23,12 +23,15 @@ npm run create-admin -- <username>
 npm run dev
 ```
 
-| Command               | Purpose                                  |
-| --------------------- | ---------------------------------------- |
-| `npm run check`       | Lint, type check, test and build         |
-| `npm run db:generate` | Create a migration after a schema change |
-| `npm run db:migrate`  | Apply the migrations to `DATABASE_URL`   |
-| `npm run format`      | Format the code                          |
+| Command                | Purpose                                  |
+| ---------------------- | ---------------------------------------- |
+| `npm run check`        | Lint, type check, test and build         |
+| `npm run test:browser` | Test the latest build in local Chrome    |
+| `npm run db:generate`  | Create a migration after a schema change |
+| `npm run db:migrate`   | Apply the migrations to `DATABASE_URL`   |
+| `npm run format`       | Format the code                          |
+
+For browser checks, install Google Chrome and run `npm run check` followed by `npm run test:browser`. Rebuild after app changes. The test starts its own loopback servers with in-memory PGlite, generated credentials and synthetic records. It runs the same scenarios with a touch viewport at 375 pixels and a desktop viewport at 1280 pixels. No local account or development database is required.
 
 The bank account for the QR code is optional: see the `BANK_*` lines in `.env.example`.
 
@@ -40,7 +43,7 @@ The bank account for the QR code is optional: see the `BANK_*` lines in `.env.ex
 | `src/domain` | Business rules, one folder per module. Money only in `src/domain/billing` |
 | `src/db`     | Schema and migrations                                                     |
 | `src/lib`    | Encryption, sign-in, dates and formatting                                 |
-| `scripts`    | Administrator account and legacy data                                     |
+| `scripts`    | Administrator account, legacy data and browser checks                     |
 | `specs`      | One specification per feature                                             |
 
 ## Documentation
