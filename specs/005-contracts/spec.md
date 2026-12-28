@@ -2,7 +2,7 @@
 
 **Feature Branch**: `feat/005-contracts`
 **Created**: 2026-12-28
-**Status**: In progress
+**Status**: Implemented
 **Input**: Screens to keep tenants and to rent a room to them.
 
 ## User Scenarios & Testing
