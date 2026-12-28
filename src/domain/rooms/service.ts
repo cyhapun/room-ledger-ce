@@ -1,14 +1,9 @@
-import { and, asc, eq, gt, isNull, or } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "@/db/client";
-import {
-  contracts,
-  contractTenants,
-  meterReadings,
-  rooms,
-  tenants,
-} from "@/db/schema";
+import { contracts, meterReadings, rooms } from "@/db/schema";
 import { type Actor, recordAudit } from "@/domain/audit/log";
+import { isOpen, loadContracts } from "@/domain/contracts/queries";
 import { BusinessRuleError } from "@/domain/errors";
 import { today } from "@/lib/dates";
 
@@ -23,20 +18,9 @@ const byNumber = new Intl.Collator("vi", { numeric: true });
 export async function listRooms(db: Database, options: { archived: boolean }) {
   const now = today();
   const found = await db.select().from(rooms);
-  const current = await db
-    .select({ contract: contracts, tenantName: tenants.fullName })
-    .from(contracts)
-    .leftJoin(
-      contractTenants,
-      and(
-        eq(contractTenants.contractId, contracts.id),
-        eq(contractTenants.isPrimary, true),
-      ),
-    )
-    .leftJoin(tenants, eq(tenants.id, contractTenants.tenantId))
-    .where(isOpen(now))
+  const current = (await loadContracts(db, isOpen(now)))
     // Imported contracts can overlap. The newest reliable one wins.
-    .orderBy(asc(contracts.needsReview), asc(contracts.startDate));
+    .sort((a, b) => Number(b.needsReview) - Number(a.needsReview));
   const readings = await db
     .select()
     .from(meterReadings)
@@ -45,10 +29,8 @@ export async function listRooms(db: Database, options: { archived: boolean }) {
   return found
     .filter((room) => (room.archivedAt !== null) === options.archived)
     .map((room) => {
-      const own = current.filter(({ contract }) => contract.roomId === room.id);
-      const started = own.filter(({ contract }) => contract.startDate <= now);
-      const reliable = started.filter(({ contract }) => !contract.needsReview);
-      const occupant = reliable.at(-1) ?? started.at(-1);
+      const own = current.filter((contract) => contract.roomId === room.id);
+      const occupant = own.filter(({ startDate }) => startDate <= now).at(-1);
       const lastReading = readings
         .filter((reading) => reading.roomId === room.id)
         .sort(
@@ -65,20 +47,13 @@ export async function listRooms(db: Database, options: { archived: boolean }) {
           : own.length > 0
             ? ("reserved" as const)
             : ("empty" as const),
-        tenantName: (occupant ?? own[0])?.tenantName ?? null,
-        rent: occupant?.contract.rent ?? null,
+        tenantName: (occupant ?? own[0])?.tenants[0]?.fullName ?? null,
+        rent: occupant?.rent ?? null,
         meterIndex:
-          lastReading?.currentIndex ??
-          occupant?.contract.startMeterIndex ??
-          null,
+          lastReading?.currentIndex ?? occupant?.startMeterIndex ?? null,
       };
     })
     .sort((a, b) => byNumber.compare(a.number, b.number));
-}
-
-/** A contract that has not ended by the given day. */
-function isOpen(day: string) {
-  return or(isNull(contracts.endedOn), gt(contracts.endedOn, day));
 }
 
 export async function findRoom(db: Database, id: string) {
