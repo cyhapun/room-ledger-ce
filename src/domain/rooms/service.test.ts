@@ -1,7 +1,13 @@
 import { eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Database } from "@/db/client";
-import { auditLog, contracts, contractTenants, tenants } from "@/db/schema";
+import {
+  auditLog,
+  contracts,
+  contractTenants,
+  meterReadings,
+  tenants,
+} from "@/db/schema";
 import { createTestDatabase } from "@/db/testing";
 import { actor, addContract } from "@/domain/billing/testing";
 import {
@@ -67,6 +73,39 @@ describe("rooms", () => {
       tenantName: "Người Thuê",
       meterIndex: 1000,
     });
+  });
+
+  it("suggests the final replacement meter reading, never the largest index", async () => {
+    const { id, roomId } = await addContract(db, {
+      startDate: "2025-01-01",
+      endedOn: "2025-05-20",
+    });
+    const reading = {
+      roomId,
+      contractId: id,
+      period: "2025-05",
+      unitPrice: 3000,
+    };
+    await db.insert(meterReadings).values([
+      { ...reading, previousIndex: 1000, currentIndex: 1100 },
+      {
+        ...reading,
+        kind: "settlement",
+        previousIndex: 0,
+        currentIndex: 5,
+        replacedMeterUsage: 20,
+      },
+    ]);
+    expect((await find(roomId))?.meterIndex).toBe(5);
+    await db
+      .insert(contracts)
+      .values({
+        roomId,
+        startDate: "2025-05-21",
+        startMeterIndex: 8,
+        rent: 2_000_000,
+      });
+    expect((await find(roomId))?.meterIndex).toBe(8);
   });
 
   it("tells reserved and vacated rooms apart", async () => {

@@ -1,4 +1,4 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "@/db/client";
 import { contracts, meterReadings, rooms } from "@/db/schema";
@@ -22,22 +22,32 @@ export async function listRooms(db: Database, options: { archived: boolean }) {
     // Imported contracts can overlap. The newest reliable one wins.
     .sort((a, b) => Number(b.needsReview) - Number(a.needsReview));
   const readings = await db
-    .select()
+    .select({
+      roomId: meterReadings.roomId,
+      contractId: meterReadings.contractId,
+      currentIndex: meterReadings.currentIndex,
+    })
     .from(meterReadings)
-    .where(isNull(meterReadings.voidedAt));
+    .leftJoin(contracts, eq(contracts.id, meterReadings.contractId))
+    .where(isNull(meterReadings.voidedAt))
+    // A settlement follows the monthly reading even when the meter reset.
+    .orderBy(
+      asc(meterReadings.period),
+      asc(contracts.startDate),
+      asc(meterReadings.kind),
+      asc(meterReadings.createdAt),
+    );
 
   return found
     .filter((room) => (room.archivedAt !== null) === options.archived)
     .map((room) => {
       const own = current.filter((contract) => contract.roomId === room.id);
       const occupant = own.filter(({ startDate }) => startDate <= now).at(-1);
-      const lastReading = readings
-        .filter((reading) => reading.roomId === room.id)
-        .sort(
-          (a, b) =>
-            a.period.localeCompare(b.period) || a.currentIndex - b.currentIndex,
-        )
-        .at(-1);
+      const lastReading = readings.findLast(
+        (reading) =>
+          reading.roomId === room.id &&
+          (!occupant || reading.contractId === occupant.id),
+      );
       return {
         id: room.id,
         number: room.number,
