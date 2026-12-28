@@ -9,6 +9,7 @@ import {
   usageOf,
   waterLine,
 } from "./calculate";
+import { formatPeriod } from "./period";
 import {
   assertNotBelow,
   buildReading,
@@ -28,6 +29,8 @@ export type MonthToBill = {
     electricityPrice: number;
     waterFee: number;
     usualUsage: number | null;
+    /** A later bill may already depend on the index being re-entered. */
+    next?: { previousIndex: number; period: string };
   } | null;
 };
 
@@ -61,6 +64,12 @@ export function draftMonthlyInvoice(
   }
   const { usedIn, previousIndex, electricityPrice, waterFee } = utilities;
   const reading = buildReading(input, previousIndex, electricityPrice);
+  const { next } = utilities;
+  if (next && next.previousIndex !== reading.currentIndex) {
+    throw new BusinessRuleError(
+      `Chỉ số mới phải là ${next.previousIndex} để khớp với tháng ${formatPeriod(next.period)}`,
+    );
+  }
   lines.push(
     electricityLine(reading, usedIn),
     waterLine({ months: 1, fee: waterFee }, usedIn),

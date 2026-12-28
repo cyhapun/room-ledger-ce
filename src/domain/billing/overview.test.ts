@@ -87,6 +87,14 @@ describe("billableMonths", () => {
     expect(await describeMonth(db, row, next)).toMatchObject({
       utilities: { usedIn: "2027-07", previousIndex: 1020 },
     });
+    const preview = await describeMonth(db, row, gap);
+    expect(() => draftMonthlyInvoice(preview, { currentIndex: 1009 })).toThrow(
+      "phải là 1010",
+    );
+    expect(
+      draftMonthlyInvoice(preview, { currentIndex: 1010 }).reading
+        ?.currentIndex,
+    ).toBe(1010);
     await issue(id, next, 1030);
     await issue(id, gap, 1010);
   });

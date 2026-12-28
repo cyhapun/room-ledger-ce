@@ -94,12 +94,6 @@ async function prepareMonthlyInvoice(
       "Điện dùng cao bất thường. Hãy kiểm tra lại chỉ số và xác nhận trước khi lập hóa đơn.",
     );
   }
-  const { next } = await neighbors(db, contract, period);
-  if (measured && next && next.previousIndex !== measured.currentIndex) {
-    throw new BusinessRuleError(
-      `Chỉ số mới phải là ${next.previousIndex} để khớp với tháng ${formatPeriod(next.period)}`,
-    );
-  }
   return { lines, reading: measured };
 }
 
@@ -124,7 +118,11 @@ export async function describeMonth(
     return { rent: contract.rent, period, utilities: null };
   }
   const usedIn = addMonths(period, -1);
-  const { previousIndex, readings } = await neighbors(db, contract, period);
+  const { previousIndex, readings, next } = await neighbors(
+    db,
+    contract,
+    period,
+  );
   const { electricityPrice, waterFee } = await findTariff(
     db,
     contract.roomId,
@@ -136,6 +134,9 @@ export async function describeMonth(
     utilities: {
       usedIn,
       previousIndex,
+      ...(next
+        ? { next: { previousIndex: next.previousIndex, period: next.period } }
+        : {}),
       electricityPrice,
       waterFee,
       usualUsage: usualUsage(
