@@ -1,21 +1,33 @@
+import {
+  BellRing,
+  Eye,
+  HandCoins,
+  ImageDown,
+  Plus,
+  ReceiptText,
+} from "lucide-react";
+import { type Column, DataTable } from "@/components/data-table";
 import { FilterLinks } from "@/components/filter-links";
 import { LinkButton } from "@/components/link-button";
-import { PageHeader } from "@/components/page-header";
-import { Card } from "@/components/ui/card";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+  ActionLink,
+  PeriodLabel,
+  Person,
+  RoomTag,
+  Toolbar,
+} from "@/components/list-parts";
+import { PageHeader } from "@/components/page-header";
+import { SearchBox } from "@/components/search-box";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getDatabase } from "@/db/client";
 import { contractsToBill, listInvoices } from "@/domain/billing/overview";
 import { formatPeriod, periodOf } from "@/domain/billing/period";
 import { canWrite, requireUser } from "@/lib/auth/session";
 import { today } from "@/lib/dates";
 import { formatDate, formatMoney } from "@/lib/format";
+import { matches, searchText } from "@/lib/search";
+import { cn } from "@/lib/utils";
 import { InvoiceBadges, invoiceTitle } from "./labels";
 
 const FILTERS = [
@@ -26,25 +38,165 @@ const FILTERS = [
 ] as const;
 
 type Invoice = Awaited<ReturnType<typeof listInvoices>>[number];
+type ToBill = Awaited<ReturnType<typeof contractsToBill>>;
 
-function OpenLink({ invoice }: { invoice: Invoice }) {
+const COLUMNS: Column<Invoice>[] = [
+  {
+    header: "Khách thuê và phòng",
+    cell: (invoice) => (
+      <Person
+        name={invoice.contract.tenants[0]?.fullName ?? "Chưa rõ khách thuê"}
+      >
+        <span className="mt-1 flex gap-1">
+          {invoice.kind === "settlement" && (
+            <Badge variant="destructive">Thanh lý</Badge>
+          )}
+          <Badge variant="outline">Phòng {invoice.contract.roomNumber}</Badge>
+        </span>
+      </Person>
+    ),
+  },
+  {
+    header: "Kỳ thu",
+    align: "center",
+    cell: ({ period }) => <PeriodLabel>{formatPeriod(period)}</PeriodLabel>,
+  },
+  {
+    header: "Tổng tiền",
+    align: "right",
+    cell: ({ total }) => (
+      <span className="font-semibold tabular-nums">{formatMoney(total)}</span>
+    ),
+  },
+  {
+    header: "Đã thu",
+    align: "right",
+    cell: ({ paid }) => (
+      <span className="font-semibold text-emerald-700 tabular-nums">
+        {formatMoney(paid)}
+      </span>
+    ),
+  },
+  {
+    header: "Còn nợ",
+    align: "right",
+    cell: ({ voidedAt, due }) =>
+      !voidedAt &&
+      due !== 0 && (
+        <span className="font-bold text-red-700 tabular-nums">
+          {due > 0
+            ? formatMoney(due)
+            : `Trả khách ${formatMoney(Math.abs(due))}`}
+        </span>
+      ),
+  },
+  {
+    header: "Trạng thái",
+    align: "center",
+    cell: (invoice) => <InvoiceBadges invoice={invoice} />,
+  },
+];
+
+function Actions({
+  invoice,
+  editable,
+}: {
+  invoice: Invoice;
+  editable: boolean;
+}) {
+  const href = `/invoices/${invoice.id}`;
+  const subject = `hóa đơn phòng ${invoice.contract.roomNumber}, ${invoiceTitle(invoice)}`;
   return (
-    <LinkButton
-      href={`/invoices/${invoice.id}`}
-      aria-label={`Xem hóa đơn phòng ${invoice.contract.roomNumber}, ${invoiceTitle(invoice)}`}
-      variant="outline"
-      size="sm"
-    >
-      Xem
-    </LinkButton>
+    <>
+      <ActionLink href={href} icon={Eye} label="Xem" subject={subject} />
+      {!invoice.voidedAt && (
+        <>
+          {editable && invoice.due !== 0 && (
+            <ActionLink
+              href={`${href}#payment`}
+              icon={HandCoins}
+              label={invoice.due > 0 ? "Thu tiền" : "Trả tiền"}
+              subject={subject}
+              tone="yellow"
+            />
+          )}
+          <ActionLink
+            href={`${href}/send`}
+            icon={ImageDown}
+            label="Gửi khách"
+            subject={subject}
+            tone="green"
+          />
+        </>
+      )}
+    </>
+  );
+}
+
+function RoomsToBill({
+  toBill,
+  day,
+  editable,
+}: {
+  toBill: ToBill;
+  day: string;
+  editable: boolean;
+}) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>
+          <BellRing aria-hidden />
+          <h2>Cần lập hóa đơn ({toBill.length})</h2>
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {toBill.map(({ contract, period, dueOn }) => (
+            <li
+              key={contract.id}
+              className={cn(
+                "flex items-center gap-3 rounded-xl border border-l-4 bg-muted p-3",
+                dueOn < day ? "border-l-red-500" : "border-l-amber-400",
+              )}
+            >
+              <RoomTag number={contract.roomNumber} />
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-semibold">
+                  {contract.tenants[0]?.fullName}
+                </p>
+                <p
+                  className={cn(
+                    "text-xs",
+                    dueOn < day ? "text-red-700" : "text-muted-foreground",
+                  )}
+                >
+                  Tháng {formatPeriod(period)},{" "}
+                  {dueOn < day ? "đã tới hạn" : "tới hạn"} {formatDate(dueOn)}
+                </p>
+              </div>
+              {editable && (
+                <ActionLink
+                  href={`/contracts/${contract.id}/bill?period=${period}`}
+                  icon={Plus}
+                  label="Lập hóa đơn"
+                  subject={`phòng ${contract.roomNumber}`}
+                />
+              )}
+            </li>
+          ))}
+        </ul>
+      </CardContent>
+    </Card>
   );
 }
 
 export default async function InvoicesPage({
   searchParams,
 }: PageProps<"/invoices">) {
-  const user = await requireUser();
-  const { status } = await searchParams;
+  const editable = canWrite(await requireUser());
+  const { status, q } = await searchParams;
+  const search = searchText(q);
   const filter = FILTERS.find(({ value }) => value === status)?.value ?? "open";
   const day = today();
   const period = periodOf(day);
@@ -52,150 +204,45 @@ export default async function InvoicesPage({
     listInvoices(getDatabase(), filter, period),
     contractsToBill(getDatabase(), period),
   ]);
+  const shown = invoices.filter(({ contract }) =>
+    matches(
+      search,
+      contract.roomNumber,
+      ...contract.tenants.map(({ fullName }) => fullName),
+    ),
+  );
 
   return (
     <>
-      <PageHeader title="Hóa đơn" />
-      {toBill.length > 0 && (
-        <section aria-labelledby="to-bill" className="space-y-3">
-          <h2 id="to-bill" className="font-semibold text-lg">
-            Cần lập hóa đơn ({toBill.length})
-          </h2>
-          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {toBill.map(({ contract, period: month, dueOn }) => (
-              <li key={contract.id}>
-                <Card className="h-full justify-between gap-2 px-4">
-                  <div>
-                    <h3 className="font-semibold">
-                      Phòng {contract.roomNumber}
-                    </h3>
-                    <p>{contract.tenants[0]?.fullName}</p>
-                    <p
-                      className={
-                        dueOn < day
-                          ? "text-destructive text-sm"
-                          : "text-muted-foreground text-sm"
-                      }
-                    >
-                      Tháng {formatPeriod(month)},{" "}
-                      {dueOn < day ? "đã tới hạn" : "tới hạn"}{" "}
-                      {formatDate(dueOn)}
-                    </p>
-                  </div>
-                  {canWrite(user) && (
-                    <LinkButton
-                      href={`/contracts/${contract.id}/bill?period=${month}`}
-                      aria-label={`Lập hóa đơn phòng ${contract.roomNumber}`}
-                      size="sm"
-                      className="self-start"
-                    >
-                      Lập hóa đơn
-                    </LinkButton>
-                  )}
-                </Card>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      <section aria-labelledby="issued" className="space-y-3">
-        <h2 id="issued" className="font-semibold text-lg">
-          Hóa đơn đã lập
-        </h2>
-        <FilterLinks path="/invoices" filters={FILTERS} current={filter} />
-        {invoices.length === 0 ? (
-          <p className="text-muted-foreground">Không có hóa đơn nào.</p>
-        ) : (
-          <>
-            <ul className="space-y-3 md:hidden">
-              {invoices.map((invoice) => (
-                <li key={invoice.id}>
-                  <Card className="gap-2 px-4">
-                    <div className="flex items-start justify-between gap-2">
-                      <h3 className="font-semibold text-lg">
-                        Phòng {invoice.contract.roomNumber}
-                      </h3>
-                      <InvoiceBadges invoice={invoice} />
-                    </div>
-                    <p>
-                      {invoiceTitle(invoice)}
-                      {" · "}
-                      {invoice.contract.tenants[0]?.fullName}
-                    </p>
-                    <div className="flex items-end justify-between gap-2">
-                      <p>
-                        <Due invoice={invoice} />
-                        <span className="block text-muted-foreground text-sm">
-                          Tổng {formatMoney(invoice.total)}
-                        </span>
-                      </p>
-                      <OpenLink invoice={invoice} />
-                    </div>
-                  </Card>
-                </li>
-              ))}
-            </ul>
-            <Card className="hidden py-0 md:block">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Phòng</TableHead>
-                    <TableHead>Khách thuê</TableHead>
-                    <TableHead>Kỳ</TableHead>
-                    <TableHead>Trạng thái</TableHead>
-                    <TableHead className="text-right">Tổng</TableHead>
-                    <TableHead className="text-right">Còn lại</TableHead>
-                    <TableHead>
-                      <span className="sr-only">Thao tác</span>
-                    </TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {invoices.map((invoice) => (
-                    <TableRow key={invoice.id}>
-                      <TableCell className="font-semibold">
-                        {invoice.contract.roomNumber}
-                      </TableCell>
-                      <TableCell className="whitespace-normal">
-                        {invoice.contract.tenants[0]?.fullName}
-                      </TableCell>
-                      <TableCell>{invoiceTitle(invoice)}</TableCell>
-                      <TableCell>
-                        <InvoiceBadges invoice={invoice} />
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        {formatMoney(invoice.total)}
-                      </TableCell>
-                      <TableCell className="text-right font-semibold tabular-nums">
-                        {!invoice.voidedAt &&
-                          invoice.due !== 0 &&
-                          formatMoney(invoice.due)}
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <OpenLink invoice={invoice} />
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </Card>
-          </>
+      <PageHeader
+        icon={ReceiptText}
+        title="Quản lý hóa đơn"
+        description="Theo dõi, tạo mới và quản lý các khoản thu hàng tháng"
+      >
+        {editable && (
+          <LinkButton href="/invoices/new">
+            <Plus aria-hidden /> Tạo hóa đơn
+          </LinkButton>
         )}
-      </section>
+      </PageHeader>
+      {toBill.length > 0 && (
+        <RoomsToBill toBill={toBill} day={day} editable={editable} />
+      )}
+      <Toolbar>
+        <FilterLinks
+          path="/invoices"
+          filters={FILTERS}
+          current={filter}
+          keep={search ? { q: search } : {}}
+        />
+        <SearchBox placeholder="Tìm tên, phòng..." />
+      </Toolbar>
+      <DataTable
+        rows={shown}
+        columns={COLUMNS}
+        empty="Không có hóa đơn nào."
+        actions={(invoice) => <Actions invoice={invoice} editable={editable} />}
+      />
     </>
-  );
-}
-
-function Due({ invoice }: { invoice: Invoice }) {
-  if (invoice.voidedAt || invoice.due === 0) {
-    return null;
-  }
-  return (
-    <strong>
-      {invoice.due > 0
-        ? `Còn nợ ${formatMoney(invoice.due)}`
-        : `Trả khách ${formatMoney(Math.abs(invoice.due))}`}
-    </strong>
   );
 }

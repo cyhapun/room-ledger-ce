@@ -1,3 +1,4 @@
+import { UserPlus } from "lucide-react";
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/page-header";
 import { Card, CardContent } from "@/components/ui/card";
@@ -11,7 +12,7 @@ export default async function NewTenantPage() {
   }
   return (
     <>
-      <PageHeader title="Thêm khách thuê" />
+      <PageHeader icon={UserPlus} title="Thêm khách thuê" />
       <Card className="max-w-2xl">
         <CardContent>
           <TenantForm action={saveTenant.bind(null, null)} />

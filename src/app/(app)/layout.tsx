@@ -1,7 +1,12 @@
+import { Crown, Eye } from "lucide-react";
+import Link from "next/link";
+import { Logo } from "@/components/logo";
+import { Badge } from "@/components/ui/badge";
+import { ROLE_LABELS } from "@/lib/auth/permissions";
 import { requireUser } from "@/lib/auth/session";
 import { MobileNav, SideNav } from "./nav";
-import { loadNavItems } from "./nav-items";
-import { SignOutButton } from "./sign-out-button";
+import { loadNavGroups } from "./nav-items";
+import { UserMenu } from "./user-menu";
 
 export default async function AppLayout({
   children,
@@ -9,27 +14,30 @@ export default async function AppLayout({
   children: React.ReactNode;
 }) {
   const user = await requireUser();
-  const items = await loadNavItems();
+  const groups = await loadNavGroups();
+  const roleLabel = ROLE_LABELS[user.role];
+  const RoleIcon = user.role === "admin" ? Crown : Eye;
   return (
-    <div className="md:flex">
-      <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-r bg-card p-4 md:flex print:hidden">
-        <p className="mb-6 px-3 font-bold text-lg">Quản lý nhà trọ</p>
-        <SideNav items={items} />
-        <div className="mt-auto flex items-center justify-between gap-2 px-3 text-sm">
-          <span className="truncate">{user.name}</span>
-          <SignOutButton />
+    <>
+      <header className="sticky top-0 z-40 flex h-17.5 items-center justify-between gap-2 border-black/5 border-b bg-white/85 px-4 backdrop-blur-lg print:hidden">
+        <MobileNav groups={groups} userName={user.name} roleLabel={roleLabel} />
+        <Link href="/" className="flex items-center gap-2">
+          <Logo className="size-11 md:size-15" />
+          <span className="whitespace-nowrap font-extrabold text-lg tracking-tight md:text-xl">
+            Quản lý nhà trọ
+          </span>
+        </Link>
+        <div className="flex items-center gap-4 md:ml-auto">
+          <Badge variant="secondary" className="h-8 px-3.5 max-md:hidden">
+            <RoleIcon aria-hidden /> {roleLabel}
+          </Badge>
+          <UserMenu userName={user.name} roleLabel={roleLabel} />
         </div>
-      </aside>
-      <div className="min-w-0 flex-1">
-        <header className="flex items-center justify-between gap-2 border-b bg-card px-4 py-3 md:hidden print:hidden">
-          <p className="font-bold">Quản lý nhà trọ</p>
-          <SignOutButton />
-        </header>
-        <main className="mx-auto max-w-5xl space-y-5 p-4 pb-28 md:p-8">
-          {children}
-        </main>
-      </div>
-      <MobileNav items={items} />
-    </div>
+      </header>
+      <SideNav groups={groups} />
+      <main className="mx-auto max-w-400 space-y-5 p-4 pb-12 md:pr-6 md:pl-26 md:py-6 print:p-0">
+        {children}
+      </main>
+    </>
   );
 }

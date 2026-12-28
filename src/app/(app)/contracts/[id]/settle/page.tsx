@@ -1,3 +1,4 @@
+import { HandCoins } from "lucide-react";
 import { notFound, redirect } from "next/navigation";
 import { PageHeader } from "@/components/page-header";
 import { Card, CardContent } from "@/components/ui/card";
@@ -27,6 +28,7 @@ export default async function SettlePage({
   return (
     <>
       <PageHeader
+        icon={HandCoins}
         title={`Thanh lý phòng ${contract.roomNumber}`}
         description={contract.tenants[0]?.fullName}
       />

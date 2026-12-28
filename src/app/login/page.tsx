@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { Logo } from "@/components/logo";
 import { getCurrentUser } from "@/lib/auth/session";
 import { LoginForm } from "./login-form";
 
@@ -7,9 +8,21 @@ export default async function LoginPage() {
     redirect("/");
   }
   return (
-    <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center p-6">
-      <h1 className="mb-6 font-semibold text-2xl">Quản lý nhà trọ</h1>
-      <LoginForm />
+    <main className="flex min-h-dvh items-center justify-center p-4">
+      <div className="w-full max-w-100 overflow-hidden rounded-3xl border border-black/4 bg-card shadow-xl shadow-slate-900/8">
+        <div className="bg-linear-135 from-accent to-white px-8 pt-10 pb-6 text-center">
+          <span className="mx-auto mb-3 flex size-20 items-center justify-center rounded-full bg-white shadow-sm">
+            <Logo className="size-16" />
+          </span>
+          <h1 className="font-bold text-2xl">Quản lý nhà trọ</h1>
+          <p className="mt-1 text-muted-foreground text-sm">
+            Đăng nhập để tiếp tục vào hệ thống
+          </p>
+        </div>
+        <div className="p-8 pt-6">
+          <LoginForm />
+        </div>
+      </div>
     </main>
   );
 }

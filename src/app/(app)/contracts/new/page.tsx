@@ -1,3 +1,4 @@
+import { FileSignature, UserPlus } from "lucide-react";
 import { redirect } from "next/navigation";
 import { LinkButton } from "@/components/link-button";
 import { PageHeader } from "@/components/page-header";
@@ -18,9 +19,9 @@ export default async function NewContractPage({
   const { rooms, tenants } = await contractOptions();
   return (
     <>
-      <PageHeader title="Hợp đồng mới">
+      <PageHeader icon={FileSignature} title="Tạo hợp đồng">
         <LinkButton href="/tenants/new" variant="outline">
-          Thêm khách mới
+          <UserPlus aria-hidden /> Thêm khách thuê
         </LinkButton>
       </PageHeader>
       <Card className="max-w-2xl">

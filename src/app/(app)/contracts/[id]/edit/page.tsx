@@ -1,3 +1,4 @@
+import { FileSignature } from "lucide-react";
 import { notFound, redirect } from "next/navigation";
 import { PageHeader } from "@/components/page-header";
 import { Card, CardContent } from "@/components/ui/card";
@@ -25,7 +26,10 @@ export default async function EditContractPage({
   const { rooms, tenants } = await contractOptions();
   return (
     <>
-      <PageHeader title={`Sửa hợp đồng phòng ${contract.roomNumber}`} />
+      <PageHeader
+        icon={FileSignature}
+        title={`Sửa hợp đồng phòng ${contract.roomNumber}`}
+      />
       <Card className="max-w-2xl">
         <CardContent>
           <ContractForm

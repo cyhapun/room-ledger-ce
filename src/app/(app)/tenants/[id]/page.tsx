@@ -1,7 +1,15 @@
+import {
+  FileSignature,
+  IdCard,
+  Plus,
+  TriangleAlert,
+  UserRound,
+} from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ConfirmButton } from "@/components/form";
 import { LinkButton } from "@/components/link-button";
+import { Notice } from "@/components/list-parts";
 import { PageHeader } from "@/components/page-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getDatabase } from "@/db/client";
@@ -26,24 +34,29 @@ export default async function TenantPage({
   const editable = canWrite(user);
   return (
     <>
-      <PageHeader title={tenant.fullName}>
+      <PageHeader icon={UserRound} title={tenant.fullName}>
         {editable && !tenant.archived && (
           <LinkButton href={`/contracts/new?tenant=${tenant.id}`}>
-            Lập hợp đồng
+            <Plus aria-hidden /> Tạo hợp đồng
           </LinkButton>
         )}
       </PageHeader>
       {tenant.needsReview && (
-        <p className="rounded-lg bg-destructive/10 px-3 py-2 text-destructive text-sm">
-          Dữ liệu cũ của khách này có điểm bất thường. Hãy kiểm tra lại các
-          thông tin.
-        </p>
+        <Notice
+          icon={TriangleAlert}
+          title="Dữ liệu cũ có điểm bất thường"
+          tone="red"
+        >
+          <p>Hãy kiểm tra lại các thông tin của khách này.</p>
+        </Notice>
       )}
       <div className="grid items-start gap-5 lg:grid-cols-[1fr_20rem]">
         {editable && (
           <Card>
             <CardHeader>
-              <CardTitle>Thông tin</CardTitle>
+              <CardTitle>
+                <UserRound aria-hidden /> Thông tin
+              </CardTitle>
             </CardHeader>
             <CardContent>
               <TenantForm
@@ -56,7 +69,9 @@ export default async function TenantPage({
         <div className="order-first space-y-5 lg:order-none">
           <Card>
             <CardHeader>
-              <CardTitle>Giấy tờ và liên hệ</CardTitle>
+              <CardTitle>
+                <IdCard aria-hidden /> Giấy tờ và liên hệ
+              </CardTitle>
             </CardHeader>
             <CardContent>
               {editable ? (
@@ -78,7 +93,9 @@ export default async function TenantPage({
           </Card>
           <Card>
             <CardHeader>
-              <CardTitle>Hợp đồng</CardTitle>
+              <CardTitle>
+                <FileSignature aria-hidden /> Hợp đồng
+              </CardTitle>
             </CardHeader>
             <CardContent>
               {contracts.length === 0 ? (
@@ -89,7 +106,7 @@ export default async function TenantPage({
                     <li key={contract.id}>
                       <Link
                         href={`/contracts/${contract.id}`}
-                        className="text-primary underline"
+                        className="font-semibold text-primary hover:underline"
                       >
                         Phòng {contract.roomNumber}
                       </Link>

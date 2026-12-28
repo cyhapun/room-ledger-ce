@@ -1,3 +1,4 @@
+import { DoorOpen } from "lucide-react";
 import { notFound, redirect } from "next/navigation";
 import { ConfirmButton } from "@/components/form";
 import { PageHeader } from "@/components/page-header";
@@ -19,7 +20,7 @@ export default async function RoomPage({ params }: PageProps<"/rooms/[id]">) {
   const archived = room.archivedAt !== null;
   return (
     <>
-      <PageHeader title={`Phòng ${room.number}`} />
+      <PageHeader icon={DoorOpen} title={`Phòng ${room.number}`} />
       <Card className="max-w-lg">
         <CardContent>
           <RoomForm
