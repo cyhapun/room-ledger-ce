@@ -9,6 +9,7 @@ import {
   payments,
 } from "@/db/schema";
 import { type Actor, recordAudit } from "@/domain/audit/log";
+import { BusinessRuleError } from "@/domain/errors";
 import {
   electricityLine,
   type InvoiceLine,
@@ -17,7 +18,6 @@ import {
   rentLine,
   waterLine,
 } from "./calculate";
-import { BillingError } from "./errors";
 import { addMonths, formatPeriod, PERIOD_PATTERN, periodOf } from "./period";
 import {
   contractInvoices,
@@ -48,7 +48,7 @@ export async function issueMonthlyInvoice(
   return db.transaction(async (tx) => {
     const contract = await lockContract(tx, contractId);
     if (contract.endedOn) {
-      throw new BillingError("Hợp đồng đã kết thúc");
+      throw new BusinessRuleError("Hợp đồng đã kết thúc");
     }
     const startPeriod = periodOf(contract.startDate);
     await assertCanIssue(tx, contract, period);
@@ -56,7 +56,7 @@ export async function issueMonthlyInvoice(
     const lines = [rentLine(contract.rent, period)];
     if (period === startPeriod) {
       if (reading) {
-        throw new BillingError(
+        throw new BusinessRuleError(
           "Hóa đơn tháng đầu chỉ có tiền phòng. Điện nước được tính vào tháng sau",
         );
       }
@@ -69,7 +69,7 @@ export async function issueMonthlyInvoice(
     }
 
     if (!reading) {
-      throw new BillingError("Cần nhập chỉ số điện");
+      throw new BusinessRuleError("Cần nhập chỉ số điện");
     }
     const usedIn = addMonths(period, -1);
     const tariff = await findTariff(tx, contract.roomId, usedIn);
@@ -77,7 +77,7 @@ export async function issueMonthlyInvoice(
     const previous = readings.filter((other) => other.period < period).at(-1);
     const next = readings.find((other) => other.period > period);
     if (next && next.previousIndex !== reading.currentIndex) {
-      throw new BillingError(
+      throw new BusinessRuleError(
         `Chỉ số mới phải là ${next.previousIndex} để khớp với tháng ${formatPeriod(next.period)}`,
       );
     }
@@ -107,13 +107,13 @@ async function assertCanIssue(
 ) {
   const startPeriod = periodOf(contract.startDate);
   if (period < startPeriod) {
-    throw new BillingError("Tháng này trước khi hợp đồng bắt đầu");
+    throw new BusinessRuleError("Tháng này trước khi hợp đồng bắt đầu");
   }
   const periods = (await contractInvoices(tx, contract.id))
     .filter((invoice) => invoice.kind === "monthly")
     .map((invoice) => invoice.period);
   if (periods.includes(period)) {
-    throw new BillingError(`Đã có hóa đơn tháng ${formatPeriod(period)}`);
+    throw new BusinessRuleError(`Đã có hóa đơn tháng ${formatPeriod(period)}`);
   }
   const latest = periods.at(-1);
   // The months before an imported contract without invoices are unknown.
@@ -122,7 +122,9 @@ async function assertCanIssue(
   }
   const next = latest ? addMonths(latest, 1) : startPeriod;
   if (period > next) {
-    throw new BillingError(`Cần lập hóa đơn tháng ${formatPeriod(next)} trước`);
+    throw new BusinessRuleError(
+      `Cần lập hóa đơn tháng ${formatPeriod(next)} trước`,
+    );
   }
 }
 
@@ -196,7 +198,7 @@ export async function voidInvoice(
     await lockInvoice(tx, invoiceId);
     const invoice = await getInvoice(tx, invoiceId);
     if (invoice.voidedAt) {
-      throw new BillingError("Hóa đơn đã được hủy trước đó");
+      throw new BusinessRuleError("Hóa đơn đã được hủy trước đó");
     }
     // Imported duplicates can be resolved on contracts that ended long ago.
     if (
@@ -204,10 +206,12 @@ export async function voidInvoice(
       contract.endedOn &&
       !invoice.needsReview
     ) {
-      throw new BillingError("Hợp đồng đã thanh lý. Cần hủy thanh lý trước");
+      throw new BusinessRuleError(
+        "Hợp đồng đã thanh lý. Cần hủy thanh lý trước",
+      );
     }
     if (invoice.paid !== 0) {
-      throw new BillingError(
+      throw new BusinessRuleError(
         "Hóa đơn đã có giao dịch tiền. Cần hoàn tác các giao dịch trước",
       );
     }
@@ -267,7 +271,7 @@ async function reopenContract(tx: Database, contractId: string) {
     );
   } catch (error) {
     if (isOverlap(error)) {
-      throw new BillingError(
+      throw new BusinessRuleError(
         "Không thể mở lại hợp đồng vì phòng đã có hợp đồng khác",
       );
     }

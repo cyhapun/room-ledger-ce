@@ -3,8 +3,8 @@ import { z } from "zod";
 import type { Database } from "@/db/client";
 import { contracts, invoices, payments } from "@/db/schema";
 import { type Actor, recordAudit } from "@/domain/audit/log";
+import { BusinessRuleError } from "@/domain/errors";
 import { settlementLines, settlementSummary } from "./calculate";
-import { BillingError } from "./errors";
 import { saveInvoice } from "./invoices";
 import { addMonths, lastRentPeriod, monthsBetween, periodOf } from "./period";
 import {
@@ -43,7 +43,7 @@ export async function previewSettlement(
     .from(contracts)
     .where(eq(contracts.id, parsed.contractId));
   if (!contract) {
-    throw new BillingError("Không tìm thấy hợp đồng");
+    throw new BusinessRuleError("Không tìm thấy hợp đồng");
   }
   return prepareSettlement(db, contract, parsed);
 }
@@ -54,10 +54,10 @@ async function prepareSettlement(
   input: z.output<typeof settlementSchema>,
 ) {
   if (contract.endedOn) {
-    throw new BillingError("Hợp đồng đã được thanh lý trước đó");
+    throw new BusinessRuleError("Hợp đồng đã được thanh lý trước đó");
   }
   if (input.endedOn < contract.startDate) {
-    throw new BillingError("Ngày kết thúc trước ngày bắt đầu hợp đồng");
+    throw new BusinessRuleError("Ngày kết thúc trước ngày bắt đầu hợp đồng");
   }
 
   const existing = await contractInvoices(db, contract.id);

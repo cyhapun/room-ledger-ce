@@ -19,8 +19,8 @@ import {
   payments,
   tariffs,
 } from "@/db/schema";
+import { BusinessRuleError } from "@/domain/errors";
 import { invoiceBalance, invoiceTotal } from "./calculate";
-import { BillingError } from "./errors";
 import { firstDayOf, formatPeriod } from "./period";
 
 /** Locks the contract, so that its invoices change one request at a time. */
@@ -31,7 +31,7 @@ export async function lockContract(tx: Database, contractId: string) {
     .where(eq(contracts.id, contractId))
     .for("update");
   if (!contract) {
-    throw new BillingError("Không tìm thấy hợp đồng");
+    throw new BusinessRuleError("Không tìm thấy hợp đồng");
   }
   return contract;
 }
@@ -43,7 +43,7 @@ export async function lockInvoice(tx: Database, invoiceId: string) {
     .where(eq(invoices.id, invoiceId))
     .for("update");
   if (!invoice) {
-    throw new BillingError("Không tìm thấy hóa đơn");
+    throw new BusinessRuleError("Không tìm thấy hóa đơn");
   }
   return invoice;
 }
@@ -62,7 +62,7 @@ export async function findTariff(db: Database, roomId: string, period: string) {
     .orderBy(sql`${tariffs.roomId} IS NULL`, desc(tariffs.effectiveFrom))
     .limit(1);
   if (!tariff) {
-    throw new BillingError(
+    throw new BusinessRuleError(
       `Chưa có giá điện nước áp dụng từ ngày 01/${formatPeriod(period)}`,
     );
   }
@@ -120,7 +120,7 @@ export async function loadInvoices(db: Database, condition?: SQL) {
 export async function getInvoice(db: Database, invoiceId: string) {
   const [invoice] = await loadInvoices(db, eq(invoices.id, invoiceId));
   if (!invoice) {
-    throw new BillingError("Không tìm thấy hóa đơn");
+    throw new BusinessRuleError("Không tìm thấy hóa đơn");
   }
   return invoice;
 }

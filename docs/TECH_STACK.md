@@ -12,7 +12,7 @@ Decided on 2026-12-28. These versions were installed together and built successf
 | Unit tests         | Vitest                                 | 5.1.2           | Installed                                            |
 | CI                 | GitHub Actions                         |                 | Installed                                            |
 | Workflow           | Spec Kit                               | 1.5.1           | Installed                                            |
-| Components         | shadcn/ui                              | 4.24.1          | Added with the first real screen                     |
+| Components         | shadcn/ui                              | 4.24.1          | Installed                                            |
 | Validation         | Zod                                    | 4.6.7           | Installed                                            |
 | Database           | PostgreSQL on Neon, Singapore          |                 | PGlite for development and tests; Neon at deployment |
 | ORM and migrations | Drizzle ORM, drizzle-kit               | 0.45.4, 0.31.11 | Installed                                            |

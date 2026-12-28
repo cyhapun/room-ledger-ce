@@ -1,0 +1,66 @@
+import { z } from "zod";
+import { BusinessRuleError } from "@/domain/errors";
+import { ForbiddenError } from "./auth/session";
+
+/** What a form action returns when nothing was saved. */
+export type FormState = {
+  error?: string;
+  fieldErrors?: Record<string, string>;
+  /** What was typed, so that nothing has to be typed again. */
+  values?: Record<string, string>;
+};
+
+const WHOLE_NUMBER = /^(\d+|\d{1,3}([.,\s]\d{3})+)$/;
+
+/** Accepts "2000000" and "2.000.000", but not "1,5". */
+export function wholeNumber(max = 1_000_000_000) {
+  return z
+    .string()
+    .trim()
+    .min(1, "Cần nhập ô này")
+    .regex(WHOLE_NUMBER, "Cần nhập số nguyên, không âm")
+    .transform((text) => Number(text.replace(/\D/g, "")))
+    .refine((value) => value <= max, "Số quá lớn");
+}
+
+export function requiredText(max: number) {
+  return z
+    .string()
+    .trim()
+    .min(1, "Cần nhập ô này")
+    .max(max, `Tối đa ${max} ký tự`);
+}
+
+/**
+ * Runs a form action. Expected failures are returned to the form; anything
+ * else, including the redirect after a success, is thrown.
+ */
+export async function submitForm(
+  formData: FormData,
+  action: () => Promise<never>,
+): Promise<FormState> {
+  try {
+    return await action();
+  } catch (error) {
+    const values = Object.fromEntries(
+      [...formData].filter(
+        (entry): entry is [string, string] =>
+          typeof entry[1] === "string" && !entry[0].startsWith("$ACTION"),
+      ),
+    );
+    if (error instanceof z.ZodError) {
+      const fieldErrors: Record<string, string> = {};
+      for (const issue of error.issues) {
+        fieldErrors[issue.path.join(".")] ??= issue.message;
+      }
+      return { error: "Hãy sửa các ô được đánh dấu.", fieldErrors, values };
+    }
+    if (error instanceof BusinessRuleError) {
+      return { error: error.message, values };
+    }
+    if (error instanceof ForbiddenError) {
+      return { error: "Tài khoản của bạn chỉ được xem.", values };
+    }
+    throw error;
+  }
+}

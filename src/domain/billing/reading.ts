@@ -1,6 +1,6 @@
 import { z } from "zod";
+import { BusinessRuleError } from "@/domain/errors";
 import type { MeterReading } from "./calculate";
-import { BillingError } from "./errors";
 
 const meterIndex = z.int().min(0).max(99_999_999);
 export const amount = z.int().min(0).max(1_000_000_000);
@@ -36,7 +36,7 @@ export function buildReading(
 
 function assertNotBelow(index: number, previous: number, name: string) {
   if (index < previous) {
-    throw new BillingError(
+    throw new BusinessRuleError(
       `${name} (${index}) nhỏ hơn chỉ số trước đó (${previous})`,
     );
   }
