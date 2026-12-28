@@ -78,6 +78,38 @@ describe("managing accounts", () => {
     expect(JSON.stringify(accounts)).not.toMatch(/password|scrypt/);
   });
 
+  it("keeps a lock and a new role safe from earlier account forms", async () => {
+    const { id } = await add("Thử", "manager");
+    const [before] = await listAccounts(db);
+    await updateAccount(
+      db,
+      actor,
+      id,
+      { username: "Thử", role: "user" },
+      before.version,
+    );
+    await expect(lockAccount(db, actor, id, before.version)).rejects.toThrow(
+      "đã thay đổi",
+    );
+    const [changed] = await listAccounts(db);
+    await lockAccount(db, actor, id, changed.version);
+    await expect(
+      updateAccount(
+        db,
+        actor,
+        id,
+        { username: "Thử", role: "manager" },
+        changed.version,
+      ),
+    ).rejects.toThrow("đã thay đổi");
+    await expect(
+      setPassword(db, actor, id, input.password, changed.version),
+    ).rejects.toThrow("đã thay đổi");
+    expect(await listAccounts(db)).toMatchObject([
+      { locked: true, role: "user" },
+    ]);
+  });
+
   it("changes the name and role", async () => {
     await add("chủ", "admin");
     const { id } = await add("Bình", "manager");
