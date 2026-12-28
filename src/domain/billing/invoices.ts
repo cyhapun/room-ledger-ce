@@ -4,10 +4,13 @@ import { z } from "zod";
 import type { Database } from "@/db/client";
 import {
   contracts,
+  contractTenants,
   invoiceLines,
   invoices,
   meterReadings,
   payments,
+  rooms,
+  tenants,
 } from "@/db/schema";
 import { type Actor, recordAudit } from "@/domain/audit/log";
 import { BusinessRuleError } from "@/domain/errors";
@@ -330,7 +333,7 @@ export async function voidInvoice(
     }
     if (invoice.kind === "settlement") {
       await reopenDebts(tx, invoiceId, reason);
-      await reopenContract(tx, contractId);
+      await reopenContract(tx, contractId, contract.roomId);
     }
     await recordAudit(tx, actor, "invoice.voided", invoiceId, {
       contractId,
@@ -362,7 +365,32 @@ async function reopenDebts(tx: Database, settlementId: string, note: string) {
   );
 }
 
-async function reopenContract(tx: Database, contractId: string) {
+async function reopenContract(
+  tx: Database,
+  contractId: string,
+  roomId: string,
+) {
+  // Serialize with archive operations. Failed checks roll back the debt offsets too.
+  const [room] = await tx
+    .select({ archivedAt: rooms.archivedAt })
+    .from(rooms)
+    .where(eq(rooms.id, roomId))
+    .for("update");
+  if (room.archivedAt)
+    throw new BusinessRuleError(
+      "Phòng đã ngừng dùng. Hãy dùng lại phòng trước khi hủy thanh lý.",
+    );
+  const people = await tx
+    .select({ archivedAt: tenants.archivedAt })
+    .from(contractTenants)
+    .innerJoin(tenants, eq(tenants.id, contractTenants.tenantId))
+    .where(eq(contractTenants.contractId, contractId))
+    .orderBy(tenants.id)
+    .for("update", { of: tenants });
+  if (people.some((person) => person.archivedAt))
+    throw new BusinessRuleError(
+      "Có khách đã bị ẩn. Hãy hiện lại khách trước khi hủy thanh lý.",
+    );
   try {
     await tx.transaction((nested) =>
       nested
