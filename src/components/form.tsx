@@ -50,7 +50,10 @@ function FieldFrame({
 }) {
   return (
     <div className="space-y-1.5">
-      <label htmlFor={id} className="block font-medium text-sm">
+      <label
+        htmlFor={id}
+        className="block font-semibold text-muted-foreground text-sm"
+      >
         {label}
       </label>
       {children}
