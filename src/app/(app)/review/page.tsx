@@ -80,7 +80,7 @@ export default async function ReviewPage({
               {rows.map((issue) => (
                 <li
                   key={issue.id}
-                  className="flex flex-wrap items-center justify-between gap-2 py-2"
+                  className="flex flex-col justify-between gap-2 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center"
                 >
                   <div className="min-w-0">
                     <p className="font-semibold">{describe(issue)}</p>
@@ -90,7 +90,7 @@ export default async function ReviewPage({
                       </p>
                     )}
                   </div>
-                  <div className="flex flex-wrap items-start gap-2">
+                  <div className="flex shrink-0 items-start gap-2">
                     {issue.href && (
                       <LinkButton
                         href={issue.href}

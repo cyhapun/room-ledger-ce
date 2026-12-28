@@ -148,7 +148,7 @@ export function MobileNav({
           <Dialog.Title className="sr-only">Menu</Dialog.Title>
           <nav
             aria-label="Menu chính"
-            className="flex-1 space-y-2.5 overflow-y-auto p-4"
+            className="flex-1 space-y-1.5 overflow-y-auto p-3"
           >
             {groups
               .flatMap(({ items }) => items)
@@ -162,7 +162,7 @@ export function MobileNav({
                     onClick={() => setOpen(false)}
                     aria-current={active ? "page" : undefined}
                     className={cn(
-                      "flex items-center gap-3.5 rounded-xl border border-black/4 bg-card px-4 py-3 font-semibold text-muted-foreground text-sm shadow-sm",
+                      "flex items-center gap-3.5 rounded-xl border border-black/4 bg-card px-3 py-2 font-semibold text-muted-foreground text-sm shadow-sm",
                       active &&
                         "bg-primary text-white shadow-[0_8px_20px_rgb(37_99_235/0.25)]",
                     )}
