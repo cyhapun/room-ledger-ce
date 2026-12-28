@@ -8,7 +8,7 @@ Requires Node.js 26. The local database is PostgreSQL embedded in Node, so nothi
 
 ```bash
 npm install
-cp .env.example .env.local   # then set BETTER_AUTH_SECRET
+cp .env.example .env.local   # then set the two secrets
 npm run db:dev               # keep running in its own terminal
 npm run db:migrate
 npm run create-admin -- <username>
@@ -26,5 +26,6 @@ npm run dev
 - [Contributing](CONTRIBUTING.md)
 - [Project constitution](.specify/memory/constitution.md)
 - [Tech stack](docs/TECH_STACK.md)
+- [Moving the legacy data](docs/MIGRATION.md)
 
 Never commit backups, encryption keys or tenant data.

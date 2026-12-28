@@ -190,12 +190,12 @@ describe("database constraints", () => {
       roomId,
       rent: 1,
       startMeterIndex: 0,
-      startDate: "2027-08-31",
+      startDate: "2027-08-30",
     };
     await expect(db.insert(contracts).values(next)).rejects.toEqual(
       code("23P01"),
     );
-    await db.insert(contracts).values({ ...next, startDate: "2027-09-01" });
+    await db.insert(contracts).values({ ...next, startDate: "2027-08-31" });
   });
 
   it("rejects duplicate invoices unless flagged or void", async () => {

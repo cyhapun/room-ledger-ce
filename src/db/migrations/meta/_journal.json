@@ -22,6 +22,20 @@
       "when": 1798428792041,
       "tag": "0002_contract_overlap",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798429246413,
+      "tag": "0003_contracts_share_day",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798429274380,
+      "tag": "0004_legacy_documents",
+      "breakpoints": true
     }
   ]
 }
