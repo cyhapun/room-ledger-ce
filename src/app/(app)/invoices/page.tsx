@@ -24,8 +24,8 @@ import { InvoiceBadges, invoiceTitle } from "./labels";
 import { RoomsToBill } from "./rooms-to-bill";
 
 const FILTERS = [
-  { value: "open", label: "Chưa xong" },
   { value: "month", label: "Tháng này" },
+  { value: "open", label: "Chưa xong" },
   { value: "all", label: "Tất cả" },
   { value: "void", label: "Đã hủy" },
 ] as const;
@@ -143,11 +143,13 @@ export default async function InvoicesPage({
   const editable = canWrite(await requireUser());
   const { status, q } = await searchParams;
   const search = searchText(q);
-  const filter = FILTERS.find(({ value }) => value === status)?.value ?? "open";
+  const filter =
+    FILTERS.find(({ value }) => value === status)?.value ?? "month";
   const day = today();
   const period = periodOf(day);
-  const [invoices, toBill] = await Promise.all([
+  const [invoices, open, toBill] = await Promise.all([
     listInvoices(getDatabase(), filter, period),
+    listInvoices(getDatabase(), "open", period),
     contractsToBill(getDatabase(), period),
   ]);
   const shown = invoices.filter(({ contract }) =>
@@ -179,6 +181,7 @@ export default async function InvoicesPage({
           path="/invoices"
           filters={FILTERS}
           current={filter}
+          counts={{ open: open.length }}
           keep={search ? { q: search } : {}}
         />
         <SearchBox placeholder="Tìm tên, phòng..." />

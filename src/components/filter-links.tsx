@@ -8,6 +8,7 @@ export function FilterLinks({
   current,
   param = "status",
   keep = {},
+  counts = {},
   label = "Lọc danh sách",
 }: {
   path: string;
@@ -17,6 +18,8 @@ export function FilterLinks({
   param?: string;
   /** Other search parameters that stay as they are. */
   keep?: Record<string, string>;
+  /** How many records a filter holds, by its value. Zero is not shown. */
+  counts?: Record<string, number>;
   label?: string;
 }) {
   return (
@@ -40,6 +43,7 @@ export function FilterLinks({
             )}
           >
             {label}
+            {counts[value] ? ` (${counts[value]})` : ""}
           </Link>
         );
       })}

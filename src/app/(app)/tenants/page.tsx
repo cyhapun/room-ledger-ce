@@ -13,8 +13,8 @@ import { matches, searchText } from "@/lib/search";
 import { getVault } from "@/lib/vault";
 
 const FILTERS = [
-  { value: "all", label: "Tất cả" },
   { value: "renting", label: "Đang thuê" },
+  { value: "all", label: "Tất cả" },
   { value: "idle", label: "Không thuê" },
   { value: "archived", label: "Đã ẩn" },
 ] as const;
@@ -83,7 +83,8 @@ export default async function TenantsPage({
   const user = await requireUser();
   const { status, q } = await searchParams;
   const search = searchText(q);
-  const filter = FILTERS.find(({ value }) => value === status)?.value ?? "all";
+  const filter =
+    FILTERS.find(({ value }) => value === status)?.value ?? "renting";
   const tenants = await listTenants(getDatabase(), getVault(), {
     archived: filter === "archived",
   });
