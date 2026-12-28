@@ -1,48 +1,224 @@
-import { DoorOpen } from "lucide-react";
-import { notFound, redirect } from "next/navigation";
-import { ConfirmButton } from "@/components/form";
+import {
+  DoorOpen,
+  FileSignature,
+  History,
+  KeyRound,
+  Pencil,
+  ReceiptText,
+  UserRound,
+} from "lucide-react";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { LinkButton } from "@/components/link-button";
+import { Person } from "@/components/list-parts";
 import { PageHeader } from "@/components/page-header";
-import { Card, CardContent } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getDatabase } from "@/db/client";
-import { findRoom } from "@/domain/rooms/service";
+import { roomHistory } from "@/domain/billing/overview";
+import { listRooms } from "@/domain/rooms/service";
 import { canWrite, requireUser } from "@/lib/auth/session";
-import { archiveRoom, saveRoom } from "../actions";
-import { RoomForm } from "../room-form";
+import { today } from "@/lib/dates";
+import { formatDate, formatMoney, formatNumber } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import { ContractStatus } from "../../contracts/status";
+import { InvoiceList } from "../../invoices/invoice-list";
+import { RoomStatus } from "../status";
+
+async function loadRoom(id: string) {
+  const db = getDatabase();
+  for (const archived of [false, true]) {
+    const room = (await listRooms(db, { archived })).find(
+      (other) => other.id === id,
+    );
+    if (room) {
+      return { ...room, archived, ...(await roomHistory(db, id)) };
+    }
+  }
+}
+
+type Contract = NonNullable<
+  Awaited<ReturnType<typeof loadRoom>>
+>["contracts"][number];
+
+function CurrentContract({
+  contract,
+  meterIndex,
+  editable,
+}: {
+  contract: Contract;
+  meterIndex: number | null;
+  editable: boolean;
+}) {
+  const { id, tenants, rent, deposit, startDate, plannedEndDate, debt } =
+    contract;
+  const facts = [
+    { label: "Còn nợ", value: formatMoney(debt), alert: debt > 0 },
+    { label: "Tiền thuê", value: formatMoney(rent) },
+    { label: "Tiền cọc", value: formatMoney(deposit) },
+    { label: "Bắt đầu", value: formatDate(startDate) },
+    {
+      label: "Kết thúc dự kiến",
+      value: plannedEndDate ? formatDate(plannedEndDate) : "Chưa hẹn",
+    },
+    {
+      label: "Chỉ số điện",
+      value: formatNumber(meterIndex ?? contract.startMeterIndex),
+    },
+  ];
+  return (
+    <Card>
+      <CardHeader>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <CardTitle>
+            <UserRound aria-hidden />
+            <h2>Khách và hợp đồng</h2>
+          </CardTitle>
+          <ContractStatus contract={contract} day={today()} />
+        </div>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <ul className="space-y-3">
+          {tenants.map((tenant) => (
+            <li key={tenant.id}>
+              <Link
+                href={`/tenants/${tenant.id}`}
+                className="block hover:text-primary"
+              >
+                <Person name={tenant.fullName} />
+              </Link>
+            </li>
+          ))}
+        </ul>
+        <dl className="border-t border-dashed">
+          {facts.map(({ label, value, alert }) => (
+            <div
+              key={label}
+              className="flex justify-between gap-4 border-b border-dashed py-2"
+            >
+              <dt className="text-muted-foreground">{label}</dt>
+              <dd
+                className={cn(
+                  "font-semibold tabular-nums",
+                  alert && "text-red-700",
+                )}
+              >
+                {value}
+              </dd>
+            </div>
+          ))}
+        </dl>
+        <div className="flex flex-wrap gap-2 max-sm:*:flex-1">
+          <LinkButton href={`/contracts/${id}`} variant="outline">
+            <FileSignature aria-hidden /> Xem hợp đồng
+          </LinkButton>
+          {editable && (
+            <LinkButton href={`/contracts/${id}/bill`}>
+              <ReceiptText aria-hidden /> Lập hóa đơn
+            </LinkButton>
+          )}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
 
 export default async function RoomPage({ params }: PageProps<"/rooms/[id]">) {
-  if (!canWrite(await requireUser())) {
-    redirect("/rooms");
-  }
-  const room = await findRoom(getDatabase(), (await params).id);
+  const editable = canWrite(await requireUser());
+  const room = await loadRoom((await params).id);
   if (!room) {
     notFound();
   }
-  const archived = room.archivedAt !== null;
+  const current = room.contracts.filter(({ endedOn }) => endedOn === null);
+  const former = room.contracts.filter(({ endedOn }) => endedOn !== null);
   return (
-    <div className="mx-auto max-w-2xl space-y-5">
+    <>
       <PageHeader
         icon={DoorOpen}
         back={{ href: "/rooms", label: "Phòng" }}
         title={`Phòng ${room.number}`}
-      />
-      <Card>
-        <CardContent>
-          <RoomForm
-            action={saveRoom.bind(null, room.id)}
-            room={{ number: room.number, listPrice: room.listPrice }}
-          />
-        </CardContent>
-      </Card>
-      <ConfirmButton
-        action={archiveRoom.bind(null, room.id, !archived)}
-        label={archived ? "Dùng lại phòng này" : "Ngừng dùng phòng này"}
-        question={
-          archived
-            ? "Đưa phòng trở lại danh sách?"
-            : "Phòng sẽ ẩn khỏi danh sách. Hợp đồng và hóa đơn cũ vẫn được giữ."
+        description={`Giá cho khách mới: ${formatMoney(room.listPrice)}`}
+        status={
+          room.archived ? (
+            <Badge variant="muted">Ngừng dùng</Badge>
+          ) : (
+            <RoomStatus status={room.status} />
+          )
         }
-        confirmLabel={archived ? "Dùng lại" : "Ngừng dùng"}
-      />
-    </div>
+      >
+        {editable && (
+          <>
+            <LinkButton href={`/rooms/${room.id}/edit`} variant="outline">
+              <Pencil aria-hidden /> Sửa phòng
+            </LinkButton>
+            {current.length === 0 && !room.archived && (
+              <LinkButton href={`/contracts/new?room=${room.id}`}>
+                <KeyRound aria-hidden /> Cho thuê
+              </LinkButton>
+            )}
+          </>
+        )}
+      </PageHeader>
+      <div className="grid items-start gap-5 lg:grid-cols-2">
+        <div className="space-y-5">
+          {current.map((contract) => (
+            <CurrentContract
+              key={contract.id}
+              contract={contract}
+              meterIndex={room.meterIndex}
+              editable={editable}
+            />
+          ))}
+          {former.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle>
+                  <History aria-hidden />
+                  <h2>Khách trước đây</h2>
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <ul className="divide-y">
+                  {former.map(({ id, tenants, startDate, endedOn, debt }) => (
+                    <li key={id}>
+                      <Link
+                        href={`/contracts/${id}`}
+                        className="flex justify-between gap-3 py-2.5 hover:text-primary"
+                      >
+                        <span>
+                          <span className="block font-semibold">
+                            {tenants[0]?.fullName ?? "Chưa rõ khách thuê"}
+                          </span>
+                          <span className="text-muted-foreground text-sm">
+                            {formatDate(startDate)} tới{" "}
+                            {endedOn && formatDate(endedOn)}
+                          </span>
+                        </span>
+                        {debt > 0 && (
+                          <span className="font-semibold text-red-700 tabular-nums">
+                            Nợ {formatMoney(debt)}
+                          </span>
+                        )}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </CardContent>
+            </Card>
+          )}
+        </div>
+        <Card>
+          <CardHeader>
+            <CardTitle>
+              <ReceiptText aria-hidden />
+              <h2>Hóa đơn</h2>
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <InvoiceList invoices={room.invoices} />
+          </CardContent>
+        </Card>
+      </div>
+    </>
   );
 }

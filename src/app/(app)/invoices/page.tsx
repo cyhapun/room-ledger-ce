@@ -1,12 +1,5 @@
 import { randomUUID } from "node:crypto";
-import {
-  BellRing,
-  Eye,
-  HandCoins,
-  ImageDown,
-  Plus,
-  ReceiptText,
-} from "lucide-react";
+import { Eye, HandCoins, ImageDown, Plus, ReceiptText } from "lucide-react";
 import { type Column, DataTable } from "@/components/data-table";
 import { FilterLinks } from "@/components/filter-links";
 import { LinkButton } from "@/components/link-button";
@@ -14,23 +7,21 @@ import {
   ActionLink,
   PeriodLabel,
   Person,
-  RoomTag,
   Toolbar,
 } from "@/components/list-parts";
 import { PageHeader } from "@/components/page-header";
 import { SearchBox } from "@/components/search-box";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getDatabase } from "@/db/client";
 import { contractsToBill, listInvoices } from "@/domain/billing/overview";
 import { formatPeriod, periodOf } from "@/domain/billing/period";
 import { canWrite, requireUser } from "@/lib/auth/session";
 import { today } from "@/lib/dates";
-import { formatDate, formatMoney } from "@/lib/format";
+import { formatMoney } from "@/lib/format";
 import { matches, searchText } from "@/lib/search";
-import { cn } from "@/lib/utils";
 import { CollectButton } from "./collect-button";
 import { InvoiceBadges, invoiceTitle } from "./labels";
+import { RoomsToBill } from "./rooms-to-bill";
 
 const FILTERS = [
   { value: "open", label: "Chưa xong" },
@@ -40,7 +31,6 @@ const FILTERS = [
 ] as const;
 
 type Invoice = Awaited<ReturnType<typeof listInvoices>>[number];
-type ToBill = Awaited<ReturnType<typeof contractsToBill>>;
 
 const COLUMNS: Column<Invoice>[] = [
   {
@@ -147,65 +137,6 @@ function Actions({
   );
 }
 
-function RoomsToBill({
-  toBill,
-  day,
-  editable,
-}: {
-  toBill: ToBill;
-  day: string;
-  editable: boolean;
-}) {
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>
-          <BellRing aria-hidden />
-          <h2>Cần lập hóa đơn ({toBill.length})</h2>
-        </CardTitle>
-      </CardHeader>
-      <CardContent>
-        <ul className="grid gap-2 sm:grid-cols-2 md:gap-3 xl:grid-cols-3">
-          {toBill.map(({ contract, period, dueOn }) => (
-            <li
-              key={contract.id}
-              className={cn(
-                "flex items-center gap-3 rounded-xl border border-l-4 bg-muted p-2.5",
-                dueOn < day ? "border-l-red-500" : "border-l-amber-400",
-              )}
-            >
-              <RoomTag number={contract.roomNumber} />
-              <div className="min-w-0 flex-1">
-                <p className="font-semibold">{contract.tenants[0]?.fullName}</p>
-                <p
-                  className={cn(
-                    "text-xs",
-                    dueOn < day ? "text-red-700" : "text-muted-foreground",
-                  )}
-                >
-                  Kỳ {formatPeriod(period)},{" "}
-                  <span className="whitespace-nowrap">
-                    {dueOn < day ? "quá hạn" : "tới hạn"}{" "}
-                    {formatDate(dueOn).slice(0, 5)}
-                  </span>
-                </p>
-              </div>
-              {editable && (
-                <ActionLink
-                  href={`/contracts/${contract.id}/bill?period=${period}`}
-                  icon={Plus}
-                  label="Lập hóa đơn"
-                  subject={`phòng ${contract.roomNumber}`}
-                />
-              )}
-            </li>
-          ))}
-        </ul>
-      </CardContent>
-    </Card>
-  );
-}
-
 export default async function InvoicesPage({
   searchParams,
 }: PageProps<"/invoices">) {
@@ -241,7 +172,7 @@ export default async function InvoicesPage({
         )}
       </PageHeader>
       {toBill.length > 0 && (
-        <RoomsToBill toBill={toBill} day={day} editable={editable} />
+        <RoomsToBill toBill={toBill} day={day} editable={editable} wide />
       )}
       <Toolbar>
         <FilterLinks

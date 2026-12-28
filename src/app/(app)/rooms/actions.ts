@@ -32,10 +32,10 @@ export async function saveRoom(
     const values = roomForm.parse(Object.fromEntries(formData));
     if (id) {
       await updateRoom(getDatabase(), actor, id, values);
-    } else {
-      await createRoom(getDatabase(), actor, values);
+      return finish(`/rooms/${id}`, "Đã lưu phòng");
     }
-    return finish("/rooms", id ? "Đã lưu phòng" : "Đã thêm phòng");
+    await createRoom(getDatabase(), actor, values);
+    return finish("/rooms", "Đã thêm phòng");
   });
 }
 

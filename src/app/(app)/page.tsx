@@ -1,26 +1,17 @@
+import { randomUUID } from "node:crypto";
 import {
-  BadgeDollarSign,
   ChartPie,
   CircleAlert,
-  DoorClosed,
   DoorOpen,
-  Droplets,
   type LucideIcon,
-  Plus,
-  ShieldUser,
-  Users,
   Wallet,
-  Zap,
 } from "lucide-react";
 import Link from "next/link";
-import { DonutChart } from "@/components/charts/donut-chart";
-import { LinkButton } from "@/components/link-button";
+import { RoomTag } from "@/components/list-parts";
 import { PageHeader } from "@/components/page-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getDatabase } from "@/db/client";
-import { listAccounts } from "@/domain/accounts/service";
-import { loadDashboard } from "@/domain/dashboard/service";
-import { hasPermission } from "@/lib/auth/permissions";
+import { type Dashboard, loadDashboard } from "@/domain/dashboard/service";
 import { canWrite, requireUser } from "@/lib/auth/session";
 import { today } from "@/lib/dates";
 import { formatDate, formatMoney, formatNumber } from "@/lib/format";
@@ -31,39 +22,36 @@ import {
   MovesPanel,
   SchedulePanel,
 } from "./dashboard-charts";
+import { CollectButton } from "./invoices/collect-button";
+import { invoiceTitle } from "./invoices/labels";
+import { RoomsToBill } from "./invoices/rooms-to-bill";
+
+/** How many rooms each list shows before it links to the rest. */
+const LISTED_ROOMS = 6;
 
 const TONES = {
   blue: "bg-blue-100 text-blue-700",
   green: "bg-emerald-100 text-emerald-700",
   red: "bg-red-100 text-red-700",
-  yellow: "bg-amber-100 text-amber-700",
-  grey: "bg-slate-100 text-slate-600",
 };
 
 function Metric({
   icon: Icon,
   label,
   value,
-  note,
   tone,
   href,
-  main = false,
 }: {
   icon: LucideIcon;
   label: string;
   value: string;
-  note?: string;
   tone: keyof typeof TONES;
   href: string;
-  main?: boolean;
 }) {
   return (
     <Link
       href={href}
-      className={cn(
-        "grid grid-cols-[1fr_auto] content-start items-center gap-x-2 md:content-center rounded-2xl border-l-[5px] bg-card p-3 shadow-panel transition-transform hover:-translate-y-0.5 md:p-4",
-        main ? "border-l-blue-500" : "border-l-slate-300",
-      )}
+      className="grid grid-cols-[1fr_auto] content-start items-center gap-x-2 rounded-2xl border-l-[5px] border-l-blue-500 bg-card p-3 shadow-panel transition-transform hover:-translate-y-0.5 md:content-center md:p-4"
     >
       <span className="font-semibold text-muted-foreground text-xs max-md:flex max-md:min-h-8 max-md:items-center">
         {label}
@@ -80,50 +68,83 @@ function Metric({
       <span className="whitespace-nowrap font-bold text-lg tracking-tight max-md:col-span-2 md:text-2xl">
         {value}
       </span>
-      {note && (
-        <span className="text-muted-foreground text-xs max-md:col-span-2">
-          {note}
-        </span>
-      )}
     </Link>
   );
 }
 
-function Share({
-  title,
-  ...chart
-}: { title: string } & React.ComponentProps<typeof DonutChart>) {
+/** Invoices that are not fully paid, with a button to collect the rest. */
+function RoomsInDebt({
+  unpaid,
+  editable,
+}: {
+  unpaid: Dashboard["unpaid"];
+  editable: boolean;
+}) {
   return (
     <Card>
       <CardHeader>
         <CardTitle>
-          <ChartPie aria-hidden />
-          <h2>{title}</h2>
+          <CircleAlert aria-hidden />
+          <h2>Còn nợ ({unpaid.length})</h2>
         </CardTitle>
       </CardHeader>
       <CardContent>
-        <DonutChart {...chart} />
+        {unpaid.length === 0 && (
+          <p className="text-muted-foreground">Không ai còn nợ.</p>
+        )}
+        <ul className="grid gap-2 sm:grid-cols-2 md:gap-3">
+          {unpaid.slice(0, LISTED_ROOMS).map((invoice) => (
+            <li
+              key={invoice.id}
+              className="flex items-center gap-3 rounded-xl border border-l-4 border-l-red-500 bg-muted p-2.5"
+            >
+              <RoomTag number={invoice.contract.roomNumber} />
+              <Link
+                href={`/invoices/${invoice.id}`}
+                className="min-w-0 flex-1 hover:text-primary"
+              >
+                <span className="block font-semibold">
+                  {invoice.contract.tenants[0]?.fullName}
+                </span>
+                <span className="block text-muted-foreground text-xs">
+                  {invoiceTitle(invoice)}
+                </span>
+                <span className="block font-bold text-red-700 tabular-nums">
+                  {formatMoney(invoice.due)}
+                </span>
+              </Link>
+              {editable && (
+                <CollectButton
+                  payment={{
+                    invoiceId: invoice.id,
+                    amount: invoice.due,
+                    idempotencyKey: randomUUID(),
+                  }}
+                  roomNumber={invoice.contract.roomNumber}
+                  title={invoiceTitle(invoice)}
+                />
+              )}
+            </li>
+          ))}
+        </ul>
+        {unpaid.length > LISTED_ROOMS && (
+          <Link
+            href="/invoices"
+            className="mt-2 inline-block py-2 font-semibold text-primary text-sm hover:underline"
+          >
+            Xem tất cả {unpaid.length} hóa đơn
+          </Link>
+        )}
       </CardContent>
     </Card>
   );
 }
 
-const BLUE = "#3b82f6";
-const GREEN = "#10b981";
-const RED = "#ef4444";
-const GREY = "#cbd5e1";
-const UNKNOWN = "Chưa có";
-
 export default async function DashboardPage() {
-  const user = await requireUser();
-  const editable = canWrite(user);
-  const managesAccounts = hasPermission(user.role, "accounts:manage");
+  const editable = canWrite(await requireUser());
   const day = today();
-  const [shown, accounts] = await Promise.all([
-    loadDashboard(getDatabase(), day),
-    managesAccounts ? listAccounts(getDatabase()) : [],
-  ]);
-  const { rooms, tenants, invoices, tariff, income } = shown;
+  const shown = await loadDashboard(getDatabase(), day);
+  const { rooms, toBill, unpaid, debt, income } = shown;
 
   return (
     <>
@@ -132,111 +153,43 @@ export default async function DashboardPage() {
         title="Tổng quan nhà trọ"
         description={`Số liệu tính tới ngày ${formatDate(day)}`}
       />
-      <nav
-        aria-label="Lối tắt quản lý"
-        className="flex flex-col gap-3 rounded-2xl border-l-[5px] border-l-emerald-500 bg-card p-4 shadow-panel lg:flex-row lg:items-center lg:justify-between"
-      >
-        <p className="font-bold">Lối tắt quản lý</p>
-        <div className="flex flex-wrap gap-2 max-md:grid max-md:grid-cols-2 max-md:*:px-3 max-md:*:last:odd:col-span-2 md:max-lg:*:flex-1 md:max-lg:*:px-3">
-          {editable && (
-            <LinkButton href="/invoices/new">
-              <Plus aria-hidden /> Tạo hóa đơn
-            </LinkButton>
-          )}
-          <LinkButton href="/rooms" variant="outline">
-            <DoorOpen aria-hidden /> Quản lý phòng
-          </LinkButton>
-          <LinkButton href="/tenants" variant="outline">
-            <Users aria-hidden /> Khách thuê
-          </LinkButton>
-          {managesAccounts && (
-            <LinkButton href="/accounts" variant="outline">
-              <ShieldUser aria-hidden /> Tài khoản
-            </LinkButton>
-          )}
-        </div>
-      </nav>
-      <div className="grid grid-cols-2 gap-3 md:gap-4 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 max-md:*:last:col-span-2 md:grid-cols-3 md:gap-4">
         <Metric
-          main
-          href="/rooms"
-          icon={DoorClosed}
-          label="Tổng số phòng"
-          value={formatNumber(rooms.total)}
-          tone="blue"
-        />
-        <Metric
-          main
-          href="/contracts"
-          icon={Users}
-          label="Phòng đang thuê"
-          value={formatNumber(rooms.rented)}
-          tone="green"
-        />
-        <Metric
-          main
           href="/invoices"
           icon={CircleAlert}
-          label="Hóa đơn chưa đóng đủ"
-          value={formatNumber(invoices.unpaid)}
-          note={invoices.debt > 0 ? formatMoney(invoices.debt) : undefined}
+          label="Khách còn nợ"
+          value={formatMoney(debt)}
           tone="red"
         />
         <Metric
-          main
           href="/invoices?status=month"
           icon={Wallet}
           label="Thu tháng này"
           value={formatMoney(income.thisMonth)}
-          tone="yellow"
+          tone="green"
         />
         <Metric
           href="/rooms"
-          icon={BadgeDollarSign}
-          label="Giá phòng trung bình"
-          value={
-            rooms.averagePrice === null
-              ? UNKNOWN
-              : formatMoney(rooms.averagePrice)
-          }
-          tone="grey"
+          icon={DoorOpen}
+          label="Phòng đang thuê"
+          value={`${formatNumber(rooms.rented)}/${formatNumber(rooms.total)}`}
+          tone="blue"
         />
-        <Metric
-          href="/prices"
-          icon={Zap}
-          label="Giá điện mỗi kWh"
-          value={tariff ? formatMoney(tariff.electricityPrice) : UNKNOWN}
-          tone="grey"
+      </div>
+      <div className="grid items-start gap-5 xl:grid-cols-2">
+        <RoomsToBill
+          toBill={toBill}
+          day={day}
+          editable={editable}
+          limit={LISTED_ROOMS}
         />
-        <Metric
-          href="/prices"
-          icon={Droplets}
-          label="Tiền nước mỗi phòng"
-          value={tariff ? formatMoney(tariff.waterFee) : UNKNOWN}
-          tone="grey"
-        />
-        {managesAccounts ? (
-          <Metric
-            href="/accounts"
-            icon={ShieldUser}
-            label="Tài khoản"
-            value={formatNumber(accounts.length)}
-            tone="grey"
-          />
-        ) : (
-          <Metric
-            href="/tenants"
-            icon={Users}
-            label="Khách đang thuê"
-            value={formatNumber(tenants.renting)}
-            tone="grey"
-          />
-        )}
+        <RoomsInDebt unpaid={unpaid} editable={editable} />
       </div>
       <div className="grid gap-5 xl:grid-cols-2">
         <IncomePanel income={income} />
         <MovesPanel moves={shown.moves} />
       </div>
+      <ElectricityPanel electricity={shown.electricity} />
       <SchedulePanel
         schedule={shown.schedule}
         period={shown.period}
@@ -244,33 +197,6 @@ export default async function DashboardPage() {
         today={day}
         editable={editable}
       />
-      <ElectricityPanel electricity={shown.electricity} />
-      <div className="grid gap-5 md:grid-cols-3">
-        <Share
-          title="Tình trạng phòng"
-          unit="phòng"
-          parts={[
-            { name: "Đang thuê", value: rooms.rented, color: BLUE },
-            { name: "Trống", value: rooms.free, color: GREY },
-          ]}
-        />
-        <Share
-          title="Hóa đơn"
-          unit="hóa đơn"
-          parts={[
-            { name: "Đã đóng đủ", value: invoices.settled, color: GREEN },
-            { name: "Chưa đóng đủ", value: invoices.unpaid, color: RED },
-          ]}
-        />
-        <Share
-          title="Khách thuê"
-          unit="người"
-          parts={[
-            { name: "Đang thuê", value: tenants.renting, color: BLUE },
-            { name: "Đã trả phòng", value: tenants.left, color: GREY },
-          ]}
-        />
-      </div>
     </>
   );
 }

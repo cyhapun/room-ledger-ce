@@ -15,13 +15,12 @@ beforeEach(async () => {
 describe("loadDashboard", () => {
   it("works before anything is recorded", async () => {
     const empty = await loadDashboard(db, "2027-02-10");
-    expect(empty.rooms).toEqual({
-      total: 0,
-      rented: 0,
-      free: 0,
-      averagePrice: null,
+    expect(empty).toMatchObject({
+      rooms: { total: 0, rented: 0 },
+      toBill: [],
+      unpaid: [],
+      debt: 0,
     });
-    expect(empty.tariff).toBeNull();
     expect(empty.income.months).toEqual([{ period: "2027-02", amount: 0 }]);
     expect(empty.daysInMonth).toBe(28);
   });
@@ -48,15 +47,10 @@ describe("loadDashboard", () => {
     await recordPayment(db, actor, payment(id, 500_000));
 
     const shown = await loadDashboard(db, "2027-06-20");
-    expect(shown.rooms).toMatchObject({
-      total: 2,
-      rented: 1,
-      free: 1,
-      averagePrice: 2_000_000,
-    });
-    expect(shown.tenants).toEqual({ renting: 1, left: 1 });
-    expect(shown.invoices).toEqual({ settled: 0, unpaid: 1, debt: 1_500_000 });
-    expect(shown.tariff).toMatchObject({ electricityPrice: 3500 });
+    expect(shown.rooms).toEqual({ total: 2, rented: 1 });
+    expect(shown.toBill).toMatchObject([{ period: "2027-06" }]);
+    expect(shown.unpaid.map((invoice) => invoice.id)).toEqual([id]);
+    expect(shown.debt).toBe(1_500_000);
     expect(shown.income.thisMonth).toBe(500_000);
     expect(shown.income.days).toHaveLength(30);
     expect(shown.income.days.at(-1)).toEqual({

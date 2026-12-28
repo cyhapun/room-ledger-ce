@@ -1,32 +1,22 @@
 import {
-  BellRing,
   CalendarPlus,
   CalendarX,
   Eye,
   FileSignature,
-  FileText,
   HandCoins,
   Pencil,
   Plus,
   ReceiptText,
 } from "lucide-react";
-import Link from "next/link";
 import { type Column, DataTable } from "@/components/data-table";
 import { FilterLinks } from "@/components/filter-links";
 import { LinkButton } from "@/components/link-button";
-import {
-  ActionLink,
-  Notice,
-  Person,
-  RoomTag,
-  Toolbar,
-} from "@/components/list-parts";
+import { ActionLink, Person, RoomTag, Toolbar } from "@/components/list-parts";
 import { PageHeader } from "@/components/page-header";
 import { SearchBox } from "@/components/search-box";
 import { Badge } from "@/components/ui/badge";
 import { getDatabase } from "@/db/client";
-import { contractsToBill, debtByContract } from "@/domain/billing/overview";
-import { periodOf } from "@/domain/billing/period";
+import { debtByContract } from "@/domain/billing/overview";
 import {
   type ContractSummary,
   listContracts,
@@ -35,16 +25,12 @@ import { canWrite, requireUser } from "@/lib/auth/session";
 import { today } from "@/lib/dates";
 import { formatDate, formatMoney } from "@/lib/format";
 import { matches, searchText } from "@/lib/search";
-import { cn } from "@/lib/utils";
 import { ContractStatus } from "./status";
 
 const FILTERS = [
   { value: "active", label: "Còn hiệu lực" },
   { value: "ended", label: "Đã kết thúc" },
 ] as const;
-
-/** How many rooms the reminder names before it only counts them. */
-const NAMED_ROOMS = 3;
 
 function columns(
   day: string,
@@ -172,58 +158,6 @@ function Actions({
   );
 }
 
-async function Summary({ active }: { active: ContractSummary[] }) {
-  const day = today();
-  const toBill = await contractsToBill(getDatabase(), periodOf(day));
-  const people = new Set(
-    active.flatMap(({ tenants }) => tenants.map(({ id }) => id)),
-  );
-  return (
-    <div className="grid gap-3 md:grid-cols-2">
-      <Notice icon={FileText} title="Tổng quan hiện tại" tone="blue">
-        <p>
-          Đang có hợp đồng: <strong>{active.length}</strong> phòng,{" "}
-          <strong>{people.size}</strong> người thuê.
-        </p>
-      </Notice>
-      {toBill.length > 0 && (
-        <Notice
-          icon={BellRing}
-          title={`Có ${toBill.length} phòng cần lập hóa đơn`}
-          tone="yellow"
-        >
-          <ul className="mt-1 space-y-1">
-            {toBill.slice(0, NAMED_ROOMS).map(({ contract, dueOn }) => (
-              <li key={contract.id} className="flex justify-between gap-3">
-                <span className="min-w-0">
-                  Phòng {contract.roomNumber}, {contract.tenants[0]?.fullName}
-                </span>
-                <strong
-                  className={cn(
-                    "shrink-0 tabular-nums",
-                    dueOn <= day && "text-red-700",
-                  )}
-                >
-                  {dueOn < day ? "Quá hạn" : "Tới hạn"}{" "}
-                  {formatDate(dueOn).slice(0, 5)}
-                </strong>
-              </li>
-            ))}
-          </ul>
-          {toBill.length > NAMED_ROOMS && (
-            <Link
-              href="/invoices"
-              className="inline-block py-2 font-semibold underline"
-            >
-              Xem tất cả
-            </Link>
-          )}
-        </Notice>
-      )}
-    </div>
-  );
-}
-
 export default async function ContractsPage({
   searchParams,
 }: PageProps<"/contracts">) {
@@ -252,7 +186,6 @@ export default async function ContractsPage({
           </LinkButton>
         )}
       </PageHeader>
-      {filter === "active" && <Summary active={contracts} />}
       <Toolbar>
         <FilterLinks
           path="/contracts"

@@ -8,7 +8,7 @@ import {
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { LinkButton } from "@/components/link-button";
-import { PeriodLabel, Person } from "@/components/list-parts";
+import { Person } from "@/components/list-parts";
 import { PageHeader } from "@/components/page-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getDatabase } from "@/db/client";
@@ -17,7 +17,7 @@ import { findContract } from "@/domain/contracts/service";
 import { canWrite, requireUser } from "@/lib/auth/session";
 import { today } from "@/lib/dates";
 import { formatDate, formatMoney, formatNumber } from "@/lib/format";
-import { InvoiceBadges, invoiceTitle } from "../../invoices/labels";
+import { InvoiceList } from "../../invoices/invoice-list";
 import { ContractStatus } from "../status";
 
 export default async function ContractPage({
@@ -134,28 +134,7 @@ export default async function ContractPage({
           </CardTitle>
         </CardHeader>
         <CardContent>
-          {invoices.length === 0 ? (
-            <p className="text-muted-foreground">Chưa có hóa đơn.</p>
-          ) : (
-            <ul className="divide-y">
-              {invoices.toReversed().map((invoice) => (
-                <li key={invoice.id}>
-                  <Link
-                    href={`/invoices/${invoice.id}`}
-                    className="flex items-center justify-between gap-3 rounded-lg py-3 hover:bg-muted sm:px-2"
-                  >
-                    <span className="flex flex-1 flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between">
-                      <PeriodLabel>{invoiceTitle(invoice)}</PeriodLabel>
-                      <InvoiceBadges invoice={invoice} />
-                    </span>
-                    <span className="min-w-24 text-right font-semibold tabular-nums">
-                      {formatMoney(invoice.total)}
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
+          <InvoiceList invoices={invoices.toReversed()} />
         </CardContent>
       </Card>
     </>
