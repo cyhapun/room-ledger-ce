@@ -6,6 +6,7 @@ import { FormActions, FormError, TextField } from "@/components/form";
 import { ActionContent, actionStyle } from "@/components/list-parts";
 import { Modal } from "@/components/modal";
 import { Button } from "@/components/ui/button";
+import { formatDate } from "@/lib/format";
 import type { FormState } from "@/lib/forms";
 import { renew } from "./actions";
 
@@ -27,7 +28,9 @@ export function RenewButton({
   const [open, setOpen] = useState(false);
   const [state, setState] = useState<FormState>({});
   const [pending, startTransition] = useTransition();
+  const [removing, setRemoving] = useState(false);
   const show = () => {
+    setRemoving(false);
     setState({});
     setOpen(true);
   };
@@ -50,6 +53,7 @@ export function RenewButton({
       )}
       {open && (
         <Modal
+          pending={pending}
           title={`Gia hạn phòng ${roomNumber}`}
           description="Tiền thuê, tiền cọc và hóa đơn giữ nguyên."
           onClose={() => setOpen(false)}
@@ -64,30 +68,53 @@ export function RenewButton({
             }
             className="space-y-4"
           >
-            <TextField
-              name="plannedEndDate"
-              label="Ở tới ngày"
-              type="date"
-              state={state}
-              defaultValue={suggestedEnd}
-            />
+            {removing && currentEnd ? (
+              <p>Bỏ ngày kết thúc đã hẹn {formatDate(currentEnd)}?</p>
+            ) : (
+              <TextField
+                name="plannedEndDate"
+                label="Ở tới ngày"
+                type="date"
+                state={state}
+                defaultValue={suggestedEnd}
+              />
+            )}
             <FormError state={state} />
             <FormActions>
-              <Button type="submit" disabled={pending}>
-                Gia hạn
-              </Button>
-              <Button
-                type="submit"
-                name="withoutEnd"
-                value="yes"
-                variant="outline"
-                disabled={pending}
-              >
-                Không hẹn ngày
-              </Button>
+              {removing && currentEnd ? (
+                <Button
+                  type="submit"
+                  name="withoutEnd"
+                  value="yes"
+                  variant="destructive"
+                  disabled={pending}
+                >
+                  Xác nhận bỏ ngày
+                </Button>
+              ) : (
+                <>
+                  <Button type="submit" disabled={pending}>
+                    Gia hạn
+                  </Button>
+                  {currentEnd && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={pending}
+                      onClick={() => {
+                        setState({});
+                        setRemoving(true);
+                      }}
+                    >
+                      Không hẹn ngày
+                    </Button>
+                  )}
+                </>
+              )}
               <Button
                 type="button"
                 variant="ghost"
+                disabled={pending}
                 onClick={() => setOpen(false)}
               >
                 Thôi

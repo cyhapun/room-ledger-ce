@@ -42,8 +42,8 @@ export default async function EditRoomPage({
         label={archived ? "Dùng lại phòng này" : "Ngừng dùng phòng này"}
         question={
           archived
-            ? "Đưa phòng trở lại danh sách?"
-            : "Phòng sẽ ẩn khỏi danh sách. Hợp đồng và hóa đơn cũ vẫn được giữ."
+            ? `Đưa phòng ${room.number} trở lại danh sách?`
+            : `Ngừng dùng phòng ${room.number}? Hợp đồng và hóa đơn cũ vẫn được giữ.`
         }
         confirmLabel={archived ? "Dùng lại" : "Ngừng dùng"}
       />

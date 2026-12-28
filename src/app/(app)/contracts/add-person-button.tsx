@@ -35,6 +35,7 @@ export function AddPersonButton({
       </Button>
       {open && (
         <Modal
+          pending={pending}
           title={`Thêm người ở phòng ${roomNumber}`}
           description="Người ở cùng, không đứng tên hợp đồng."
           onClose={() => setOpen(false)}
@@ -81,6 +82,7 @@ export function AddPersonButton({
               <Button
                 type="button"
                 variant="ghost"
+                disabled={pending}
                 onClick={() => setOpen(false)}
               >
                 Thôi

@@ -8,11 +8,13 @@ export function Modal({
   title,
   description,
   onClose,
+  pending,
   children,
 }: {
   title: string;
   description?: string;
   onClose: () => void;
+  pending: boolean;
   children: React.ReactNode;
 }) {
   const titleId = useId();
@@ -25,6 +27,9 @@ export function Modal({
       }}
       aria-labelledby={titleId}
       onClose={onClose}
+      onCancel={(event) => {
+        if (pending) event.preventDefault();
+      }}
       className="m-auto w-[calc(100%-2rem)] max-w-sm space-y-4 rounded-2xl bg-card p-5 text-foreground shadow-xl backdrop:bg-slate-900/50"
     >
       <div>

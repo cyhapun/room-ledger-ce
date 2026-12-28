@@ -1,6 +1,6 @@
 "use client";
 
-import { Eye } from "lucide-react";
+import { Eye, EyeOff } from "lucide-react";
 import { useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { showNumbers } from "./actions";
@@ -56,6 +56,16 @@ export function TenantNumbers({
           disabled={pending}
         >
           <Eye aria-hidden /> Hiện đầy đủ
+        </Button>
+      )}
+      {full && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => setFull(undefined)}
+        >
+          <EyeOff aria-hidden /> Che lại số
         </Button>
       )}
       {failed && (

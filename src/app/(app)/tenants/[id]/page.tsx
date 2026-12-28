@@ -85,6 +85,7 @@ export default async function TenantPage({
             <CardContent>
               {editable ? (
                 <TenantNumbers
+                  key={tenant.version}
                   tenantId={tenant.id}
                   masked={{
                     nationalId: tenant.nationalId,
@@ -151,8 +152,8 @@ export default async function TenantPage({
           label={tenant.archived ? "Hiện lại khách này" : "Ẩn khách này"}
           question={
             tenant.archived
-              ? "Đưa khách trở lại danh sách?"
-              : "Khách sẽ không còn trong danh sách. Hợp đồng và hóa đơn cũ vẫn được giữ."
+              ? `Đưa ${tenant.fullName} trở lại danh sách?`
+              : `Ẩn ${tenant.fullName} khỏi danh sách? Hợp đồng và hóa đơn cũ vẫn được giữ.`
           }
           confirmLabel={tenant.archived ? "Hiện lại" : "Ẩn"}
         />
