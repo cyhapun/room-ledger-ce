@@ -1,7 +1,10 @@
-/** The only code that calculates money. Amounts are whole VND. */
+import type { lineKind } from "@/db/schema";
+import { formatPeriod } from "./period";
+
+// The only code that calculates money. Amounts are whole VND.
 
 export type InvoiceLine = {
-  kind: "rent" | "electricity" | "water" | "other" | "deposit" | "adjustment";
+  kind: (typeof lineKind.enumValues)[number];
   description: string;
   quantity: number;
   unitPrice: number;
@@ -16,7 +19,7 @@ export type MeterReading = {
   unitPrice: number;
 };
 
-export type InvoiceStatus = "unpaid" | "partial" | "paid";
+export type InvoiceStatus = "unpaid" | "partial" | "paid" | "refund_due";
 
 function assertWholeNumber(value: number, name: string) {
   if (!Number.isSafeInteger(value) || value < 0) {
@@ -39,17 +42,34 @@ function line(
   };
 }
 
-export function rentLine(rent: number): InvoiceLine {
+export function rentLine(rent: number, period: string): InvoiceLine {
   assertWholeNumber(rent, "Rent");
-  return line("rent", "Tiền phòng", 1, rent);
+  return line("rent", `Tiền phòng tháng ${formatPeriod(period)}`, 1, rent);
 }
 
-export function waterLine(fee: number): InvoiceLine {
-  assertWholeNumber(fee, "Water fee");
-  return line("water", "Tiền nước", 1, fee);
+/** `usedIn` is the month of use; a settlement can cover several. */
+export function waterLine(
+  water: { months: number; fee: number },
+  usedIn?: string,
+): InvoiceLine {
+  assertWholeNumber(water.months, "Months of water");
+  assertWholeNumber(water.fee, "Water fee");
+  return line(
+    "water",
+    `Tiền nước ${usageLabel(usedIn)}`,
+    water.months,
+    water.fee,
+  );
 }
 
-export function electricityLine(reading: MeterReading): InvoiceLine {
+function usageLabel(usedIn?: string) {
+  return usedIn ? `tháng ${formatPeriod(usedIn)}` : "cuối kỳ";
+}
+
+export function electricityLine(
+  reading: MeterReading,
+  usedIn?: string,
+): InvoiceLine {
   assertWholeNumber(reading.previousIndex, "Previous index");
   assertWholeNumber(reading.currentIndex, "Current index");
   assertWholeNumber(reading.replacedMeterUsage, "Replaced meter usage");
@@ -61,50 +81,80 @@ export function electricityLine(reading: MeterReading): InvoiceLine {
   }
   const usage =
     reading.currentIndex - reading.previousIndex + reading.replacedMeterUsage;
-  return line("electricity", "Tiền điện", usage, reading.unitPrice);
+  return line(
+    "electricity",
+    `Tiền điện ${usageLabel(usedIn)}`,
+    usage,
+    reading.unitPrice,
+  );
 }
 
 export function invoiceTotal(lines: readonly { amount: number }[]): number {
   return lines.reduce((sum, { amount }) => sum + amount, 0);
 }
 
-/** Reversals are negative payments, so a plain sum is always right. */
+/**
+ * Reversals and refunds are negative payments, so a plain sum is always right.
+ * A negative amount due is owed to the tenant.
+ */
 export function invoiceBalance(
   total: number,
   payments: readonly number[],
 ): { paid: number; due: number; status: InvoiceStatus } {
   const paid = payments.reduce((sum, amount) => sum + amount, 0);
   const due = total - paid;
-  const status = due <= 0 ? "paid" : paid > 0 ? "partial" : "unpaid";
+  if (due < 0) {
+    return { paid, due, status: "refund_due" };
+  }
+  const status = due === 0 ? "paid" : paid > 0 ? "partial" : "unpaid";
   return { paid, due, status };
 }
 
 export function settlementLines(input: {
   reading: MeterReading;
-  /** Null when water is already billed for the period. */
-  waterFee: number | null;
-  otherCharges: readonly { description: string; amount: number }[];
+  water: { months: number; fee: number };
+  charges: readonly { description: string; amount: number }[];
+  /** Unpaid invoices of the contract. */
+  debts: readonly { period: string; amount: number }[];
+  /** Money returned on top of the deposit, such as unused rent. */
+  extraRefund: number;
   deposit: number;
-  depositApplied: number;
-}): { lines: InvoiceLine[]; depositToRefund: number } {
+}): InvoiceLine[] {
   const lines = [electricityLine(input.reading)];
-  if (input.waterFee !== null) {
-    lines.push(waterLine(input.waterFee));
+  if (input.water.months > 0) {
+    lines.push(waterLine(input.water));
   }
-  for (const { description, amount } of input.otherCharges) {
+  for (const { description, amount } of input.charges) {
     assertWholeNumber(amount, description);
     lines.push(line("other", description, 1, amount));
   }
-
-  const { deposit, depositApplied } = input;
-  assertWholeNumber(depositApplied, "Deposit applied");
-  if (depositApplied > Math.min(deposit, invoiceTotal(lines))) {
-    throw new RangeError(
-      "Deposit applied exceeds the deposit or the settlement charges",
+  for (const { period, amount } of input.debts) {
+    assertWholeNumber(amount, `Debt of ${period}`);
+    lines.push(
+      line("debt", `Nợ hóa đơn tháng ${formatPeriod(period)}`, 1, amount),
     );
   }
-  if (depositApplied > 0) {
-    lines.push(line("deposit", "Trừ tiền cọc", 1, -depositApplied));
+  assertWholeNumber(input.extraRefund, "Extra refund");
+  if (input.extraRefund > 0) {
+    lines.push(
+      line("refund", "Tiền hoàn thêm cho khách", 1, -input.extraRefund),
+    );
   }
-  return { lines, depositToRefund: deposit - depositApplied };
+  assertWholeNumber(input.deposit, "Deposit");
+  if (input.deposit > 0) {
+    lines.push(line("deposit", "Tiền cọc", 1, -input.deposit));
+  }
+  return lines;
+}
+
+/** `refund` = deposit + extra refund - owed. Negative: the tenant pays it. */
+export function settlementSummary(
+  lines: readonly Pick<InvoiceLine, "kind" | "amount">[],
+) {
+  const sum = (kinds: InvoiceLine["kind"][]) =>
+    invoiceTotal(lines.filter(({ kind }) => kinds.includes(kind)));
+  const deposit = 0 - sum(["deposit"]);
+  const extraRefund = 0 - sum(["refund"]);
+  const refund = 0 - invoiceTotal(lines);
+  return { deposit, extraRefund, owed: deposit + extraRefund - refund, refund };
 }
