@@ -25,10 +25,13 @@ export function ContractsToRenew({
   contracts,
   day,
   editable,
+  aboveList = false,
 }: {
   contracts: ContractSummary[];
   day: string;
   editable: boolean;
+  /** The list with the rest is on the same page. */
+  aboveList?: boolean;
 }) {
   if (contracts.length === 0) {
     return null;
@@ -85,12 +88,16 @@ export function ContractsToRenew({
         {contracts.length > LISTED && (
           <p className="mt-3 text-muted-foreground text-sm">
             Còn {contracts.length - LISTED} phòng nữa trong{" "}
-            <Link
-              href="/contracts"
-              className="font-semibold text-primary hover:underline"
-            >
-              danh sách hợp đồng
-            </Link>
+            {aboveList ? (
+              "danh sách bên dưới"
+            ) : (
+              <Link
+                href="/contracts"
+                className="font-semibold text-primary hover:underline"
+              >
+                danh sách hợp đồng
+              </Link>
+            )}
             .
           </p>
         )}

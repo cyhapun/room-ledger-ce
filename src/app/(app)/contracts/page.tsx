@@ -206,6 +206,7 @@ export default async function ContractsPage({
         contracts={contractsToRenew(contracts, day)}
         day={day}
         editable={editable}
+        aboveList
       />
       <Toolbar>
         <FilterLinks

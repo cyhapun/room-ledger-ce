@@ -3,6 +3,7 @@ import {
   type AnyPgColumn,
   boolean,
   check,
+  customType,
   date,
   index,
   integer,
@@ -17,6 +18,10 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { user } from "./auth";
+
+const bytea = customType<{ data: Uint8Array }>({
+  dataType: () => "bytea",
+});
 
 export const billingKind = pgEnum("billing_kind", ["monthly", "settlement"]);
 export const lineKind = pgEnum("line_kind", [
@@ -190,6 +195,23 @@ export const contractRenewals = pgTable(
   (table) => [
     index("contract_renewals_contract_id_index").on(table.contractId),
   ],
+);
+
+/** Photos of the signed paper. They show national IDs, so they are encrypted. */
+export const contractPhotos = pgTable(
+  "contract_photos",
+  {
+    id: id(),
+    contractId: uuid()
+      .notNull()
+      .references(() => contracts.id),
+    /** A JPEG, encrypted by the vault. */
+    encryptedImage: bytea().notNull(),
+    createdAt: createdAt(),
+    /** Set when it was taken off the contract. */
+    removedAt: timestamp({ withTimezone: true }),
+  },
+  (table) => [index("contract_photos_contract_id_index").on(table.contractId)],
 );
 
 export const meterReadings = pgTable(
