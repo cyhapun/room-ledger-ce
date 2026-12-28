@@ -34,6 +34,7 @@ export async function loadNavGroups(): Promise<NavGroup[]> {
     {
       title: "Danh mục chính",
       items: [
+        { href: "/", label: "Tổng quan", icon: "dashboard" },
         { href: "/rooms", label: "Phòng", icon: "rooms" },
         { href: "/tenants", label: "Khách thuê", icon: "tenants" },
         { href: "/contracts", label: "Hợp đồng", icon: "contracts" },
@@ -42,6 +43,7 @@ export async function loadNavGroups(): Promise<NavGroup[]> {
     {
       title: "Tài chính và dịch vụ",
       items: [
+        { href: "/readings", label: "Chỉ số điện", icon: "readings" },
         { href: "/invoices", label: "Hóa đơn", icon: "invoices" },
         { href: "/prices", label: "Giá điện nước", icon: "prices" },
       ],
