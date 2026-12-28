@@ -135,6 +135,8 @@ function UsageCheck({ usage, usual }: { usage: number; usual: number }) {
         <input
           // Another index has to be checked again.
           key={usage}
+          name="confirmedUsage"
+          value={usage}
           type="checkbox"
           required
           className="size-5 accent-primary"

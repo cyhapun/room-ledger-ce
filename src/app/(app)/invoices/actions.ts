@@ -118,6 +118,7 @@ const correctionForm = z.object({
 
 export async function saveCorrection(
   invoiceId: string,
+  expectedPaid: number,
   _state: FormState,
   formData: FormData,
 ): Promise<FormState> {
@@ -127,6 +128,7 @@ export async function saveCorrection(
       getDatabase(),
       { id: user.id, source: "ui" },
       { ...correctionForm.parse(Object.fromEntries(formData)), invoiceId },
+      expectedPaid,
     );
     return finish(`/invoices/${id}`, "Đã sửa hóa đơn");
   });

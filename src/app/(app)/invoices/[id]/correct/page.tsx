@@ -31,7 +31,7 @@ export default async function CorrectInvoicePage({
       <Card>
         <CardContent>
           <CorrectForm
-            action={saveCorrection.bind(null, invoice.id)}
+            action={saveCorrection.bind(null, invoice.id, invoice.paid)}
             invoice={{
               lines: invoice.lines,
               reading: invoice.reading,

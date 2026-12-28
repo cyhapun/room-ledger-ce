@@ -3,9 +3,14 @@ import { beforeAll, describe, expect, it } from "vitest";
 import type { Database } from "@/db/client";
 import { auditLog, contracts, invoices, tariffs } from "@/db/schema";
 import { createTestDatabase } from "@/db/testing";
-import { issueMonthlyInvoice, voidInvoice } from "./invoices";
+import { describeMonth, issueMonthlyInvoice, voidInvoice } from "./invoices";
 import { recordPayment, reversePayment } from "./payments";
-import { contractInvoices, getInvoice, outstandingDebt } from "./queries";
+import {
+  contractInvoices,
+  contractReadings,
+  getInvoice,
+  outstandingDebt,
+} from "./queries";
 import { actor, addContract, payment } from "./testing";
 
 let db: Database;
@@ -21,6 +26,69 @@ const issue = (contractId: string, period: string, currentIndex?: number) =>
   });
 
 describe("issueMonthlyInvoice", () => {
+  it("requires confirmation for the actual unusual usage", async () => {
+    const { id: contractId } = await addContract(db);
+    await issue(contractId, "2027-05");
+    await issue(contractId, "2027-06", 1040);
+    await issue(contractId, "2027-07", 1080);
+    const request = {
+      contractId,
+      period: "2027-08",
+      reading: { currentIndex: 1280 },
+    };
+    for (const confirmedUsage of [undefined, 199]) {
+      await expect(
+        issueMonthlyInvoice(db, actor, { ...request, confirmedUsage }),
+      ).rejects.toThrow("xác nhận");
+    }
+    expect(await contractInvoices(db, contractId)).toHaveLength(3);
+    await issueMonthlyInvoice(db, actor, { ...request, confirmedUsage: 200 });
+    expect(await contractInvoices(db, contractId)).toHaveLength(4);
+  });
+
+  it("rejects a stale rent or electricity price without recording a reading", async () => {
+    const contract = await addContract(db);
+    const contractId = contract.id;
+    const first = { contractId, period: "2027-05" };
+    const month = await describeMonth(db, contract, first.period);
+    await db
+      .update(contracts)
+      .set({ rent: 900000 })
+      .where(eq(contracts.id, contractId));
+    await expect(issueMonthlyInvoice(db, actor, first, month)).rejects.toThrow(
+      "đã thay đổi",
+    );
+    await issue(contractId, first.period);
+    const request = {
+      contractId,
+      period: "2027-06",
+      reading: { currentIndex: 1040 },
+    };
+    const before = await describeMonth(
+      db,
+      { ...contract, rent: 900000 },
+      request.period,
+    );
+    await db
+      .insert(tariffs)
+      .values({
+        roomId: contract.roomId,
+        effectiveFrom: "2027-05-01",
+        electricityPrice: 3100,
+        waterFee: 50000,
+      });
+    await expect(
+      issueMonthlyInvoice(db, actor, request, before),
+    ).rejects.toThrow("đã thay đổi");
+    expect(await contractReadings(db, contractId)).toHaveLength(0);
+    const after = await describeMonth(
+      db,
+      { ...contract, rent: 900000 },
+      request.period,
+    );
+    await issueMonthlyInvoice(db, actor, request, after);
+  });
+
   it("bills a full first month, then rent with last month's utilities", async () => {
     const { id } = await addContract(db);
     const may = await getInvoice(db, (await issue(id, "2027-05")).id);

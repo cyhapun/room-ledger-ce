@@ -5,7 +5,7 @@ import { meterReadings, payments } from "@/db/schema";
 import { type Actor, recordAudit } from "@/domain/audit/log";
 import { BusinessRuleError } from "@/domain/errors";
 import { draftCorrection } from "./draft";
-import { saveInvoice, voidInvoice } from "./invoices";
+import { activePayments, saveInvoice, voidInvoice } from "./invoices";
 import { formatPeriod } from "./period";
 import {
   contractReadings,
@@ -28,6 +28,7 @@ export async function correctInvoice(
   db: Database,
   actor: Actor,
   input: z.input<typeof correctInvoiceSchema>,
+  expectedPaid?: number,
 ): Promise<{ id: string }> {
   const { invoiceId, ...values } = correctInvoiceSchema.parse(input);
 
@@ -42,6 +43,12 @@ export async function correctInvoice(
     if (invoice.kind === "settlement" || contract.endedOn) {
       throw new BusinessRuleError(
         "Hợp đồng đã thanh lý. Cần hủy thanh lý trước",
+      );
+    }
+
+    if (expectedPaid !== undefined && invoice.paid !== expectedPaid) {
+      throw new BusinessRuleError(
+        "Số tiền đã thu đã thay đổi. Hãy tải lại trang và kiểm tra hóa đơn.",
       );
     }
 
@@ -66,12 +73,7 @@ export async function correctInvoice(
       }
     }
 
-    const reversed = new Set(
-      invoice.payments.map(({ reversesPaymentId }) => reversesPaymentId),
-    );
-    const kept = invoice.payments.filter(
-      ({ id, reversesPaymentId }) => !reversesPaymentId && !reversed.has(id),
-    );
+    const kept = activePayments(invoice.payments);
     if (kept.length > 0) {
       await tx.insert(payments).values(
         kept.map(({ id, amount, method, paidAt }) => ({

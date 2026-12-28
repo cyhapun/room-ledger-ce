@@ -83,7 +83,7 @@ export default async function BillPage({
           ) : (
             <BillForm
               key={period}
-              action={billContract.bind(null, id, period)}
+              action={billContract.bind(null, id, month)}
               month={month}
               cancelHref={`/contracts/${id}`}
             />
