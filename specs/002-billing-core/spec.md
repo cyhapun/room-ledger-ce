@@ -17,11 +17,12 @@ The owner bills a room for a month from the agreed rent, the meter reading and t
 
 **Acceptance Scenarios**:
 
-1. **Given** rent 2,000,000, 100 kWh at 3,500 and water 50,000, **When** the invoice is issued, **Then** the total is 2,400,000.
+1. **Given** rent 2,000,000, 100 kWh used last month at 3,500 and water 50,000, **When** the invoice is issued, **Then** the total is 2,400,000.
 2. **Given** an invoice for a month, **When** it is issued again, **Then** the request is refused and nothing changes.
-3. **Given** a rent-only invoice issued at move-in, **When** the month's reading is entered, **Then** electricity and water are added to that same invoice.
+3. **Given** a tenant who moved in on May 20, **When** May and June are invoiced, **Then** May holds one full month of rent and nothing else, and June holds the rent for June and the utilities for May.
 4. **Given** a previous index of 1000, **When** 100 is entered, **Then** it is refused.
-5. **Given** a price change next month, **When** this month is billed, **Then** the current price applies.
+5. **Given** a price change on June 1, **When** the utilities for May are billed in June, **Then** the May price applies.
+6. **Given** an invoice for May that was never issued, **When** July is invoiced before June, **Then** it is refused, so no month is skipped unnoticed.
 
 ### User Story 2 - Record payments (Priority: P1)
 
@@ -41,7 +42,9 @@ The owner records full or partial payments and corrects mistakes.
 
 ### User Story 3 - Settle a contract (Priority: P1)
 
-The owner ends a contract, bills the remaining utilities and applies the deposit.
+The owner ends a contract. The settlement shows the deposit, an extra refund, what the tenant owes and a note:
+
+`refund to tenant = deposit + extra refund - amount owed`
 
 **Why this priority**: The legacy app overwrote a paid rent invoice.
 
@@ -50,8 +53,12 @@ The owner ends a contract, bills the remaining utilities and applies the deposit
 **Acceptance Scenarios**:
 
 1. **Given** a paid invoice this month, **When** the contract ends, **Then** that invoice is unchanged and a separate settlement invoice exists.
-2. **Given** a deposit of 1,000,000 and charges of 400,000, **When** 400,000 of it is applied, **Then** nothing is due and 600,000 is to be refunded.
-3. **Given** an ended contract, **When** it is settled again, **Then** the request is refused.
+2. **Given** a deposit of 1,000,000, an extra refund of 200,000 and 400,000 owed, **When** the contract is settled, **Then** 800,000 is to be refunded.
+3. **Given** a deposit of 1,000,000 and 1,300,000 owed, **When** the contract is settled, **Then** the tenant has 300,000 left to pay.
+4. **Given** an unpaid invoice, **When** the contract is settled, **Then** the debt moves to the settlement, the old invoice is closed, and the debt is counted once.
+5. **Given** an agreed end date in the future, **When** the settlement is previewed, **Then** it says the contract ends early.
+6. **Given** an ended contract, **When** it is settled again, **Then** the request is refused.
+7. **Given** a settlement made by mistake with no money paid or refunded, **When** it is voided, **Then** the contract is active again and the old debts are open again.
 
 ### Edge Cases
 
@@ -68,7 +75,8 @@ The owner ends a contract, bills the remaining utilities and applies the deposit
 - **FR-004**: Two contracts for one room MUST NOT overlap.
 - **FR-005**: Invoices and payments MUST be corrected by voiding or reversing, never by deleting.
 - **FR-006**: An invoice with payments MUST NOT be voided until they are reversed.
-- **FR-007**: Every write MUST add an audit entry in the same transaction.
+- **FR-007**: Money refunded to a tenant MUST be recorded, like a payment.
+- **FR-008**: Every write MUST add an audit entry in the same transaction.
 
 ### Key Entities
 
@@ -80,8 +88,8 @@ The owner ends a contract, bills the remaining utilities and applies the deposit
 
 ## Assumptions
 
-
-- The first month is charged in full. The rent invoice may be issued at move-in, before the first reading.
-- Settlement does not charge rent. It charges water only if water was not billed that month.
-- Overpayment is refused. The deposit cannot be applied beyond the settlement charges.
-- Prices for a month are those in effect on its first day. A room price takes precedence over the general one.
+- The amount owed at settlement includes unpaid invoices. Invoices flagged for review are left out and reported.
+- A tenant who leaves up to the monthly due day has not started another month. The owner can change the number of months of water charged.
+- The settlement reports months without a rent invoice; it does not charge them by itself.
+- Overpayment is refused.
+- Utility prices are those in effect on the first day of the month they were used in. A room price takes precedence over the general one.
