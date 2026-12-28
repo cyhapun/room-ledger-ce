@@ -23,7 +23,10 @@ export function leaveOutRepeats(data: LegacyData, issues: Issue[]): LegacyData {
   const lastContract = new Map<string, string>();
   const openContracts = data.contracts.filter(
     (document) =>
-      toDate(document.start_date) && !toText(document.termination_date),
+      toText(document.room_id) &&
+      toText(document.tenant_id) &&
+      toDate(document.start_date) &&
+      !toText(document.termination_date),
   );
   const contractGroups = Map.groupBy(openContracts, (document) =>
     [document.room_id, document.tenant_id, toDate(document.start_date)]
@@ -48,7 +51,9 @@ export function leaveOutRepeats(data: LegacyData, issues: Issue[]): LegacyData {
 
   const leftOut = new Set<LegacyDocument>();
   const readingGroups = Map.groupBy(
-    data.electric_readings,
+    data.electric_readings.filter(
+      ({ room_id, month }) => toText(room_id) && toText(month),
+    ),
     ({ room_id, month }) => `${toText(room_id)} ${toText(month)}`,
   );
   for (const group of readingGroups.values()) {

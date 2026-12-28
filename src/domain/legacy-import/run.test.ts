@@ -509,6 +509,20 @@ describe("rooms, contracts and tenants", () => {
     ]);
   });
 
+  it("does not take readings without a room for repeated ones", async () => {
+    const lost = { room_id: null, old_index: 0, new_index: 50, usage: 50 };
+    const result = await run({
+      electric_readings: [
+        reading("reading2", { month: "2026-02" }),
+        reading("lost1", lost),
+        reading("lost2", { ...lost, new_index: 70, usage: 70 }),
+      ],
+    });
+    expect(result.saved).toBe(true);
+    expect(codes(result)).not.toContain("repeated_reading");
+    expect(await db.select().from(meterReadings)).toHaveLength(3);
+  });
+
   it("flags the older of two overlapping contracts", async () => {
     const result = await run({
       contracts: [
