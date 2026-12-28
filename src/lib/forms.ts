@@ -31,6 +31,15 @@ export function requiredText(max: number) {
     .max(max, `Tối đa ${max} ký tự`);
 }
 
+/** An empty field becomes null; anything else goes through the schema. */
+export function optional<T extends z.ZodType<unknown, string>>(schema: T) {
+  return z
+    .string()
+    .trim()
+    .transform((text) => text || null)
+    .pipe(schema.nullable());
+}
+
 /**
  * Runs a form action. Expected failures are returned to the form; anything
  * else, including the redirect after a success, is thrown.
