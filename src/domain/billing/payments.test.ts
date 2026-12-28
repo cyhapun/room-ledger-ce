@@ -1,0 +1,93 @@
+import { beforeAll, describe, expect, it } from "vitest";
+import type { Database } from "@/db/client";
+import { createTestDatabase } from "@/db/testing";
+import { issueMonthlyInvoice, voidInvoice } from "./invoices";
+import { recordPayment, recordRefund, reversePayment } from "./payments";
+import { getInvoice } from "./queries";
+import { actor, addContract, payment } from "./testing";
+
+let db: Database;
+beforeAll(async () => {
+  db = await createTestDatabase();
+});
+
+/** An invoice for 2,000,000. */
+async function addInvoice() {
+  const { id: contractId } = await addContract(db);
+  const { id } = await issueMonthlyInvoice(db, actor, {
+    contractId,
+    period: "2027-05",
+  });
+  return id;
+}
+
+describe("payments", () => {
+  it("adds up partial payments", async () => {
+    const id = await addInvoice();
+    await recordPayment(db, actor, payment(id, 500_000));
+    expect(await getInvoice(db, id)).toMatchObject({
+      paid: 500_000,
+      due: 1_500_000,
+      status: "partial",
+    });
+    await recordPayment(db, actor, payment(id, 1_500_000));
+    expect(await getInvoice(db, id)).toMatchObject({ due: 0, status: "paid" });
+  });
+
+  it("records a repeated request once", async () => {
+    const input = payment(await addInvoice(), 500_000);
+    const first = await recordPayment(db, actor, input);
+    expect(await recordPayment(db, actor, input)).toEqual(first);
+    expect((await getInvoice(db, input.invoiceId)).payments).toHaveLength(1);
+    await expect(
+      recordPayment(db, actor, { ...input, amount: 1 }),
+    ).rejects.toThrow("Mã giao dịch");
+  });
+
+  it("refuses more than is due", async () => {
+    const id = await addInvoice();
+    await expect(
+      recordPayment(db, actor, payment(id, 2_000_001)),
+    ).rejects.toThrow("vượt quá");
+  });
+
+  it.each([0, -1, 1.5])("refuses the amount %s", async (amount) => {
+    const id = await addInvoice();
+    await expect(
+      recordPayment(db, actor, payment(id, amount)),
+    ).rejects.toThrow();
+  });
+
+  it("refuses a refund when nothing is owed to the tenant", async () => {
+    const id = await addInvoice();
+    await expect(recordRefund(db, actor, payment(id, 1))).rejects.toThrow(
+      "vượt quá",
+    );
+  });
+
+  it("refuses payment of a void invoice", async () => {
+    const id = await addInvoice();
+    await voidInvoice(db, actor, { invoiceId: id, reason: "Nhầm" });
+    await expect(recordPayment(db, actor, payment(id, 1))).rejects.toThrow(
+      "đã bị hủy",
+    );
+  });
+
+  it("reverses a payment once and keeps both records", async () => {
+    const id = await addInvoice();
+    const { id: paymentId } = await recordPayment(
+      db,
+      actor,
+      payment(id, 500_000),
+    );
+    const reverse = (target: string) =>
+      reversePayment(db, actor, { paymentId: target, reason: "Nhầm" });
+    const reversal = await reverse(paymentId);
+
+    const invoice = await getInvoice(db, id);
+    expect(invoice).toMatchObject({ due: 2_000_000, status: "unpaid" });
+    expect(invoice.payments).toHaveLength(2);
+    await expect(reverse(paymentId)).rejects.toThrow("trước đó");
+    await expect(reverse(reversal.id)).rejects.toThrow("hoàn tác");
+  });
+});

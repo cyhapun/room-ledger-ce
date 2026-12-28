@@ -1,0 +1,215 @@
+import { eq } from "drizzle-orm";
+import { beforeAll, describe, expect, it } from "vitest";
+import type { Database } from "@/db/client";
+import { auditLog, contracts, invoices, tariffs } from "@/db/schema";
+import { createTestDatabase } from "@/db/testing";
+import { issueMonthlyInvoice, voidInvoice } from "./invoices";
+import { recordPayment, reversePayment } from "./payments";
+import { contractInvoices, getInvoice, outstandingDebt } from "./queries";
+import { actor, addContract, payment } from "./testing";
+
+let db: Database;
+beforeAll(async () => {
+  db = await createTestDatabase();
+});
+
+const issue = (contractId: string, period: string, currentIndex?: number) =>
+  issueMonthlyInvoice(db, actor, {
+    contractId,
+    period,
+    reading: currentIndex === undefined ? undefined : { currentIndex },
+  });
+
+describe("issueMonthlyInvoice", () => {
+  it("bills a full first month, then rent with last month's utilities", async () => {
+    const { id } = await addContract(db);
+    const may = await getInvoice(db, (await issue(id, "2027-05")).id);
+    const june = await getInvoice(db, (await issue(id, "2027-06", 1100)).id);
+
+    expect(may.lines.map((line) => line.description)).toEqual([
+      "Tiền phòng tháng 05/2027",
+    ]);
+    expect(may.total).toBe(2_000_000);
+    expect(
+      june.lines.map(({ description, amount }) => [description, amount]),
+    ).toEqual([
+      ["Tiền phòng tháng 06/2027", 2_000_000],
+      ["Tiền điện tháng 05/2027", 350_000],
+      ["Tiền nước tháng 05/2027", 50_000],
+    ]);
+    expect(june).toMatchObject({ total: 2_400_000, status: "unpaid" });
+  });
+
+  it("refuses a second invoice for a month (legacy defect 2)", async () => {
+    const { id } = await addContract(db);
+    await issue(id, "2027-05");
+    await expect(issue(id, "2027-05")).rejects.toThrow("Đã có hóa đơn");
+    expect(await contractInvoices(db, id)).toHaveLength(1);
+  });
+
+  it("refuses an index below the previous one (legacy defect 4)", async () => {
+    const { id } = await addContract(db);
+    await issue(id, "2027-05");
+    await expect(issue(id, "2027-06", 100)).rejects.toThrow("nhỏ hơn");
+    expect(await contractInvoices(db, id)).toHaveLength(1);
+  });
+
+  it("measures each month from the previous reading", async () => {
+    const { id } = await addContract(db);
+    await issue(id, "2027-05");
+    await issue(id, "2027-06", 1100);
+    const july = await getInvoice(db, (await issue(id, "2027-07", 1130)).id);
+    expect(july.lines[1].quantity).toBe(30);
+  });
+
+  it("counts both meters when one was replaced", async () => {
+    const { id } = await addContract(db);
+    await issue(id, "2027-05");
+    const june = await issueMonthlyInvoice(db, actor, {
+      contractId: id,
+      period: "2027-06",
+      reading: {
+        currentIndex: 45,
+        replacedMeter: { finalIndex: 1060, newStartIndex: 5 },
+      },
+    });
+    expect((await getInvoice(db, june.id)).lines[1].quantity).toBe(100);
+  });
+
+  it.each([
+    ["a skipped month", "2027-07", 1100, "06/2027"],
+    ["a month before the contract", "2027-04", undefined, "bắt đầu"],
+    ["a missing reading", "2027-06", undefined, "chỉ số điện"],
+  ])("refuses %s", async (_, period, index, message) => {
+    const { id } = await addContract(db);
+    await issue(id, "2027-05");
+    await expect(issue(id, period, index)).rejects.toThrow(message);
+  });
+
+  it("refuses utilities in the first month", async () => {
+    const { id } = await addContract(db);
+    await expect(issue(id, "2027-05", 1100)).rejects.toThrow("tháng đầu");
+  });
+
+  it("uses the prices of the month of use, and the room's own first", async () => {
+    const { id, roomId } = await addContract(db);
+    await db.insert(tariffs).values([
+      {
+        roomId,
+        electricityPrice: 4000,
+        waterFee: 60_000,
+        effectiveFrom: "2027-05-01",
+      },
+      {
+        roomId,
+        electricityPrice: 9000,
+        waterFee: 90_000,
+        effectiveFrom: "2027-06-01",
+      },
+    ]);
+    await issue(id, "2027-05");
+    const june = await getInvoice(db, (await issue(id, "2027-06", 1100)).id);
+    expect(june.lines.map((line) => line.unitPrice)).toEqual([
+      2_000_000, 4000, 60_000,
+    ]);
+  });
+
+  it("refuses to bill without prices", async () => {
+    const { id } = await addContract(db, { startDate: "2026-10-01" });
+    await issue(id, "2026-10");
+    await expect(issue(id, "2026-11", 1100)).rejects.toThrow(
+      "Chưa có giá điện nước",
+    );
+  });
+
+  it("keeps an unpaid month separate and reports the debt", async () => {
+    const { id } = await addContract(db);
+    await issue(id, "2027-05");
+    const june = await issue(id, "2027-06", 1100);
+    expect((await getInvoice(db, june.id)).total).toBe(2_400_000);
+    const debt = await outstandingDebt(db, id);
+    expect(debt.total).toBe(4_400_000);
+    expect(debt.invoices).toHaveLength(2);
+  });
+
+  it("writes an audit entry", async () => {
+    const { id } = await addContract(db);
+    const invoice = await issue(id, "2027-05");
+    const entries = await db
+      .select()
+      .from(auditLog)
+      .where(eq(auditLog.entityId, invoice.id));
+    expect(entries.map((entry) => entry.action)).toEqual(["invoice.issued"]);
+  });
+});
+
+describe("voidInvoice", () => {
+  it("lets the month be issued again from the same index", async () => {
+    const { id } = await addContract(db);
+    await issue(id, "2027-05");
+    const wrong = await issue(id, "2027-06", 1900);
+    await voidInvoice(db, actor, { invoiceId: wrong.id, reason: "Ghi nhầm" });
+    const right = await getInvoice(db, (await issue(id, "2027-06", 1090)).id);
+    expect(right.lines[1].quantity).toBe(90);
+    expect((await getInvoice(db, wrong.id)).voidReason).toBe("Ghi nhầm");
+  });
+
+  it("keeps the readings after a reissued month consistent", async () => {
+    const { id } = await addContract(db);
+    await issue(id, "2027-05");
+    const june = await issue(id, "2027-06", 1100);
+    await issue(id, "2027-07", 1200);
+    await voidInvoice(db, actor, { invoiceId: june.id, reason: "Sai" });
+    await expect(issue(id, "2027-06", 1090)).rejects.toThrow("phải là 1100");
+    await issue(id, "2027-06", 1100);
+  });
+
+  it("is refused while money is recorded", async () => {
+    const { id } = await addContract(db);
+    const { id: invoiceId } = await issue(id, "2027-05");
+    const paid = await recordPayment(db, actor, payment(invoiceId, 500_000));
+    const attempt = () =>
+      voidInvoice(db, actor, { invoiceId, reason: "Nhầm phòng" });
+    await expect(attempt()).rejects.toThrow("hoàn tác");
+    await reversePayment(db, actor, { paymentId: paid.id, reason: "Nhầm" });
+    await attempt();
+    await expect(attempt()).rejects.toThrow("trước đó");
+  });
+});
+
+describe("database constraints", () => {
+  // Drizzle wraps the PostgreSQL error, whose code names the broken rule.
+  const code = (expected: string) =>
+    expect.objectContaining({
+      cause: expect.objectContaining({ code: expected }),
+    });
+
+  it("rejects overlapping contracts for a room", async () => {
+    const { roomId } = await addContract(db, { endedOn: "2027-08-31" });
+    const next = {
+      roomId,
+      rent: 1,
+      startMeterIndex: 0,
+      startDate: "2027-08-31",
+    };
+    await expect(db.insert(contracts).values(next)).rejects.toEqual(
+      code("23P01"),
+    );
+    await db.insert(contracts).values({ ...next, startDate: "2027-09-01" });
+  });
+
+  it("rejects duplicate invoices unless flagged or void", async () => {
+    const { id: contractId } = await addContract(db);
+    const row = { contractId, period: "2027-05", kind: "monthly" as const };
+    await db
+      .insert(invoices)
+      .values([
+        row,
+        { ...row, needsReview: true },
+        { ...row, voidedAt: new Date(), voidReason: "Trùng" },
+      ]);
+    await expect(db.insert(invoices).values(row)).rejects.toEqual(
+      code("23505"),
+    );
+  });
+});
