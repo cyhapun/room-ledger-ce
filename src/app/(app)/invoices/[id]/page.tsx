@@ -201,7 +201,7 @@ export default async function InvoicePage({
                               payment.id,
                             )}
                             label="Hoàn tác"
-                            question="Giao dịch vẫn được giữ lại và ghi là đã hoàn tác."
+                            question={`Hoàn tác khoản ${payment.amount < 0 ? "trả khách" : "thu"} ${formatMoney(Math.abs(payment.amount))} của phòng ${contract.roomNumber}? Giao dịch vẫn được giữ trong lịch sử.`}
                             reasonLabel="Lý do"
                             confirmLabel="Hoàn tác"
                             size="sm"
@@ -223,8 +223,8 @@ export default async function InvoicePage({
               }
               question={
                 invoice.kind === "settlement"
-                  ? "Hợp đồng sẽ có hiệu lực trở lại và các khoản nợ cũ được mở lại."
-                  : "Hóa đơn vẫn được giữ trong mục Đã hủy. Sau đó có thể lập lại."
+                  ? `Hủy thanh lý phòng ${contract.roomNumber}? Hợp đồng sẽ có hiệu lực trở lại và các khoản nợ cũ được mở lại.`
+                  : `Hủy hóa đơn ${invoiceTitle(invoice).toLowerCase()} phòng ${contract.roomNumber}? Hóa đơn vẫn được giữ trong mục Đã hủy và có thể lập lại.`
               }
               reasonLabel="Lý do hủy"
               confirmLabel={

@@ -31,7 +31,18 @@ export function SettleForm({
     action,
     {},
   );
-  const [charges, setCharges] = useState(0);
+  const [charges, setCharges] = useState<
+    { row: number; addedAfter: SettleState }[]
+  >([]);
+  function addCharge() {
+    // Reuse a vacant slot without restoring a removed charge from the last preview.
+    let row = 0;
+    while (charges.some((charge) => charge.row === row)) row++;
+    setCharges(
+      [...charges, { row, addedAfter: state }].sort((a, b) => a.row - b.row),
+    );
+    setChangedState(state);
+  }
   // Typing after a preview makes it out of date.
   const [changedState, setChangedState] = useState<SettleState>();
   const preview = state === changedState ? undefined : state.preview;
@@ -72,31 +83,44 @@ export function SettleForm({
       />
       <fieldset className="space-y-3">
         <legend className={cn(LABEL, "mb-2")}>Khoản khác khách phải trả</legend>
-        {Array.from({ length: charges }, (_, row) => (
+        {charges.map(({ row, addedAfter }) => (
           <div
-            // biome-ignore lint/suspicious/noArrayIndexKey: rows are numbered
             key={row}
             className="grid gap-3 rounded-lg border p-3 sm:grid-cols-2"
           >
             <TextField
               name={`chargeDescription-${row}`}
               label="Nội dung"
-              state={state}
+              state={addedAfter === state ? {} : state}
             />
             <TextField
               name={`chargeAmount-${row}`}
               label="Số tiền (đ)"
-              state={state}
+              state={addedAfter === state ? {} : state}
               money
             />
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="justify-self-end sm:col-span-2"
+              disabled={pending}
+              onClick={() => {
+                setCharges(charges.filter((charge) => charge.row !== row));
+                setChangedState(state);
+              }}
+            >
+              Bỏ khoản {row + 1}
+            </Button>
           </div>
         ))}
-        {charges < maxCharges && (
+        {charges.length < maxCharges && (
           <Button
             type="button"
             variant="outline"
             size="sm"
-            onClick={() => setCharges(charges + 1)}
+            disabled={pending}
+            onClick={addCharge}
           >
             Thêm khoản
           </Button>
