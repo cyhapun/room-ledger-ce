@@ -2,15 +2,14 @@
 
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 
 const ERROR_MESSAGES: Record<number, string> = {
   401: "Tên đăng nhập hoặc mật khẩu không đúng.",
   429: "Bạn đã thử quá nhiều lần. Hãy đợi một phút rồi thử lại.",
 };
 const UNKNOWN_ERROR = "Không đăng nhập được. Hãy thử lại sau.";
-
-const inputClass =
-  "mt-1 block w-full rounded-md border border-neutral-400 px-3 py-2";
 
 export function LoginForm() {
   const router = useRouter();
@@ -45,38 +44,41 @@ export function LoginForm() {
 
   return (
     <form method="post" onSubmit={signIn} className="space-y-4">
-      <label className="block">
-        Tên đăng nhập
-        <input
+      <div className="space-y-1.5">
+        <label htmlFor="username" className="font-medium text-sm">
+          Tên đăng nhập
+        </label>
+        <Input
+          id="username"
           name="username"
           autoComplete="username"
           autoCapitalize="none"
           required
-          className={inputClass}
         />
-      </label>
-      <label className="block">
-        Mật khẩu
-        <input
+      </div>
+      <div className="space-y-1.5">
+        <label htmlFor="password" className="font-medium text-sm">
+          Mật khẩu
+        </label>
+        <Input
+          id="password"
           name="password"
           type="password"
           autoComplete="current-password"
           required
-          className={inputClass}
         />
-      </label>
+      </div>
       {error && (
-        <p role="alert" className="text-red-700">
+        <p
+          role="alert"
+          className="rounded-lg bg-destructive/10 px-3 py-2 text-destructive text-sm"
+        >
           {error}
         </p>
       )}
-      <button
-        type="submit"
-        disabled={pending}
-        className="w-full rounded-md bg-neutral-900 px-3 py-2 font-medium text-white disabled:opacity-60"
-      >
+      <Button type="submit" disabled={pending} className="w-full">
         {pending ? "Đang đăng nhập…" : "Đăng nhập"}
-      </button>
+      </Button>
     </form>
   );
 }
