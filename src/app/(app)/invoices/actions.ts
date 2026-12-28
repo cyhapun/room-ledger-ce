@@ -1,6 +1,5 @@
 "use server";
 
-import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getDatabase } from "@/db/client";
 import { voidInvoice } from "@/domain/billing/invoices";
@@ -11,12 +10,14 @@ import {
 } from "@/domain/billing/payments";
 import { requirePermission } from "@/lib/auth/session";
 import { today } from "@/lib/dates";
+import { formatMoney } from "@/lib/format";
 import {
   type FormState,
   requiredText,
   submitForm,
   wholeNumber,
 } from "@/lib/forms";
+import { finish } from "@/lib/notice";
 
 const paymentForm = z.object({
   amount: wholeNumber().refine((value) => value > 0, "Cần nhập số tiền"),
@@ -52,7 +53,10 @@ export async function savePayment(
       { id: user.id, source: "ui" },
       { ...values, invoiceId, paidAt: new Date(`${paidOn}T12:00:00+07:00`) },
     );
-    redirect(`/invoices/${invoiceId}`);
+    return finish(
+      `/invoices/${invoiceId}`,
+      `${refund ? "Đã ghi trả khách" : "Đã thu"} ${formatMoney(values.amount)}`,
+    );
   });
 }
 
@@ -70,7 +74,7 @@ export async function undoPayment(
       { id: user.id, source: "ui" },
       { paymentId, reason },
     );
-    redirect(`/invoices/${invoiceId}`);
+    return finish(`/invoices/${invoiceId}`, "Đã hoàn tác");
   });
 }
 
@@ -87,6 +91,6 @@ export async function cancelInvoice(
       { id: user.id, source: "ui" },
       { invoiceId, reason },
     );
-    redirect(`/invoices/${invoiceId}`);
+    return finish(`/invoices/${invoiceId}`, "Đã hủy hóa đơn");
   });
 }

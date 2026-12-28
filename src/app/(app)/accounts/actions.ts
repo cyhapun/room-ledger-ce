@@ -1,6 +1,5 @@
 "use server";
 
-import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getDatabase } from "@/db/client";
 import {
@@ -13,6 +12,7 @@ import {
 } from "@/domain/accounts/service";
 import { requirePermission } from "@/lib/auth/session";
 import { type FormState, requiredText, submitForm } from "@/lib/forms";
+import { finish } from "@/lib/notice";
 
 const accountForm = z.object({
   username: requiredText(100),
@@ -40,7 +40,7 @@ export async function addAccount(
       .extend(passwordForm.shape)
       .parse(Object.fromEntries(formData));
     await createAccount(getDatabase(), actor, values);
-    redirect("/accounts");
+    return finish("/accounts", "Đã thêm tài khoản");
   });
 }
 
@@ -53,7 +53,7 @@ export async function changeAccount(
     const actor = await administrator();
     const values = accountForm.parse(Object.fromEntries(formData));
     await updateAccount(getDatabase(), actor, id, values);
-    redirect("/accounts");
+    return finish("/accounts", "Đã lưu tài khoản");
   });
 }
 
@@ -66,7 +66,7 @@ export async function changePassword(
     const actor = await administrator();
     const { password } = passwordForm.parse(Object.fromEntries(formData));
     await setPassword(getDatabase(), actor, id, password);
-    redirect("/accounts");
+    return finish("/accounts", "Đã đổi mật khẩu");
   });
 }
 
@@ -78,6 +78,6 @@ export async function lock(
   return submitForm(formData, async () => {
     const actor = await administrator();
     await lockAccount(getDatabase(), actor, id);
-    redirect("/accounts");
+    return finish("/accounts", "Đã khóa tài khoản");
   });
 }

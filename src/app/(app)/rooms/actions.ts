@@ -1,6 +1,5 @@
 "use server";
 
-import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getDatabase } from "@/db/client";
 import {
@@ -15,6 +14,7 @@ import {
   submitForm,
   wholeNumber,
 } from "@/lib/forms";
+import { finish } from "@/lib/notice";
 
 const roomForm = z.object({
   number: requiredText(50),
@@ -35,7 +35,7 @@ export async function saveRoom(
     } else {
       await createRoom(getDatabase(), actor, values);
     }
-    redirect("/rooms");
+    return finish("/rooms", id ? "Đã lưu phòng" : "Đã thêm phòng");
   });
 }
 
@@ -53,6 +53,9 @@ export async function archiveRoom(
       id,
       archived,
     );
-    redirect("/rooms");
+    return finish(
+      "/rooms",
+      archived ? "Đã ngừng dùng phòng" : "Phòng đã được dùng lại",
+    );
   });
 }

@@ -1,6 +1,5 @@
 "use server";
 
-import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getDatabase } from "@/db/client";
 import {
@@ -10,6 +9,7 @@ import {
 } from "@/domain/tariffs/service";
 import { requirePermission } from "@/lib/auth/session";
 import { type FormState, submitForm, wholeNumber } from "@/lib/forms";
+import { finish } from "@/lib/notice";
 
 const priceForm = z.object({
   roomId: z
@@ -29,7 +29,7 @@ export async function savePrice(
     const user = await requirePermission("records:write");
     const values = priceForm.parse(Object.fromEntries(formData));
     await addTariff(getDatabase(), { id: user.id, source: "ui" }, values);
-    redirect("/prices");
+    return finish("/prices", "Đã thêm giá mới");
   });
 }
 
@@ -41,6 +41,6 @@ export async function deletePrice(
   return submitForm(formData, async () => {
     const user = await requirePermission("records:write");
     await removeTariff(getDatabase(), { id: user.id, source: "ui" }, id);
-    redirect("/prices");
+    return finish("/prices", "Đã xóa giá");
   });
 }

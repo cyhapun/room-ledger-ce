@@ -1,6 +1,5 @@
 "use server";
 
-import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getDatabase } from "@/db/client";
 import {
@@ -9,6 +8,7 @@ import {
 } from "@/domain/billing/invoices";
 import { requirePermission } from "@/lib/auth/session";
 import { type FormState, submitForm, typedValues } from "@/lib/forms";
+import { finish } from "@/lib/notice";
 import { readReading } from "@/lib/reading-form";
 
 export type BillState = FormState & {
@@ -38,6 +38,6 @@ export async function billContract(
       { id: user.id, source: "ui" },
       input,
     );
-    redirect(`/invoices/${id}`);
+    return finish(`/invoices/${id}`, "Đã lập hóa đơn");
   });
 }
