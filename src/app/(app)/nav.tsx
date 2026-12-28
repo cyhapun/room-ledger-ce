@@ -4,6 +4,7 @@ import {
   DoorOpen,
   FileSignature,
   type LucideIcon,
+  ReceiptText,
   Users,
   Zap,
 } from "lucide-react";
@@ -15,7 +16,8 @@ const ITEMS: { href: string; label: string; icon: LucideIcon }[] = [
   { href: "/rooms", label: "Phòng", icon: DoorOpen },
   { href: "/tenants", label: "Khách thuê", icon: Users },
   { href: "/contracts", label: "Hợp đồng", icon: FileSignature },
-  { href: "/prices", label: "Giá điện nước", icon: Zap },
+  { href: "/invoices", label: "Hóa đơn", icon: ReceiptText },
+  { href: "/prices", label: "Bảng giá", icon: Zap },
 ];
 
 function NavLinks({ className }: { className: string }) {

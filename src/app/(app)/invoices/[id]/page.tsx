@@ -1,0 +1,192 @@
+import { randomUUID } from "node:crypto";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { ConfirmButton } from "@/components/form";
+import { LinkButton } from "@/components/link-button";
+import { PageHeader } from "@/components/page-header";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { getDatabase } from "@/db/client";
+import { findInvoice } from "@/domain/billing/overview";
+import { canWrite, requireUser } from "@/lib/auth/session";
+import { today, vietnamDate } from "@/lib/dates";
+import { formatDate, formatMoney } from "@/lib/format";
+import { cancelInvoice, savePayment, undoPayment } from "../actions";
+import { InvoiceBadges, invoiceTitle } from "../labels";
+import { InvoiceLines } from "../lines";
+import { PaymentForm } from "./payment-form";
+
+const METHODS = {
+  transfer: "Chuyển khoản",
+  cash: "Tiền mặt",
+  other: "Khác",
+  settlement: "Chuyển sang thanh lý",
+} as const;
+
+export default async function InvoicePage({
+  params,
+}: PageProps<"/invoices/[id]">) {
+  const user = await requireUser();
+  const invoice = await findInvoice(getDatabase(), (await params).id);
+  if (!invoice) {
+    notFound();
+  }
+  const { contract, payments } = invoice;
+  const active = invoice.voidedAt === null;
+  const editable = canWrite(user) && active;
+  const reversed = new Set(
+    payments.map(({ reversesPaymentId }) => reversesPaymentId),
+  );
+
+  return (
+    <>
+      <PageHeader
+        title={`${invoiceTitle(invoice)}, phòng ${contract.roomNumber}`}
+        description={`Lập ngày ${formatDate(vietnamDate(invoice.issuedAt))}`}
+      >
+        <LinkButton href={`/contracts/${contract.id}`} variant="outline">
+          Hợp đồng
+        </LinkButton>
+        {active && (
+          <LinkButton href={`/invoices/${invoice.id}/send`}>
+            Gửi khách
+          </LinkButton>
+        )}
+      </PageHeader>
+      <InvoiceBadges invoice={invoice} />
+      {invoice.voidReason && <p>Lý do hủy: {invoice.voidReason}</p>}
+
+      <div className="grid items-start gap-5 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle>
+              {contract.tenants[0] ? (
+                <Link
+                  href={`/tenants/${contract.tenants[0].id}`}
+                  className="text-primary underline"
+                >
+                  {contract.tenants[0].fullName}
+                </Link>
+              ) : (
+                "Chưa rõ khách thuê"
+              )}
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <InvoiceLines lines={invoice.lines} reading={invoice.reading} />
+            <dl className="grid grid-cols-2 gap-y-1 border-t pt-3">
+              <dt>Tổng cộng</dt>
+              <dd className="text-right tabular-nums">
+                {formatMoney(invoice.total)}
+              </dd>
+              <dt>{invoice.paid < 0 ? "Đã trả khách" : "Đã thu"}</dt>
+              <dd className="text-right tabular-nums">
+                {formatMoney(Math.abs(invoice.paid))}
+              </dd>
+              <dt className="font-bold">
+                {invoice.due < 0 ? "Còn phải trả khách" : "Còn nợ"}
+              </dt>
+              <dd className="text-right font-bold tabular-nums">
+                {formatMoney(Math.abs(invoice.due))}
+              </dd>
+            </dl>
+            {active && invoice.otherDebt > 0 && (
+              <p className="text-destructive text-sm">
+                Khách còn nợ {formatMoney(invoice.otherDebt)} ở các hóa đơn
+                khác.
+              </p>
+            )}
+            {invoice.note && <p>Ghi chú: {invoice.note}</p>}
+          </CardContent>
+        </Card>
+
+        <div className="space-y-5">
+          {editable && invoice.due !== 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle>
+                  {invoice.due > 0 ? "Thu tiền" : "Trả tiền cho khách"}
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <PaymentForm
+                  key={payments.length}
+                  action={savePayment.bind(null, invoice.id, invoice.due < 0)}
+                  amount={Math.abs(invoice.due)}
+                  refund={invoice.due < 0}
+                  day={today()}
+                  requestKey={randomUUID()}
+                />
+              </CardContent>
+            </Card>
+          )}
+          <Card>
+            <CardHeader>
+              <CardTitle>Các lần thu, trả tiền</CardTitle>
+            </CardHeader>
+            <CardContent>
+              {payments.length === 0 ? (
+                <p className="text-muted-foreground">Chưa có.</p>
+              ) : (
+                <ul className="divide-y">
+                  {payments.map((payment) => (
+                    <li key={payment.id} className="space-y-2 py-2">
+                      <div className="flex justify-between gap-4">
+                        <span>
+                          {payment.reversesPaymentId
+                            ? "Hoàn tác"
+                            : METHODS[payment.method]}
+                          <span className="block text-muted-foreground text-sm">
+                            {formatDate(vietnamDate(payment.paidAt))}
+                            {payment.note && `. ${payment.note}`}
+                            {reversed.has(payment.id) && ". Đã hoàn tác"}
+                          </span>
+                        </span>
+                        <span className="tabular-nums">
+                          {formatMoney(payment.amount)}
+                        </span>
+                      </div>
+                      {editable &&
+                        payment.method !== "settlement" &&
+                        !payment.reversesPaymentId &&
+                        !reversed.has(payment.id) && (
+                          <ConfirmButton
+                            action={undoPayment.bind(
+                              null,
+                              invoice.id,
+                              payment.id,
+                            )}
+                            label="Hoàn tác"
+                            question="Giao dịch vẫn được giữ lại và ghi là đã hoàn tác."
+                            reasonLabel="Lý do"
+                            confirmLabel="Hoàn tác"
+                            size="sm"
+                          />
+                        )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </CardContent>
+          </Card>
+          {editable && (
+            <ConfirmButton
+              action={cancelInvoice.bind(null, invoice.id)}
+              label={
+                invoice.kind === "settlement"
+                  ? "Hủy thanh lý"
+                  : "Hủy hóa đơn này"
+              }
+              question={
+                invoice.kind === "settlement"
+                  ? "Hợp đồng sẽ có hiệu lực trở lại và các khoản nợ cũ được mở lại."
+                  : "Hóa đơn vẫn được giữ trong mục Đã hủy. Sau đó có thể lập lại."
+              }
+              reasonLabel="Lý do hủy"
+              confirmLabel="Hủy hóa đơn"
+            />
+          )}
+        </div>
+      </div>
+    </>
+  );
+}
