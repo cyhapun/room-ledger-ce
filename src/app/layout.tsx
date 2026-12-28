@@ -11,7 +11,7 @@ const inter = Inter({
 export const metadata: Metadata = {
   title: "Quản lý nhà trọ",
   description: "Quản lý phòng, hợp đồng, điện nước và hóa đơn nhà trọ",
-  icons: { icon: "/logo.svg" },
+  icons: { icon: "/logo.png" },
 };
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
