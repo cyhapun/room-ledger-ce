@@ -36,7 +36,11 @@ async function main() {
   if (password !== repeated) {
     throw new Error("The passwords do not match");
   }
-  await createAccount(getDatabase(), { username, password, role: "admin" });
+  await createAccount(
+    getDatabase(),
+    { id: null, source: "cli" },
+    { username, password, role: "admin" },
+  );
   console.log(`Administrator "${username}" created.`);
 }
 
