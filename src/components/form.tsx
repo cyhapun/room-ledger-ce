@@ -1,7 +1,7 @@
 "use client";
 
 import { Eye, EyeOff } from "lucide-react";
-import { useActionState, useId, useState } from "react";
+import { useActionState, useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -92,6 +92,28 @@ export function TextField({
 }) {
   const { name, label, hint, state, ...input } = props;
   const { control, error } = useField(props);
+  const lastAmount = useRef<string | undefined>(undefined);
+
+  function showDots({
+    currentTarget: field,
+    nativeEvent,
+  }: React.FormEvent<HTMLInputElement>) {
+    const event = nativeEvent as InputEvent;
+    const editingDigits =
+      event.inputType?.startsWith("delete") ||
+      (event.inputType === "insertText" && /^\d+$/.test(event.data ?? ""));
+    const grouped = groupDigits(
+      field.value,
+      field.selectionEnd ?? field.value.length,
+      editingDigits ? (lastAmount.current ?? field.defaultValue) : "",
+    );
+    if (grouped && grouped.text !== field.value) {
+      field.value = grouped.text;
+      field.setSelectionRange(grouped.cursor, grouped.cursor);
+    }
+    lastAmount.current = field.value;
+  }
+
   return (
     <FieldFrame id={control.id} label={label} hint={hint} error={error}>
       <Input
@@ -104,17 +126,6 @@ export function TextField({
       />
     </FieldFrame>
   );
-}
-
-function showDots({ currentTarget: input }: React.FormEvent<HTMLInputElement>) {
-  const grouped = groupDigits(
-    input.value,
-    input.selectionEnd ?? input.value.length,
-  );
-  if (grouped && grouped.text !== input.value) {
-    input.value = grouped.text;
-    input.setSelectionRange(grouped.cursor, grouped.cursor);
-  }
 }
 
 /** For a new password, with a button that shows it. */
@@ -189,9 +200,19 @@ export function FormActions({ children }: { children: React.ReactNode }) {
 }
 
 export function FormError({ state }: { state: FormState }) {
+  const alert = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (state.error && alert.current) {
+      const form = alert.current.closest("form");
+      const field = form?.querySelector<HTMLElement>('[aria-invalid="true"]');
+      (field ?? alert.current).focus();
+    }
+  }, [state]);
   return (
     state.error && (
       <p
+        ref={alert}
+        tabIndex={-1}
         role="alert"
         className="rounded-lg bg-destructive/10 px-3 py-2 text-destructive text-sm"
       >
@@ -259,6 +280,7 @@ export function ConfirmButton({
           type="button"
           variant="outline"
           size={size}
+          disabled={pending}
           onClick={() => setAsking(false)}
         >
           Thôi
