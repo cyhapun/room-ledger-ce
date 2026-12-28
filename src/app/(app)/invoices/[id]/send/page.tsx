@@ -1,3 +1,4 @@
+import { ImageDown } from "lucide-react";
 import { notFound } from "next/navigation";
 import { LinkButton } from "@/components/link-button";
 import { PageHeader } from "@/components/page-header";
@@ -21,7 +22,7 @@ export default async function SendInvoicePage({
   return (
     <>
       <div className="space-y-5 print:hidden">
-        <PageHeader title="Gửi khách" description={title}>
+        <PageHeader icon={ImageDown} title="Gửi khách" description={title}>
           <LinkButton href={`/invoices/${invoice.id}`} variant="outline">
             Quay lại
           </LinkButton>
@@ -40,7 +41,7 @@ export default async function SendInvoicePage({
       <img
         src={image}
         alt={`Hóa đơn ${title}`}
-        className="w-full max-w-md rounded-xl border bg-white print:max-w-full print:border-0"
+        className="w-full max-w-md rounded-2xl bg-white shadow-panel print:max-w-full print:border-0"
       />
     </>
   );

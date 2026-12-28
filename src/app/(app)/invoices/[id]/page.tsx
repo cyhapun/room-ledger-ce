@@ -1,15 +1,25 @@
 import { randomUUID } from "node:crypto";
+import {
+  FileSignature,
+  HandCoins,
+  History,
+  ImageDown,
+  ReceiptText,
+} from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ConfirmButton } from "@/components/form";
 import { LinkButton } from "@/components/link-button";
+import { Person } from "@/components/list-parts";
 import { PageHeader } from "@/components/page-header";
+import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getDatabase } from "@/db/client";
 import { findInvoice } from "@/domain/billing/overview";
 import { canWrite, requireUser } from "@/lib/auth/session";
 import { today, vietnamDate } from "@/lib/dates";
 import { formatDate, formatMoney } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { cancelInvoice, savePayment, undoPayment } from "../actions";
 import { InvoiceBadges, invoiceTitle } from "../labels";
 import { InvoiceLines } from "../lines";
@@ -40,15 +50,16 @@ export default async function InvoicePage({
   return (
     <>
       <PageHeader
+        icon={ReceiptText}
         title={`${invoiceTitle(invoice)}, phòng ${contract.roomNumber}`}
         description={`Lập ngày ${formatDate(vietnamDate(invoice.issuedAt))}`}
       >
         <LinkButton href={`/contracts/${contract.id}`} variant="outline">
-          Hợp đồng
+          <FileSignature aria-hidden /> Hợp đồng
         </LinkButton>
         {active && (
           <LinkButton href={`/invoices/${invoice.id}/send`}>
-            Gửi khách
+            <ImageDown aria-hidden /> Gửi khách
           </LinkButton>
         )}
       </PageHeader>
@@ -62,9 +73,11 @@ export default async function InvoicePage({
               {contract.tenants[0] ? (
                 <Link
                   href={`/tenants/${contract.tenants[0].id}`}
-                  className="text-primary underline"
+                  className="hover:text-primary"
                 >
-                  {contract.tenants[0].fullName}
+                  <Person name={contract.tenants[0].fullName}>
+                    <Badge variant="outline">Phòng {contract.roomNumber}</Badge>
+                  </Person>
                 </Link>
               ) : (
                 "Chưa rõ khách thuê"
@@ -79,7 +92,7 @@ export default async function InvoicePage({
                 {formatMoney(invoice.total)}
               </dd>
               <dt>{invoice.paid < 0 ? "Đã trả khách" : "Đã thu"}</dt>
-              <dd className="text-right tabular-nums">
+              <dd className="text-right font-semibold text-emerald-700 tabular-nums">
                 {formatMoney(Math.abs(invoice.paid))}
               </dd>
               {invoice.movedToSettlement > 0 && (
@@ -90,10 +103,15 @@ export default async function InvoicePage({
                   </dd>
                 </>
               )}
-              <dt className="font-bold">
+              <dt className="font-bold text-base">
                 {invoice.due < 0 ? "Còn phải trả khách" : "Còn nợ"}
               </dt>
-              <dd className="text-right font-bold tabular-nums">
+              <dd
+                className={cn(
+                  "text-right font-bold text-base tabular-nums",
+                  invoice.due !== 0 && "text-red-700",
+                )}
+              >
                 {formatMoney(Math.abs(invoice.due))}
               </dd>
             </dl>
@@ -109,9 +127,10 @@ export default async function InvoicePage({
 
         <div className="space-y-5">
           {editable && invoice.due !== 0 && (
-            <Card>
+            <Card id="payment" className="scroll-mt-24">
               <CardHeader>
                 <CardTitle>
+                  <HandCoins aria-hidden />
                   {invoice.due > 0 ? "Thu tiền" : "Trả tiền cho khách"}
                 </CardTitle>
               </CardHeader>
@@ -129,7 +148,9 @@ export default async function InvoicePage({
           )}
           <Card>
             <CardHeader>
-              <CardTitle>Các lần thu, trả tiền</CardTitle>
+              <CardTitle>
+                <History aria-hidden /> Các lần thu, trả tiền
+              </CardTitle>
             </CardHeader>
             <CardContent>
               {payments.length === 0 ? (

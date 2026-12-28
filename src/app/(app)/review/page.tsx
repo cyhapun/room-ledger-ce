@@ -1,3 +1,4 @@
+import { ClipboardCheck, TriangleAlert } from "lucide-react";
 import { FilterLinks } from "@/components/filter-links";
 import { LinkButton } from "@/components/link-button";
 import { PageHeader } from "@/components/page-header";
@@ -48,6 +49,7 @@ export default async function ReviewPage({
   return (
     <>
       <PageHeader
+        icon={ClipboardCheck}
         title="Kiểm tra dữ liệu cũ"
         description="Các chỗ sai hoặc thiếu có sẵn trong app cũ. Dữ liệu được giữ nguyên như cũ để bạn xem lại."
       />
@@ -67,6 +69,7 @@ export default async function ReviewPage({
         <Card key={title}>
           <CardHeader>
             <CardTitle>
+              <TriangleAlert aria-hidden />
               <h2>
                 {title} ({rows.length})
               </h2>
@@ -80,7 +83,7 @@ export default async function ReviewPage({
                   className="flex flex-wrap items-center justify-between gap-2 py-2"
                 >
                   <div className="min-w-0">
-                    <p>{describe(issue)}</p>
+                    <p className="font-semibold">{describe(issue)}</p>
                     {issue.detail && (
                       <p className="break-words text-muted-foreground text-sm">
                         {issue.detail}

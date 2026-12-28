@@ -1,3 +1,4 @@
+import { ReceiptText } from "lucide-react";
 import { notFound, redirect } from "next/navigation";
 import { LinkButton } from "@/components/link-button";
 import { PageHeader } from "@/components/page-header";
@@ -9,7 +10,6 @@ import { contractInvoices } from "@/domain/billing/queries";
 import { findContract } from "@/domain/contracts/service";
 import { canWrite, requireUser } from "@/lib/auth/session";
 import { today } from "@/lib/dates";
-import { cn } from "@/lib/utils";
 import { billContract } from "./actions";
 import { BillForm } from "./bill-form";
 
@@ -42,6 +42,7 @@ export default async function BillPage({
   return (
     <>
       <PageHeader
+        icon={ReceiptText}
         title={`Lập hóa đơn phòng ${contract.roomNumber}`}
         description={contract.tenants[0]?.fullName}
       />
@@ -51,10 +52,9 @@ export default async function BillPage({
             <LinkButton
               key={value}
               href={`/contracts/${id}/bill?period=${value}`}
-              variant="outline"
+              variant={value === period ? "default" : "outline"}
               size="sm"
               aria-current={value === period ? "true" : undefined}
-              className={cn(value === period && "border-primary text-primary")}
             >
               Tháng {formatPeriod(value)}
             </LinkButton>
