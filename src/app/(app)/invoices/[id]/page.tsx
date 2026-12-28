@@ -51,7 +51,9 @@ export default async function InvoicePage({
     <>
       <PageHeader
         icon={ReceiptText}
-        title={`${invoiceTitle(invoice)}, phòng ${contract.roomNumber}`}
+        back={{ href: "/invoices", label: "Hóa đơn" }}
+        title={`${invoiceTitle(invoice)}, phòng\u00a0${contract.roomNumber}`}
+        status={<InvoiceBadges invoice={invoice} />}
         description={`Lập ngày ${formatDate(vietnamDate(invoice.issuedAt))}`}
       >
         <LinkButton href={`/contracts/${contract.id}`} variant="outline">
@@ -63,7 +65,6 @@ export default async function InvoicePage({
           </LinkButton>
         )}
       </PageHeader>
-      <InvoiceBadges invoice={invoice} />
       {invoice.voidReason && <p>Lý do hủy: {invoice.voidReason}</p>}
 
       <div className="grid items-start gap-5 lg:grid-cols-2">

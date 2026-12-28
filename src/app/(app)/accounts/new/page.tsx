@@ -9,9 +9,13 @@ import { addAccount } from "../actions";
 export default async function NewAccountPage() {
   await requireAdministrator();
   return (
-    <>
-      <PageHeader icon={UserPlus} title="Thêm tài khoản" />
-      <Card className="max-w-lg">
+    <div className="mx-auto max-w-2xl space-y-5">
+      <PageHeader
+        icon={UserPlus}
+        back={{ href: "/accounts", label: "Tài khoản" }}
+        title="Thêm tài khoản"
+      />
+      <Card>
         <CardContent>
           <AccountForm
             action={addAccount}
@@ -19,6 +23,6 @@ export default async function NewAccountPage() {
           />
         </CardContent>
       </Card>
-    </>
+    </div>
   );
 }

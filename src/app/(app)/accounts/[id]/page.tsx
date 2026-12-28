@@ -21,9 +21,10 @@ export default async function AccountPage({
     notFound();
   }
   return (
-    <>
+    <div className="mx-auto max-w-2xl space-y-5">
       <PageHeader
         icon={ShieldUser}
+        back={{ href: "/accounts", label: "Tài khoản" }}
         title={`Tài khoản ${account.username}`}
         description={
           account.locked
@@ -31,36 +32,34 @@ export default async function AccountPage({
             : undefined
         }
       />
-      <div className="grid items-start gap-5 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle>
-              <UserRound aria-hidden />
-              <h2>Tên và quyền</h2>
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <AccountForm
-              action={changeAccount.bind(null, id)}
-              account={account}
-            />
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle>
-              <KeyRound aria-hidden />
-              <h2>Đặt mật khẩu mới</h2>
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <PasswordForm
-              action={changePassword.bind(null, id)}
-              hint={`Ít nhất ${PASSWORD_MIN} ký tự. Tài khoản sẽ phải đăng nhập lại trên mọi thiết bị.`}
-            />
-          </CardContent>
-        </Card>
-      </div>
+      <Card>
+        <CardHeader>
+          <CardTitle>
+            <UserRound aria-hidden />
+            <h2>Tên và quyền</h2>
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <AccountForm
+            action={changeAccount.bind(null, id)}
+            account={account}
+          />
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>
+            <KeyRound aria-hidden />
+            <h2>Đặt mật khẩu mới</h2>
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <PasswordForm
+            action={changePassword.bind(null, id)}
+            hint={`Ít nhất ${PASSWORD_MIN} ký tự. Tài khoản sẽ phải đăng nhập lại trên mọi thiết bị.`}
+          />
+        </CardContent>
+      </Card>
       {!account.locked && (
         <ConfirmButton
           action={lock.bind(null, id)}
@@ -69,6 +68,6 @@ export default async function AccountPage({
           confirmLabel="Khóa"
         />
       )}
-    </>
+    </div>
   );
 }

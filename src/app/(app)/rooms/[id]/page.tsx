@@ -19,9 +19,13 @@ export default async function RoomPage({ params }: PageProps<"/rooms/[id]">) {
   }
   const archived = room.archivedAt !== null;
   return (
-    <>
-      <PageHeader icon={DoorOpen} title={`Phòng ${room.number}`} />
-      <Card className="max-w-lg">
+    <div className="mx-auto max-w-2xl space-y-5">
+      <PageHeader
+        icon={DoorOpen}
+        back={{ href: "/rooms", label: "Phòng" }}
+        title={`Phòng ${room.number}`}
+      />
+      <Card>
         <CardContent>
           <RoomForm
             action={saveRoom.bind(null, room.id)}
@@ -39,6 +43,6 @@ export default async function RoomPage({ params }: PageProps<"/rooms/[id]">) {
         }
         confirmLabel={archived ? "Dùng lại" : "Ngừng dùng"}
       />
-    </>
+    </div>
   );
 }

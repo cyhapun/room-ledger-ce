@@ -1,4 +1,5 @@
 import {
+  ChevronRight,
   FileSignature,
   IdCard,
   Plus,
@@ -34,7 +35,11 @@ export default async function TenantPage({
   const editable = canWrite(user);
   return (
     <>
-      <PageHeader icon={UserRound} title={tenant.fullName}>
+      <PageHeader
+        icon={UserRound}
+        back={{ href: "/tenants", label: "Khách thuê" }}
+        title={tenant.fullName}
+      >
         {editable && !tenant.archived && (
           <LinkButton href={`/contracts/new?tenant=${tenant.id}`}>
             <Plus aria-hidden /> Tạo hợp đồng
@@ -106,15 +111,23 @@ export default async function TenantPage({
                     <li key={contract.id}>
                       <Link
                         href={`/contracts/${contract.id}`}
-                        className="font-semibold text-primary hover:underline"
+                        className="group flex items-center justify-between gap-2 py-1"
                       >
-                        Phòng {contract.roomNumber}
+                        <span>
+                          <span className="block font-semibold text-primary group-hover:underline">
+                            Phòng {contract.roomNumber}
+                          </span>
+                          <span className="text-muted-foreground">
+                            Từ {formatDate(contract.startDate)}
+                            {contract.endedOn &&
+                              ` tới ${formatDate(contract.endedOn)}`}
+                          </span>
+                        </span>
+                        <ChevronRight
+                          className="size-5 text-muted-foreground"
+                          aria-hidden
+                        />
                       </Link>
-                      <span className="block text-muted-foreground text-sm">
-                        Từ {formatDate(contract.startDate)}
-                        {contract.endedOn &&
-                          ` tới ${formatDate(contract.endedOn)}`}
-                      </span>
                     </li>
                   ))}
                 </ul>
