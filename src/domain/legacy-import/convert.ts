@@ -11,6 +11,7 @@ import type {
   tenants,
 } from "@/db/schema";
 import { addMonths, PERIOD_PATTERN, periodOf } from "@/domain/billing/period";
+import { formatDate, formatMoney, formatNumber } from "@/lib/format";
 import type { Vault } from "@/lib/vault";
 import { decryptFernet, isFernetToken } from "./fernet";
 import type { Issue } from "./issues";
@@ -409,7 +410,7 @@ function endReplacedContracts(
       collection: "contracts",
       legacyId: row.legacyId ?? "",
       room: roomIndex.number(row.roomId),
-      detail: next.startDate,
+      detail: `hợp đồng mới từ ${formatDate(next.startDate)}`,
     });
   }
 }
@@ -564,7 +565,7 @@ function convertReadings(
     }
     const usage = toInteger(document.usage);
     if (isValid && usage !== null && usage !== current - previous) {
-      report("usage_differs", String(usage));
+      report("usage_differs", `${formatNumber(usage)} kWh`);
     }
     if (!found) {
       report("unknown_room", toText(document.room_id));
@@ -723,7 +724,7 @@ function setStartIndexes(
         collection: "contracts",
         legacyId: row.legacyId ?? "",
         room: roomIndex.number(row.roomId),
-        detail: `phòng ${roomNow}, hợp đồng ${contractNow}`,
+        detail: `phòng ${formatNumber(roomNow)}, hợp đồng ${formatNumber(contractNow)}`,
       });
     }
   }
@@ -795,14 +796,18 @@ function convertBills(
     if (due < 0) {
       report(
         isSettlement(bill) ? "settlement_overwrote_rent" : "overpaid",
-        `đã thu ${total - due}, hóa đơn ${total}`,
+        `đã thu ${formatMoney(total - due)}, hóa đơn ${formatMoney(total)}`,
       );
     }
     const status = toText(bill.status);
     // Without a status, the legacy app shows an invoice for nothing as unpaid.
     const shownAsPaid = status ? status === "paid" : due <= 0 && total > 0;
     if (shownAsPaid !== due <= 0) {
-      report("status_differs", status, shownAsPaid);
+      report(
+        "status_differs",
+        `app cũ ghi ${shownAsPaid ? "đã trả" : "chưa trả"}`,
+        shownAsPaid,
+      );
     }
 
     const kind = isSettlement(bill) ? "settlement" : "monthly";
@@ -1028,7 +1033,7 @@ function billPayments(
   }
   report(
     "payments_differ",
-    `hóa đơn ghi ${shown}, các lần thu ${sumOf(recorded)}`,
+    `hóa đơn ghi ${formatMoney(shown)}, các lần thu ${formatMoney(sumOf(recorded))}`,
   );
   // Money that was recorded is never dropped, and what was shown is kept.
   return missing > 0

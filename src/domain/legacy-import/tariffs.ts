@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { tariffs } from "@/db/schema";
 import { addMonths, firstDayOf } from "@/domain/billing/period";
+import { formatMoney } from "@/lib/format";
 import type { ConvertedData } from "./convert";
 import type { Issue } from "./issues";
 
@@ -93,7 +94,7 @@ export function convertTariffs(
       legacyId: last.legacyId ?? "",
       room: rooms.find((room) => room.id === roomId)?.number,
       period: last.period,
-      detail: `phòng ${last.unitPrice}, giá chung ${usual?.electricityPrice}`,
+      detail: `phòng ${formatMoney(last.unitPrice)}, giá chung ${formatMoney(usual?.electricityPrice ?? 0)}`,
     });
   }
   return [...house, ...own];
