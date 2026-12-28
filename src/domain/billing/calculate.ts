@@ -1,4 +1,5 @@
 import type { lineKind } from "@/db/schema";
+import { BusinessRuleError } from "@/domain/errors";
 import { formatPeriod } from "./period";
 
 // The only code that calculates money. Amounts are whole VND.
@@ -33,12 +34,19 @@ function line(
   quantity: number,
   unitPrice: number,
 ): InvoiceLine {
+  // invoice_lines.amount and its quantity * unit_price check use int4.
+  const amount = quantity * unitPrice;
+  if (amount < -2_147_483_648 || amount > 2_147_483_647) {
+    throw new BusinessRuleError(
+      `${description}: số tiền quá lớn. Hãy kiểm tra lại số lượng và đơn giá.`,
+    );
+  }
   return {
     kind,
     description,
     quantity,
     unitPrice,
-    amount: quantity * unitPrice,
+    amount,
   };
 }
 
