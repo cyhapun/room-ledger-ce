@@ -4,9 +4,18 @@ The import reads a backup. It never connects to the legacy database.
 
 ## 1. Back up
 
+Set these in `.env.local`, with the values the legacy app uses. Never paste them in a chat or a ticket: the address holds a password.
+
+| Variable           | Value       |
+| ------------------ | ----------- |
+| `LEGACY_MONGO_URI` | `MONGO_URI` |
+| `LEGACY_MONGO_DB`  | `MONGO_DB`  |
+
 ```bash
-mongodump --uri "<MONGO_URI>" --db "<MONGO_DB>" --out migration/data/dump
+npm run backup-legacy
 ```
+
+It only reads. Do not use the legacy app while it runs. The backup goes to a new folder in `migration/data/dump`, in the format of `mongodump`, whose backups work as well. Remove both variables afterwards.
 
 Store the backup **together with the legacy `DATA_ENCRYPTION_KEY`**, outside this repository. Without the key, national IDs and phone numbers cannot be read. `migration/data/` is ignored by git.
 
@@ -26,17 +35,20 @@ Then run `npm run db:migrate`.
 ## 3. Try it
 
 ```bash
-npm run import-legacy -- migration/data/dump/<MONGO_DB>
+npm run import-legacy -- migration/data/dump/<folder>
 ```
 
 Nothing is saved. Read `migration/data/import-report.md`:
 
 - **Unexplained differences** must be none. Otherwise the import refuses to save, and the import needs a fix.
+- **Unexpected data** lists fields the legacy app never wrote and badly formatted values. They are kept in the encrypted copies, but the new app does not show them.
 - **Records to review** are mistakes already in the legacy data. They are imported as they were and flagged.
 
 ## 4. Save
 
 Add `--commit`. Everything is saved, or nothing is.
+
+Check the prices of electricity and water in the app. The import works them out from old readings and invoices.
 
 Remove `LEGACY_DATA_ENCRYPTION_KEY` from `.env.local` afterwards.
 

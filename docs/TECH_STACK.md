@@ -19,6 +19,7 @@ Decided on 2026-12-28. These versions were installed together and built successf
 | Authentication     | Better Auth                            | 1.7.32          | Installed                                            |
 | Browser tests      | Playwright                             | 1.66.1          | Added when there are flows to cover                  |
 | Chatbot            | `@anthropic-ai/sdk`, `claude-opus-5-6` | 1.25.0          | Added with `010-assistant-query`                     |
+| Legacy backup      | `mongodb` driver                       | 7.10.1          | Installed, until the data has moved                  |
 | Hosting            | Vercel, Singapore                      |                 | Added at deployment                                  |
 
 A library is installed only when a feature uses it. The legacy app declared several it never imported.
@@ -29,6 +30,7 @@ A library is installed only when a feature uses it. The legacy app declared seve
 - **Next.js** must stay at 16.5.2 or later for the December 2026 security fixes.
 - **Drizzle** stays on the stable 0.45 line until 1.0 is released.
 - **drizzle-kit** pulls in an old esbuild that `npm audit` reports as moderate. It is a development tool and is not part of the deployed app.
+- **mongodb** stays on version 7, because Better Auth does not accept version 8 as a peer.
 - **Vercel Hobby** is limited to non-commercial use. Budget for Pro, $20 per month, before using the app to collect rent.
 
 ## Rejected
