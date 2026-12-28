@@ -2,9 +2,14 @@ import { and, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "@/db/client";
 import { contracts, invoices, meterReadings } from "@/db/schema";
-import { listContracts, loadContracts } from "@/domain/contracts/queries";
+import {
+  type ContractSummary,
+  listContracts,
+  loadContracts,
+} from "@/domain/contracts/queries";
 import { billableMonths } from "./invoices";
-import { dueDate } from "./period";
+import { type PaymentStatus, paymentStatus } from "./payment-status";
+import { dueDate, periodOf } from "./period";
 import { loadInvoices, outstandingDebt } from "./queries";
 
 /** One invoice with its contract and the other invoices still unpaid. */
@@ -58,6 +63,21 @@ export async function listInvoices(
   });
 }
 
+/** The first month without an invoice, billed or not yet due. */
+function nextToBill(
+  contract: ContractSummary,
+  billed: readonly string[],
+  period: string,
+) {
+  // Gaps in imported invoices are part of the old records, not work to do.
+  const next = billableMonths(contract, billed, period).at(
+    contract.legacyId ? -1 : 0,
+  );
+  return next
+    ? { period: next, dueOn: dueDate(contract.startDate, next) }
+    : null;
+}
+
 /** Active contracts with a month to bill up to the given one, by due date. */
 export async function contractsToBill(db: Database, period: string) {
   const active = await listContracts(db, { ended: false });
@@ -67,20 +87,47 @@ export async function contractsToBill(db: Database, period: string) {
   );
   return active
     .flatMap((contract) => {
-      const months = billableMonths(
+      const next = nextToBill(
         contract,
         billed
           .filter((invoice) => invoice.contractId === contract.id)
           .map((invoice) => invoice.period),
         period,
       );
-      // Gaps in imported invoices are part of the old records, not work to do.
-      const next = months.at(contract.legacyId ? -1 : 0);
-      return next && next <= period
-        ? [{ contract, period: next, dueOn: dueDate(contract.startDate, next) }]
-        : [];
+      return next && next.period <= period ? [{ contract, ...next }] : [];
     })
     .sort((a, b) => a.dueOn.localeCompare(b.dueOn));
+}
+
+/** The payment status of each given contract on that day, by contract id. */
+export async function paymentStatuses(
+  db: Database,
+  among: readonly ContractSummary[],
+  day: string,
+): Promise<Map<string, PaymentStatus>> {
+  const issued = await loadInvoices(db, isNull(invoices.voidedAt));
+  return new Map(
+    among.map((contract) => {
+      const own = issued.filter(({ contractId }) => contractId === contract.id);
+      const ended = contract.endedOn !== null;
+      const next = ended
+        ? null
+        : nextToBill(
+            contract,
+            own
+              .filter(({ kind }) => kind === "monthly")
+              .map((invoice) => invoice.period),
+            periodOf(day),
+          );
+      return [
+        contract.id,
+        paymentStatus(
+          { ended, invoices: own, nextDueOn: next?.dueOn ?? null },
+          day,
+        ),
+      ];
+    }),
+  );
 }
 
 /** The contracts of a room with their debts, and its invoices. Newest first. */
@@ -105,20 +152,4 @@ export async function roomHistory(db: Database, roomId: string) {
     })),
     invoices: issued.reverse(),
   };
-}
-
-/** What each contract still owes. Contracts without debt are left out. */
-export async function debtByContract(
-  db: Database,
-): Promise<Map<string, number>> {
-  const debts = new Map<string, number>();
-  for (const { contractId, due } of await loadInvoices(
-    db,
-    isNull(invoices.voidedAt),
-  )) {
-    if (due > 0) {
-      debts.set(contractId, (debts.get(contractId) ?? 0) + due);
-    }
-  }
-  return debts;
 }
