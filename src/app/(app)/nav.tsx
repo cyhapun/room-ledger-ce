@@ -2,6 +2,7 @@
 
 import { Dialog } from "@base-ui/react/dialog";
 import {
+  ChartPie,
   ClipboardCheck,
   DoorOpen,
   FileSignature,
@@ -11,6 +12,7 @@ import {
   Tag,
   Users,
   X,
+  Zap,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -19,6 +21,8 @@ import { cn } from "@/lib/utils";
 import type { NavGroup, NavItem } from "./nav-items";
 
 const ICONS = {
+  dashboard: ChartPie,
+  readings: Zap,
   rooms: DoorOpen,
   tenants: Users,
   contracts: FileSignature,
@@ -32,7 +36,7 @@ export type NavIcon = keyof typeof ICONS;
 function useIsActive() {
   const pathname = usePathname();
   return ({ href }: NavItem) =>
-    pathname === href || pathname.startsWith(`${href}/`);
+    pathname === href || (href !== "/" && pathname.startsWith(`${href}/`));
 }
 
 function Count({ value, className }: { value?: number; className: string }) {

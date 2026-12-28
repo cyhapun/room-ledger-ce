@@ -66,6 +66,13 @@ function usageLabel(usedIn?: string) {
   return usedIn ? `tháng ${formatPeriod(usedIn)}` : "cuối kỳ";
 }
 
+/** kWh used, on both meters when one was replaced. */
+export function usageOf(reading: Omit<MeterReading, "unitPrice">): number {
+  return (
+    reading.currentIndex - reading.previousIndex + reading.replacedMeterUsage
+  );
+}
+
 export function electricityLine(
   reading: MeterReading,
   usedIn?: string,
@@ -79,12 +86,10 @@ export function electricityLine(
       `Current index ${reading.currentIndex} is below the previous index ${reading.previousIndex}`,
     );
   }
-  const usage =
-    reading.currentIndex - reading.previousIndex + reading.replacedMeterUsage;
   return line(
     "electricity",
     `Tiền điện ${usageLabel(usedIn)}`,
-    usage,
+    usageOf(reading),
     reading.unitPrice,
   );
 }
