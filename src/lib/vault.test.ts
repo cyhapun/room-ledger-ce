@@ -24,6 +24,14 @@ describe("vault", () => {
     expect(() => vault.decrypt("secret")).toThrow("Unknown encryption format");
   });
 
+  it("does the same for files", () => {
+    const photo = Buffer.from([0xff, 0xd8, 0xff, 0, 1, 2]);
+    const encrypted = vault.encryptBytes(photo);
+    expect(encrypted.includes(photo)).toBe(false);
+    expect(vault.decryptBytes(encrypted)).toEqual(photo);
+    expect(() => other.decryptBytes(encrypted)).toThrow();
+  });
+
   it("gives equal IDs one digest, per key", () => {
     expect(vault.digest("001 234")).toBe(vault.digest("001234"));
     expect(vault.digest("001234")).not.toBe(vault.digest("001235"));

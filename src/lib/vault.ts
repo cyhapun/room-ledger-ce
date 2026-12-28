@@ -15,11 +15,14 @@ export type Vault = {
   encrypt(text: string): string;
   /** Throws when the value was changed or belongs to another key. */
   decrypt(encrypted: string): string;
+  /** The same for files. */
+  encryptBytes(bytes: Uint8Array): Buffer;
+  decryptBytes(encrypted: Uint8Array): Buffer;
   /** Finds equal national IDs without decrypting them. */
   digest(value: string): string;
 };
 
-/** Encrypts national IDs, phone numbers and copies of legacy records. */
+/** Encrypts national IDs, phone numbers, photos and copies of legacy records. */
 export function createVault(base64Key: string): Vault {
   const secret = Buffer.from(base64Key, "base64");
   if (secret.length !== 32) {
@@ -30,12 +33,31 @@ export function createVault(base64Key: string): Vault {
   const encryptionKey = derive("encryption");
   const digestKey = derive("digest");
 
+  const encryptBytes = (bytes: Uint8Array) => {
+    const iv = randomBytes(IV_BYTES);
+    const cipher = createCipheriv("aes-256-gcm", encryptionKey, iv);
+    const body = Buffer.concat([cipher.update(bytes), cipher.final()]);
+    return Buffer.concat([iv, cipher.getAuthTag(), body]);
+  };
+  const decryptBytes = (bytes: Uint8Array) => {
+    const decipher = createDecipheriv(
+      "aes-256-gcm",
+      encryptionKey,
+      bytes.subarray(0, IV_BYTES),
+      { authTagLength: TAG_BYTES },
+    );
+    decipher.setAuthTag(bytes.subarray(IV_BYTES, IV_BYTES + TAG_BYTES));
+    return Buffer.concat([
+      decipher.update(bytes.subarray(IV_BYTES + TAG_BYTES)),
+      decipher.final(),
+    ]);
+  };
+
   return {
+    encryptBytes,
+    decryptBytes,
     encrypt(text) {
-      const iv = randomBytes(IV_BYTES);
-      const cipher = createCipheriv("aes-256-gcm", encryptionKey, iv);
-      const body = Buffer.concat([cipher.update(text, "utf8"), cipher.final()]);
-      const packed = Buffer.concat([iv, cipher.getAuthTag(), body]);
+      const packed = encryptBytes(Buffer.from(text, "utf8"));
       return `${VERSION}.${packed.toString("base64url")}`;
     },
     decrypt(encrypted) {
@@ -43,18 +65,7 @@ export function createVault(base64Key: string): Vault {
       if (version !== VERSION || !packed) {
         throw new Error("Unknown encryption format");
       }
-      const bytes = Buffer.from(packed, "base64url");
-      const decipher = createDecipheriv(
-        "aes-256-gcm",
-        encryptionKey,
-        bytes.subarray(0, IV_BYTES),
-        { authTagLength: TAG_BYTES },
-      );
-      decipher.setAuthTag(bytes.subarray(IV_BYTES, IV_BYTES + TAG_BYTES));
-      return Buffer.concat([
-        decipher.update(bytes.subarray(IV_BYTES + TAG_BYTES)),
-        decipher.final(),
-      ]).toString("utf8");
+      return decryptBytes(Buffer.from(packed, "base64url")).toString("utf8");
     },
     digest(value) {
       const normalized = value.replace(/[^0-9a-z]/gi, "").toUpperCase();
