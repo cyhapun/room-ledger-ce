@@ -30,6 +30,19 @@
   cancellation, restoration and validation on narrow and wide screens with
   synthetic data. Run the full project checks.
 
+## Browser regression checks
+
+Checked in local Chrome with a separate PGlite database, a temporary administrator
+and synthetic records. Each width covers the scenarios listed in its row.
+
+| Width          | Checks                                                                                                                                                                                                                                                                     |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 320 px         | Reissue a void invoice. Preview a settlement with an incomplete charge, correct it, toggle replacement, record a payment in a second tab, preview again, settle, then void and verify the restored debt.                                                                   |
+| 360 px         | Remove an unused tariff, reject removal of a used one, archive and restore an empty room and an inactive tenant.                                                                                                                                                           |
+| 375 px         | Reject a decimal price, a duplicate room, an invalid birth year and an oversized starting index. Retry a contract after removing a tenant row. Issue the first month, two regular months and one with unusual consumption. Toggle meter replacement and check the preview. |
+| 390 and 430 px | Open an already billed month from an old link. Void a middle month, follow its settlement warning and reissue it with a matching index. At 430 px also check that two tabs cannot record payments against the same stale balance.                                          |
+| 1280 px        | Reject overpayment, collect part of the bill, block a stale correction, correct the bill, reverse payment and void while keeping the original records.                                                                                                                     |
+
 ## Assumptions
 
 - No changes to billing periods, the unusual usage threshold, rent, deposits,
