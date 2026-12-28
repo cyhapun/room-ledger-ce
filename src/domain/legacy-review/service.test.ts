@@ -13,6 +13,7 @@ import {
   legacyData,
   legacyKey,
   oid,
+  payment,
   writeDump,
 } from "@/domain/legacy-import/testing";
 import type { LegacyData } from "@/domain/legacy-import/values";
@@ -49,9 +50,18 @@ const invoiceId = async (name: string) => {
 
 const twins = {
   bills: [
-    bill("bill1", { month: "2026-02" }),
-    bill("bill2", { month: "2026-02" }),
+    // The first one has money, so the import does not choose.
+    bill("bill1", {
+      month: "2026-02",
+      status: "paid",
+      paid_amount: 2_350_000,
+    }),
+    bill("bill2", {
+      month: "2026-02",
+      created_at: new Date("2026-01-10T03:00:05Z"),
+    }),
   ],
+  payments: [payment("payment1", "bill1", { amount: 2_350_000 })],
 };
 
 it("links every issue to its record", async () => {
