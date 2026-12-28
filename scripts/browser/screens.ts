@@ -1,0 +1,467 @@
+import assert from "node:assert/strict";
+import type { Browser, Page } from "playwright-core";
+import { addMonths, periodOf } from "@/domain/billing/period";
+import { today } from "@/lib/dates";
+
+function controls(page: Page) {
+  const field = (name: string) => page.locator(`[name="${name}"]`);
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  const see = async (text: string) =>
+    page
+      .getByText(text, { exact: false })
+      .filter({ visible: true })
+      .first()
+      .waitFor();
+  const go = async (path: string) => {
+    await page.goto(path);
+    await page.waitForLoadState("load");
+  };
+  const login = async (user: string, password: string) => {
+    await go("/login");
+    await field("username").fill(user);
+    await field("password").fill(password);
+    await button("Đăng nhập").click();
+    await page.waitForURL("**/");
+    await see("Kỳ hạn tháng này");
+  };
+  return { field, button, see, go, login };
+}
+
+export async function checkScreens(
+  browser: Browser,
+  baseURL: string,
+  password: string,
+  width: number,
+) {
+  const phone = width < 600;
+  const options = {
+    baseURL,
+    viewport: { width, height: 850 },
+    isMobile: phone,
+    hasTouch: phone,
+  };
+  const context = await browser.newContext({
+    ...options,
+    colorScheme: phone ? "dark" : "light",
+  });
+  const page = await context.newPage();
+  page.setDefaultTimeout(6500);
+  const { field, button, see, go, login } = controls(page);
+  const room = String(width);
+  const signer = `Khách Thử ${width}`;
+  const period = addMonths(periodOf(today()), -1);
+  const start = `${period}-01`;
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("response", (r) => {
+    if (r.status() >= 500) errors.push(`${r.status()} ${r.url()}`);
+  });
+  const check = async (label: string) => {
+    await page.evaluate(() => document.fonts.ready.then(() => true));
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - innerWidth,
+    );
+    assert.ok(overflow <= 1, `${label} overflows by ${overflow}px`);
+    assert.deepEqual(errors, []);
+    console.log(width, label);
+  };
+  await login("owner", password);
+  if (phone) {
+    await button("Mở menu").click();
+    await button("Đóng menu").click();
+  }
+  await check("Sign in and navigation");
+  await go("/rooms/new");
+  await field("number").fill(room);
+  await field("listPrice").fill("1.5");
+  await button("Lưu").click();
+  await see("Cần nhập số nguyên");
+  assert.equal(await field("number").inputValue(), room);
+  await field("listPrice").fill("2000000");
+  await button("Lưu").click();
+  await page.waitForURL(/rooms\/[a-f0-9-]{36}$/);
+  const roomPath = new URL(page.url()).pathname;
+  await check("Room creation and invalid price");
+  const stalePage = await page.context().newPage();
+  stalePage.setDefaultTimeout(6500);
+  const stale = controls(stalePage);
+  await stale.go(`${roomPath}/edit`);
+  await go(`${roomPath}/edit`);
+  await field("listPrice").fill("2001000");
+  await button("Lưu").click();
+  await page.waitForURL(`**${roomPath}`);
+  await stale.button("Lưu").click();
+  await stale.see("Thông tin đã thay đổi");
+  await go(`${roomPath}/edit`);
+  assert.equal(await field("listPrice").inputValue(), "2.001.000");
+  await field("listPrice").fill("2000000");
+  await button("Lưu").click();
+  await page.waitForURL(`**${roomPath}`);
+  await go(`${roomPath}/edit`);
+  await button("Ngừng dùng phòng này").click();
+  await button("Thôi").click();
+  await button("Ngừng dùng phòng này").click();
+  await button("Ngừng dùng").click();
+  await page.waitForURL("**/rooms");
+  await go(`${roomPath}/edit`);
+  await button("Dùng lại phòng này").click();
+  await button("Dùng lại").click();
+  await page.waitForURL(`**${roomPath}`);
+  await check("Archive, cancel and restore");
+  await go("/prices");
+  await field("roomId").selectOption(roomPath.split("/")[2]);
+  await field("period").selectOption(period);
+  await field("electricityPrice").fill("3000");
+  await field("waterFee").fill("50000");
+  await button("Thêm giá").click();
+  await see("Đã thêm giá mới");
+  const price = page
+    .getByRole("listitem")
+    .filter({ hasText: `Riêng phòng ${room}` })
+    .getByRole("button", { name: "Xóa" });
+  await price.click();
+  await see(`Xóa giá riêng phòng ${room}`);
+  await button("Thôi").click();
+  await price.click();
+  await price.click();
+  await see("Đã xóa giá");
+  await field("roomId").selectOption(roomPath.split("/")[2]);
+  await field("period").selectOption(period);
+  await field("electricityPrice").fill("3000");
+  await field("waterFee").fill("50000");
+  await button("Thêm giá").click();
+  await see("Đã thêm giá mới");
+  await check("Room tariff, cancel deletion and replace unused price");
+  await go("/tenants/new");
+  await field("fullName").fill(signer);
+  await field("birthYear").fill("2e3");
+  await field("phone").fill("abc");
+  await button("Lưu").click();
+  await see("Số điện thoại không đúng");
+  await field("phone").fill("0900000123");
+  await field("birthYear").fill("1995");
+  await button("Lưu").click();
+  await page.waitForURL(/tenants\/[a-f0-9-]{36}$/);
+  const tenantPath = new URL(page.url()).pathname;
+  await see("•••123");
+  await button("Hiện đầy đủ").click();
+  await see("0900000123");
+  await button("Che lại số").click();
+  assert.equal(await page.locator('a[href^="tel:"]').count(), 0);
+  await stale.go(tenantPath);
+  await field("phone").fill("0901000123");
+  await button("Lưu").click();
+  await see("Đã lưu khách thuê");
+  await stale.button("Lưu").click();
+  await stale.see("Thông tin đã thay đổi");
+  await button("Hiện đầy đủ").click();
+  await see("0901000123");
+  await check("Tenant validation, masked numbers and stale edits");
+  await go(`/contracts/new?tenant=${tenantPath.split("/")[2]}`);
+  await field("roomId").selectOption(roomPath.split("/")[2]);
+  await field("startDate").fill(start);
+  await field("startMeterIndex").fill("1000");
+  await field("plannedEndDate").fill(start);
+  await button("Lưu").click();
+  await see("Ngày kết thúc phải sau");
+  await field("plannedEndDate").fill(`${addMonths(period, 6)}-01`);
+  await button("Lưu").click();
+  await page.waitForURL(/contracts\/[a-f0-9-]{36}$/);
+  const contract = new URL(page.url()).pathname;
+  await check("Contract dates and retry");
+  await go("/invoices/new");
+  await page.getByRole("link", { name: new RegExp(signer) }).click();
+  await page.waitForURL(`**${contract}/bill`);
+  await button("Lập hóa đơn").click();
+  await page.waitForURL(/invoices\/[a-f0-9-]{36}$/);
+  await see("2.000.000 đ");
+  await go(`${contract}/bill`);
+  await stale.go(`${contract}/bill`);
+  await stale.field("currentIndex").fill("1040");
+  await field("currentIndex").fill("-1");
+  assert.equal(await button("Lập hóa đơn").isDisabled(), true);
+  await field("currentIndex").fill("1040.5");
+  assert.equal(await button("Lập hóa đơn").isDisabled(), true);
+  await field("currentIndex").fill("25");
+  await see("nhỏ hơn");
+  await field("meterReplaced").check();
+  await field("finalIndex").fill("1015");
+  await see("2.170.000 đ");
+  await field("meterReplaced").uncheck();
+  await see("nhỏ hơn");
+  await field("currentIndex").fill("1040");
+  await button("Lập hóa đơn").click();
+  await page.waitForURL(/invoices\/[a-f0-9-]{36}$/);
+  const invoice = new URL(page.url()).pathname;
+  await see("2.170.000 đ");
+  await stale.button("Lập hóa đơn").click();
+  await stale.see("Đã có hóa đơn tháng");
+  await check("Invoice, meter replacement and repeat billing");
+  await go(`${invoice}/send`);
+  const image = page.locator('img[alt^="Hóa đơn"]');
+  await image.evaluate((node: HTMLImageElement) => node.decode());
+  await check("Invoice image");
+
+  await go("/prices");
+  await price.click();
+  await price.click();
+  await see("Giá này có thể đã được dùng");
+  await go("/invoices");
+  const quick = page
+    .getByRole("button", { name: new RegExp(`Thu đủ hóa đơn phòng ${room},`) })
+    .first();
+  await quick.click();
+  await button("Thôi").waitFor();
+  assert.equal(
+    await button("Thôi").evaluate((el) => el === document.activeElement),
+    true,
+  );
+  await page.keyboard.press("Escape");
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
+  await check("Protect billed price and dismiss quick payment");
+  await stale.go("/invoices");
+  await stalePage
+    .getByRole("button", { name: new RegExp(`Thu đủ hóa đơn phòng ${room},`) })
+    .first()
+    .click();
+  await go(invoice);
+  await field("amount").fill("2200000");
+  await button("Ghi thu tiền").click();
+  await see("vượt quá");
+  await field("amount").fill("1000000");
+  await button("Ghi thu tiền").click();
+  await see("1.170.000 đ");
+  await stale.button("Tiền mặt").click();
+  await stale.see("Số tiền còn lại đã thay đổi");
+  await stale.button("Thôi").click();
+  await button("Hủy hóa đơn này").click();
+  await field("reason").fill("Nhầm");
+  await button("Hủy hóa đơn").click();
+  await see("Cần hoàn tác");
+  await button("Thôi").click();
+  await button("Hủy hóa đơn này").click();
+  assert.equal(await field("reason").inputValue(), "");
+  await button("Thôi").click();
+  await go(`${invoice}/correct`);
+  await field("currentIndex").fill("999");
+  await see("nhỏ hơn");
+  await field("currentIndex").fill("1050");
+  await see("1.200.000 đ");
+  await button("Lưu hóa đơn mới").click();
+  await page.waitForURL(/invoices\/[a-f0-9-]{36}$/);
+  const corrected = new URL(page.url()).pathname;
+  assert.notEqual(invoice, corrected);
+  assert.equal((await page.request.get(`${invoice}/image`)).status(), 404);
+  await button("Hoàn tác").click();
+  await field("reason").fill("Nhầm giao dịch");
+  await button("Hoàn tác").click();
+  await field("reason").waitFor({ state: "hidden" });
+  await see("Đã hoàn tác");
+  await check("Payment, protected cancellation, correction and reversal");
+  await go("/readings");
+  await page.getByRole("searchbox").fill(room);
+  await page.waitForURL(`**?q=${room}`);
+  await see("50 kWh");
+  await check("Reading history");
+  for (const path of ["/rooms", "/tenants", "/contracts", "/invoices"]) {
+    await go(path);
+    await page.getByRole("searchbox").fill(`khach thu ${room}`);
+    await page.waitForURL((url) => url.searchParams.has("q"));
+    await see(signer);
+    await check(`Search ${path}`);
+  }
+  await go(`${roomPath}/edit`);
+  await button("Ngừng dùng phòng này").click();
+  await button("Ngừng dùng").click();
+  await see("Phòng đang có hợp đồng");
+  await go(tenantPath);
+  await button("Ẩn khách này").click();
+  await button("Ẩn").click();
+  await see("Khách đang có hợp đồng");
+  await check("Occupied room and tenant stay active");
+  await go(contract);
+  await button("Gia hạn").click();
+  await button("Không hẹn ngày").click();
+  await button("Xác nhận bỏ ngày").waitFor();
+  await button("Thôi").click();
+  await button("Gia hạn").click();
+  const modal = page.getByRole("dialog");
+  await field("plannedEndDate").fill(start);
+  await modal.getByRole("button", { name: "Gia hạn" }).click();
+  await see("Ngày mới phải sau");
+  await field("plannedEndDate").fill(`${addMonths(period, 12)}-01`);
+  await modal.getByRole("button", { name: "Gia hạn" }).click();
+  await modal.waitFor({ state: "hidden" });
+  await check("Renewal and invalid end date");
+  await stale.go(`${contract}/edit`);
+  await button("Thêm người ở").click();
+  await field("fullName").fill("Người ở cùng");
+  await button("Thêm").click();
+  await see("Người ở (2)");
+  await stale.field("rent").fill("1999000");
+  await stale.button("Lưu").click();
+  await stale.see("Thông tin đã thay đổi");
+  await stale.go("/");
+  await go(contract);
+  await see("Người ở (2)");
+  await button("Đã chuyển đi").click();
+  await button("Thôi").click();
+  await button("Đã chuyển đi").click();
+  await button("Đã chuyển đi").click();
+  await see("Người ở (1)");
+  await check("Add, cancel and remove an occupant");
+  const file = page.locator('input[type="file"]');
+  const png = await page.locator("h1").first().screenshot();
+  const valid = { name: "fixture.png", mimeType: "image/png", buffer: png };
+  await file.setInputFiles([
+    valid,
+    {
+      name: "bad.jpg",
+      mimeType: "image/jpeg",
+      buffer: Buffer.from("invalid"),
+    },
+  ]);
+  await see("Không mở được ảnh");
+  await go(contract);
+  await see("Chưa có ảnh");
+  await file.setInputFiles(valid);
+  const photo = page.getByRole("img", { name: "Ảnh hợp đồng 1" });
+  await photo.waitFor();
+  const photoURL = await photo.getAttribute("src");
+  assert.ok(photoURL);
+  assert.equal((await page.request.get(photoURL)).status(), 200);
+  await check("Reject a broken photo and open a valid one");
+
+  const username = `viewer${width}`;
+  await go("/accounts/new");
+  await field("username").fill(username);
+  await field("password").fill("short");
+  await button("Lưu").click();
+  await see("Cần ít nhất");
+  assert.equal(await field("password").inputValue(), "");
+  await field("password").fill(password);
+  await button("Lưu").click();
+  await page.waitForURL("**/accounts");
+  const accountLink = page.getByRole("link", {
+    name: `Sửa tài khoản ${username}`,
+  });
+  const accountPath = await accountLink.getAttribute("href");
+  assert.ok(accountPath);
+  const viewer = await browser.newPage(options);
+  viewer.setDefaultTimeout(6500);
+  const other = controls(viewer);
+  await other.login(username, password);
+  await other.go(contract);
+  await other.see("Tài khoản chỉ xem không mở được");
+  assert.equal(await other.button("Gia hạn").count(), 0);
+  assert.equal((await viewer.request.get(photoURL)).status(), 403);
+  await other.go("/accounts");
+  await viewer.waitForURL("**/");
+  await go(accountPath);
+  await stale.go(accountPath);
+  await field("role").selectOption("manager");
+  await button("Lưu").click();
+  await page.waitForURL("**/accounts");
+  await other.go(contract);
+  await other.button("Gia hạn").waitFor();
+  await stale.button("Khóa tài khoản này").click();
+  await stale.button("Khóa").click();
+  await stale.see("Thông tin đã thay đổi");
+  await stalePage.close();
+  await other.go("/accounts");
+  await viewer.waitForURL("**/");
+  await go(accountPath);
+  await button("Khóa tài khoản này").click();
+  await button("Khóa").click();
+  await page.waitForURL("**/accounts");
+  await other.go(contract);
+  await viewer.waitForURL("**/login");
+  await viewer.close();
+  await go(accountPath);
+  await field("password").fill(password);
+  await button("Đặt mật khẩu").click();
+  await page.waitForURL("**/accounts");
+  await check("Account creation, access, role change, lock and recovery");
+  await go(contract);
+  await button("Gỡ ảnh").click();
+  await button("Thôi").click();
+  await photo.waitFor();
+  await button("Gỡ ảnh").click();
+  await button("Gỡ ảnh").click();
+  await see("Chưa có ảnh");
+  assert.equal((await page.request.get(photoURL)).status(), 404);
+  await go(`${contract}/settle`);
+  await field("currentIndex").fill("1049");
+  await button("Xem trước").click();
+  await see("nhỏ hơn");
+  await field("currentIndex").fill("1060");
+  await button("Thêm khoản").click();
+  await field("chargeDescription-0").fill("Nhập nhầm");
+  await button("Xem trước").click();
+  await see("Cần nhập ô này");
+  await field("chargeAmount-0").fill("25000");
+  await button("Xem trước").click();
+  await see("Xác nhận thanh lý");
+  await button("Bỏ khoản 1").click();
+  assert.equal(await button("Xác nhận thanh lý").count(), 0);
+  await button("Thêm khoản").click();
+  assert.equal(await field("chargeAmount-0").inputValue(), "");
+  await button("Xem trước").click();
+  await see("Xác nhận thanh lý");
+  await field("note").fill("Kiểm tra");
+  assert.equal(await button("Xác nhận thanh lý").count(), 0);
+  await button("Xem trước").click();
+  await button("Xác nhận thanh lý").click();
+  await page.waitForURL(/invoices\/[a-f0-9-]{36}$/);
+  const settlement = new URL(page.url()).pathname;
+  await go(tenantPath);
+  await button("Ẩn khách này").click();
+  await button("Ẩn").click();
+  await page.waitForURL("**/tenants");
+  await go(settlement);
+  await button("Hủy thanh lý").click();
+  await field("reason").fill("Kiểm tra");
+  await button("Hủy thanh lý").click();
+  await see("hiện lại khách");
+  await go(tenantPath);
+  await button("Hiện lại khách này").click();
+  await button("Hiện lại").click();
+  await see("Đã hiện lại khách thuê");
+  await go(settlement);
+  await button("Hủy thanh lý").click();
+  await field("reason").fill("Kiểm tra");
+  await button("Hủy thanh lý").click();
+  await see("Lý do hủy: Kiểm tra");
+  assert.equal(await field("reason").count(), 0);
+  await go(corrected);
+  await see("2.200.000 đ");
+  assert.equal(await field("amount").inputValue(), "2.200.000");
+  await check("Photo removal, settlement and restored debt");
+  await go("/invoices");
+  await quick.click();
+  await button("Tiền mặt").click();
+  await see("Đã thu 2.200.000 đ");
+  await go(corrected);
+  assert.equal(await field("amount").count(), 0);
+  await check("Collect full balance once and verify after navigation");
+  await go("/");
+  await page.locator("summary").first().click();
+  await button("Tài khoản owner").click();
+  await page
+    .getByRole("menuitemradio", { name: phone ? "Sáng" : "Tối" })
+    .click();
+  await page
+    .locator(`html[data-theme="${phone ? "light" : "dark"}"]`)
+    .waitFor();
+  await check("Dashboard chart data and theme");
+  if (
+    (await button("Tài khoản owner").getAttribute("aria-expanded")) !== "true"
+  )
+    await button("Tài khoản owner").click();
+  await page.getByRole("menuitem", { name: "Đăng xuất" }).click();
+  await page.waitForURL("**/login");
+  assert.equal((await page.request.get(`${corrected}/image`)).status(), 401);
+  await check("Sign out and private invoice access");
+  await context.close();
+}

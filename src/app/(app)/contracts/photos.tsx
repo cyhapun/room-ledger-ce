@@ -51,7 +51,7 @@ export function Photos({
               <ConfirmButton
                 action={takeOffPhoto.bind(null, contractId, photo.id)}
                 label="Gỡ ảnh"
-                question="Gỡ ảnh này khỏi hợp đồng?"
+                question={`Gỡ ảnh số ${index + 1} khỏi hợp đồng?`}
                 confirmLabel="Gỡ ảnh"
                 size="sm"
               />
@@ -59,7 +59,7 @@ export function Photos({
           );
         })}
       </ul>
-      <AddPhotoButton contractId={contractId} />
+      <AddPhotoButton contractId={contractId} count={photos.length} />
     </div>
   );
 }

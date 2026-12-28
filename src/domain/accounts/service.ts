@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, isNotNull } from "drizzle-orm";
+import { and, eq, isNotNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "@/db/client";
 import { account, session, user, userRole } from "@/db/schema";
 import { type Actor, recordAudit } from "@/domain/audit/log";
+import { checkVersion } from "@/domain/edit-version";
 import { BusinessRuleError } from "@/domain/errors";
 import { hashPassword } from "@/lib/auth/password";
 
@@ -31,6 +32,9 @@ const hasPassword = and(
 );
 const byName = new Intl.Collator("vi", { numeric: true });
 
+// Locking and resetting passwords replace the credential independently of the user.
+const accountVersion = sql<string>`${user}.xmin::text || ':' || coalesce(${account}.xmin::text, '')`;
+
 export async function listAccounts(db: Database) {
   const rows = await db
     .select({
@@ -39,6 +43,7 @@ export async function listAccounts(db: Database) {
       role: user.role,
       createdAt: user.createdAt,
       credentialId: account.id,
+      version: accountVersion,
     })
     .from(user)
     .leftJoin(account, and(eq(account.userId, user.id), hasPassword));
@@ -85,10 +90,11 @@ export async function updateAccount(
   actor: Actor,
   id: string,
   input: z.input<typeof accountSchema>,
+  expectedVersion?: string,
 ): Promise<void> {
   const { username, role } = accountSchema.parse(input);
   await db.transaction(async (tx) => {
-    const before = await lockUser(tx, id);
+    const before = await lockUser(tx, id, expectedVersion);
     const fields = nameFields(username);
     const [other] = await tx
       .select({ id: user.id })
@@ -117,10 +123,11 @@ export async function setPassword(
   actor: Actor,
   id: string,
   password: string,
+  expectedVersion?: string,
 ): Promise<void> {
   const passwordHash = await hashPassword(passwordSchema.parse(password));
   await db.transaction(async (tx) => {
-    await lockUser(tx, id);
+    await lockUser(tx, id, expectedVersion);
     await signOut(tx, id);
     await tx.insert(account).values(credentialOf(id, passwordHash));
     await recordAudit(tx, actor, "account.password_set", id, {});
@@ -135,9 +142,10 @@ export async function lockAccount(
   db: Database,
   actor: Actor,
   id: string,
+  expectedVersion?: string,
 ): Promise<void> {
   await db.transaction(async (tx) => {
-    await lockUser(tx, id);
+    await lockUser(tx, id, expectedVersion);
     await assertOtherAdministrator(tx, id);
     await signOut(tx, id);
     await recordAudit(tx, actor, "account.locked", id, {});
@@ -182,7 +190,7 @@ async function signOut(tx: Database, userId: string) {
 }
 
 /** Locks every administrator too, so that two changes cannot remove both. */
-async function lockUser(tx: Database, id: string) {
+async function lockUser(tx: Database, id: string, expectedVersion?: string) {
   await tx
     .select({ id: user.id })
     .from(user)
@@ -196,6 +204,14 @@ async function lockUser(tx: Database, id: string) {
     .for("update");
   if (!found) {
     throw new BusinessRuleError("Không tìm thấy tài khoản");
+  }
+  if (expectedVersion !== undefined) {
+    const [row] = await tx
+      .select({ version: accountVersion })
+      .from(user)
+      .leftJoin(account, and(eq(account.userId, user.id), hasPassword))
+      .where(eq(user.id, id));
+    checkVersion(row.version, expectedVersion);
   }
   return found;
 }

@@ -78,6 +78,7 @@ export function ContractsToRenew({
                   <RenewButton
                     contractId={contract.id}
                     roomNumber={contract.roomNumber}
+                    currentEnd={contract.plannedEndDate}
                     suggestedEnd={renewedEnd(contract.plannedEndDate, day)}
                   />
                 )}

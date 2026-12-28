@@ -1,7 +1,13 @@
 import { eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Database } from "@/db/client";
-import { contracts, invoices } from "@/db/schema";
+import {
+  contracts,
+  contractTenants,
+  invoices,
+  rooms,
+  tenants,
+} from "@/db/schema";
 import { createTestDatabase } from "@/db/testing";
 import { issueMonthlyInvoice, voidInvoice } from "./invoices";
 import { recordPayment, recordRefund, reversePayment } from "./payments";
@@ -279,4 +285,41 @@ describe("voiding a settlement", () => {
     ).rejects.toThrow("hợp đồng khác");
     expect((await getInvoice(db, id)).voidedAt).toBeNull();
   });
+});
+
+it("keeps the settlement and debt offsets until the room and people are restored", async () => {
+  const { id: contractId, roomId } = await addContract(db);
+  const [person] = await db
+    .insert(tenants)
+    .values({ fullName: "Thử" })
+    .returning();
+  await db
+    .insert(contractTenants)
+    .values({ contractId, tenantId: person.id, isPrimary: true });
+  const may = await issueMonthlyInvoice(db, actor, {
+    contractId,
+    period: "2027-05",
+  });
+  const { id: invoiceId } = await settleContract(db, actor, leave(contractId));
+  const undo = () => voidInvoice(db, actor, { invoiceId, reason: "Nhầm" });
+  const before = await getInvoice(db, invoiceId);
+  await db
+    .update(rooms)
+    .set({ archivedAt: new Date() })
+    .where(eq(rooms.id, roomId));
+  await expect(undo()).rejects.toThrow("dùng lại phòng");
+  await db.update(rooms).set({ archivedAt: null }).where(eq(rooms.id, roomId));
+  await db
+    .update(tenants)
+    .set({ archivedAt: new Date() })
+    .where(eq(tenants.id, person.id));
+  await expect(undo()).rejects.toThrow("hiện lại khách");
+  expect(await getInvoice(db, invoiceId)).toEqual(before);
+  expect((await getInvoice(db, may.id)).due).toBe(0);
+  await db
+    .update(tenants)
+    .set({ archivedAt: null })
+    .where(eq(tenants.id, person.id));
+  await undo();
+  expect((await getInvoice(db, may.id)).due).toBe(2_000_000);
 });

@@ -1,0 +1,96 @@
+import { spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { once } from "node:events";
+import { createServer } from "node:http";
+import { createInterface } from "node:readline";
+import { PGLiteSocketServer } from "@electric-sql/pglite-socket";
+import { chromium } from "playwright-core";
+import { createTestDatabase } from "@/db/testing";
+import { createAccount } from "@/domain/accounts/service";
+import { checkScreens } from "./screens";
+
+const secret = () => randomBytes(32).toString("base64");
+
+// Isolated ports and random credentials. Never connect to a configured database.
+async function run() {
+  const db = await createTestDatabase();
+  const password = secret();
+  await createAccount(
+    db,
+    { id: null, source: "cli" },
+    { username: "owner", role: "admin", password },
+  );
+  const host = "127.0.0.1";
+  const socket = new PGLiteSocketServer({
+    db: db.$client,
+    host,
+    port: 0,
+    maxConnections: 40,
+  });
+  await socket.start();
+  const server = createServer();
+  server.listen(0, host);
+  await once(server, "listening");
+  const address = server.address();
+  if (!address || typeof address === "string")
+    throw new Error("Missing test port");
+  const { port } = address;
+  const baseURL = `http://${host}:${port}`;
+  await new Promise<void>((resolve) => server.close(() => resolve()));
+  const app = spawn(
+    process.execPath,
+    [
+      require.resolve("next/dist/bin/next"),
+      "start",
+      "--hostname",
+      host,
+      "--port",
+      String(port),
+    ],
+    {
+      stdio: ["ignore", "pipe", "inherit"],
+      env: {
+        PATH: process.env.PATH,
+        NODE_ENV: "production",
+        DATABASE_URL: `postgresql://postgres:postgres@${socket.getServerConn()}/postgres`,
+        BETTER_AUTH_URL: baseURL,
+        BETTER_AUTH_SECRET: secret(),
+        DATA_ENCRYPTION_KEY: secret(),
+        NEXT_TELEMETRY_DISABLED: "1",
+        BANK_CODE: "000000",
+        BANK_NAME: "Test",
+        BANK_ACCOUNT_NUMBER: "000000",
+        BANK_ACCOUNT_HOLDER: "TEST",
+      },
+    },
+  );
+  const exit = once(app, "exit");
+  try {
+    for await (const line of createInterface({ input: app.stdout })) {
+      if (line.includes("Ready in")) break;
+    }
+    if (app.exitCode !== null)
+      throw new Error("Failed to start the local build");
+    const probe = await fetch(`${baseURL}/login`);
+    if (!probe.ok) throw new Error("Sign-in page failed");
+
+    const browser = await chromium.launch({ channel: "chrome" });
+    try {
+      for (const width of [375, 1280]) {
+        await checkScreens(browser, baseURL, password, width);
+      }
+    } finally {
+      await browser.close();
+    }
+  } finally {
+    app.kill();
+    await exit;
+    await socket.stop();
+    await db.$client.close();
+  }
+}
+
+run().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

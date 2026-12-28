@@ -4,6 +4,7 @@ import { ImagePlus } from "lucide-react";
 import { useRef, useState, useTransition } from "react";
 import { FormError } from "@/components/form";
 import { Button } from "@/components/ui/button";
+import { MAX_BYTES, MAX_PHOTOS } from "@/domain/contracts/photo-limits";
 import type { FormState } from "@/lib/forms";
 import { uploadPhoto } from "./actions";
 
@@ -20,6 +21,7 @@ async function shrink(file: File): Promise<Blob | null> {
   canvas.height = Math.round(image.height * scale);
   const context = canvas.getContext("2d");
   if (!context) {
+    image.close();
     return null;
   }
   context.fillStyle = "white";
@@ -31,20 +33,47 @@ async function shrink(file: File): Promise<Blob | null> {
   );
 }
 
-export function AddPhotoButton({ contractId }: { contractId: string }) {
+export function AddPhotoButton({
+  contractId,
+  count,
+}: {
+  contractId: string;
+  count: number;
+}) {
   const input = useRef<HTMLInputElement>(null);
   const [state, setState] = useState<FormState>({});
   const [pending, startTransition] = useTransition();
 
-  async function upload(file: File): Promise<FormState> {
-    // The browser throws when it cannot read the file as an image.
-    const photo = await shrink(file).catch(() => null);
-    if (!photo) {
-      return { error: `Không mở được ảnh "${file.name}". Hãy chọn ảnh khác.` };
+  async function upload(files: File[]): Promise<FormState> {
+    if (files.length + count > MAX_PHOTOS) {
+      return {
+        error: `Tối đa ${MAX_PHOTOS} ảnh một hợp đồng. Có thể thêm ${MAX_PHOTOS - count} ảnh.`,
+      };
     }
-    const formData = new FormData();
-    formData.set("photo", photo, "photo.jpg");
-    return uploadPhoto(contractId, formData);
+    // Check the whole selection before the first write. Decode one image at a time.
+    const photos: Blob[] = [];
+    for (const file of files) {
+      const photo = await shrink(file).catch(() => null);
+      if (!photo)
+        return {
+          error: `Không mở được ảnh "${file.name}". Chưa thêm ảnh nào.`,
+        };
+      if (photo.size > MAX_BYTES)
+        return { error: `Ảnh "${file.name}" quá lớn. Chưa thêm ảnh nào.` };
+      photos.push(photo);
+    }
+    for (const [index, photo] of photos.entries()) {
+      const formData = new FormData();
+      formData.set("photo", photo, "photo.jpg");
+      const result = await uploadPhoto(contractId, formData).catch(() => ({
+        error: "Chưa xác nhận được ảnh vừa gửi. Hãy tải lại trang để kiểm tra.",
+      }));
+      if (result.error)
+        return {
+          error: `Đã xác nhận ${index}/${photos.length} ảnh. ${result.error}`,
+        };
+    }
+    return {};
   }
 
   return (
@@ -59,15 +88,9 @@ export function AddPhotoButton({ contractId }: { contractId: string }) {
         onChange={(event) => {
           const files = [...(event.target.files ?? [])];
           event.target.value = "";
+          setState({});
           startTransition(async () => {
-            setState({});
-            for (const file of files) {
-              const result = await upload(file);
-              if (result.error) {
-                setState(result);
-                return;
-              }
-            }
+            setState(await upload(files));
           });
         }}
       />

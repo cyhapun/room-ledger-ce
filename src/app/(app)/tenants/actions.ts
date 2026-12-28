@@ -30,7 +30,7 @@ const tenantForm = z.object({
 });
 
 export async function saveTenant(
-  id: string | null,
+  target: { id: string; version: string } | null,
   _state: FormState,
   formData: FormData,
 ): Promise<FormState> {
@@ -43,8 +43,9 @@ export async function saveTenant(
       nationalId: form.nationalId ?? undefined,
       phone: form.phone ?? undefined,
     };
-    if (id) {
-      await updateTenant(getDatabase(), getVault(), actor, id, values);
+    if (target) {
+      const { id, version } = target;
+      await updateTenant(getDatabase(), getVault(), actor, id, values, version);
       return finish(`/tenants/${id}`, "Đã lưu khách thuê");
     }
     const added = await createTenant(getDatabase(), getVault(), actor, values);
@@ -54,6 +55,7 @@ export async function saveTenant(
 
 export async function archiveTenant(
   id: string,
+  version: string,
   archived: boolean,
   _state: FormState,
   formData: FormData,
@@ -65,6 +67,7 @@ export async function archiveTenant(
       { id: user.id, source: "ui" },
       id,
       archived,
+      version,
     );
     return finish(
       archived ? "/tenants" : `/tenants/${id}`,

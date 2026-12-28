@@ -222,15 +222,7 @@ export function FormError({ state }: { state: FormState }) {
   );
 }
 
-/** A button that asks once more, or for a reason, before it runs an action. */
-export function ConfirmButton({
-  action,
-  label,
-  question,
-  confirmLabel,
-  reasonLabel,
-  size,
-}: {
+type ConfirmProps = {
   action: FormAction;
   label: string;
   question: string;
@@ -238,9 +230,12 @@ export function ConfirmButton({
   /** Asks for a reason, sent as `reason`. */
   reasonLabel?: string;
   size?: "sm";
-}) {
+};
+
+/** A button that asks once more, or for a reason, before it runs an action. */
+export function ConfirmButton(props: ConfirmProps) {
+  const { size, label } = props;
   const [asking, setAsking] = useState(false);
-  const [state, formAction, pending] = useActionState(action, {});
   if (!asking) {
     return (
       <Button
@@ -254,6 +249,19 @@ export function ConfirmButton({
       </Button>
     );
   }
+  return <Confirmation {...props} onCancel={() => setAsking(false)} />;
+}
+
+// Discard the previous reason and any errors when the user cancels.
+function Confirmation({
+  action,
+  question,
+  confirmLabel,
+  reasonLabel,
+  size,
+  onCancel,
+}: ConfirmProps & { onCancel: () => void }) {
+  const [state, formAction, pending] = useActionState(action, {});
   return (
     <form
       action={formAction}
@@ -281,7 +289,7 @@ export function ConfirmButton({
           variant="outline"
           size={size}
           disabled={pending}
-          onClick={() => setAsking(false)}
+          onClick={onCancel}
         >
           Thôi
         </Button>

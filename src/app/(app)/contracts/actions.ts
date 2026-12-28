@@ -110,6 +110,7 @@ export async function addContract(
 
 export async function changeContract(
   id: string,
+  version: string,
   _state: FormState,
   formData: FormData,
 ): Promise<FormState> {
@@ -126,10 +127,16 @@ export async function changeContract(
       actor,
       newTenants,
       (tx, newIds) =>
-        updateContract(tx, actor, id, {
-          ...values,
-          tenantIds: [...tenantIds, ...newIds],
-        }),
+        updateContract(
+          tx,
+          actor,
+          id,
+          {
+            ...values,
+            tenantIds: [...tenantIds, ...newIds],
+          },
+          version,
+        ),
     );
     return finish(`/contracts/${id}`, "Đã lưu hợp đồng");
   });
@@ -138,6 +145,7 @@ export async function changeContract(
 /** The page stays open, so that the next contract can be renewed. */
 export async function renew(
   id: string,
+  expectedEnd: string | null,
   formData: FormData,
 ): Promise<FormState> {
   return submitForm(formData, async () => {
@@ -152,6 +160,7 @@ export async function renew(
       { id: user.id, source: "ui" },
       id,
       plannedEndDate,
+      expectedEnd,
     );
     await leaveNotice(
       plannedEndDate ? "Đã gia hạn hợp đồng" : "Hợp đồng không hẹn ngày",

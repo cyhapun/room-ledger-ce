@@ -141,6 +141,7 @@ function Actions({
             <RenewButton
               contractId={contract.id}
               roomNumber={contract.roomNumber}
+              currentEnd={contract.plannedEndDate}
               suggestedEnd={renewedEnd(contract.plannedEndDate, day)}
               inList
             />

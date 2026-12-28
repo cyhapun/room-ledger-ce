@@ -80,6 +80,7 @@ export default async function ContractPage({
             <RenewButton
               contractId={contract.id}
               roomNumber={contract.roomNumber}
+              currentEnd={contract.plannedEndDate}
               suggestedEnd={renewedEnd(contract.plannedEndDate, day)}
             />
             <LinkButton

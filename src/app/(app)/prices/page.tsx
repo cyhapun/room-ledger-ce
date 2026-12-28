@@ -111,7 +111,7 @@ export default async function PricesPage() {
                     <ConfirmButton
                       action={deletePrice.bind(null, tariff.id)}
                       label="Xóa"
-                      question="Xóa mức giá này?"
+                      question={`Xóa giá ${tariff.roomNumber ? `riêng phòng ${tariff.roomNumber}` : "cho tất cả phòng"} từ tháng ${formatPeriod(periodOf(tariff.effectiveFrom))}?`}
                       confirmLabel="Xóa"
                       size="sm"
                     />

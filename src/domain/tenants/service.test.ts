@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { eq } from "drizzle-orm";
-import { beforeAll, describe, expect, it } from "vitest";
+import { assert, beforeAll, describe, expect, it } from "vitest";
 import type { Database } from "@/db/client";
 import { auditLog, contracts, contractTenants, tenants } from "@/db/schema";
 import { createTestDatabase } from "@/db/testing";
@@ -148,5 +148,28 @@ describe("withNewTenants", () => {
     ).rejects.toThrow("refused");
     const listed = await listTenants(db, vault, { archived: false });
     expect(listed.map(({ fullName }) => fullName)).not.toContain("Không Lưu");
+  });
+});
+
+it("detects a number change even when its masked digits match", async () => {
+  const { id } = await add({ phone: "0900000123" });
+  const old = await findTenant(db, vault, id);
+  assert.isDefined(old);
+  await updateTenant(
+    db,
+    vault,
+    actor,
+    id,
+    { ...person, phone: "0901000123" },
+    old.version,
+  );
+  await expect(
+    updateTenant(db, vault, actor, id, person, old.version),
+  ).rejects.toThrow("đã thay đổi");
+  await expect(
+    setTenantArchived(db, actor, id, true, old.version),
+  ).rejects.toThrow("đã thay đổi");
+  expect(await revealTenant(db, vault, actor, id)).toMatchObject({
+    phone: "0901000123",
   });
 });
