@@ -2,13 +2,18 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Database } from "@/db/client";
-import { contracts, tenants } from "@/db/schema";
+import { auditLog, contracts, tenants } from "@/db/schema";
 import { createTestDatabase } from "@/db/testing";
 import { issueMonthlyInvoice } from "@/domain/billing/invoices";
 import { getInvoice } from "@/domain/billing/queries";
 import { actor } from "@/domain/billing/testing";
 import { createRoom, setRoomArchived } from "@/domain/rooms/service";
-import { createContract, findContract, updateContract } from "./service";
+import {
+  createContract,
+  findContract,
+  renewContract,
+  updateContract,
+} from "./service";
 
 let db: Database;
 beforeAll(async () => {
@@ -135,5 +140,49 @@ describe("updateContract", () => {
       .set({ archivedAt: new Date() })
       .where(eq(tenants.id, input.tenantIds[0]));
     await updateContract(db, actor, id, { ...input, rent: 1 });
+  });
+});
+
+describe("renewContract", () => {
+  const renewed = async (plannedEndDate: string | null) => {
+    const input = { ...(await validInput()), plannedEndDate };
+    return createContract(db, actor, input);
+  };
+
+  it("changes only the agreed end, and logs both", async () => {
+    const { id } = await renewed("2027-11-20");
+    const before = await findContract(db, id);
+    await renewContract(db, actor, id, "2028-05-20");
+    expect(await findContract(db, id)).toEqual({
+      ...before,
+      plannedEndDate: "2028-05-20",
+    });
+    const logged = await db
+      .select()
+      .from(auditLog)
+      .where(eq(auditLog.entityId, id));
+    expect(
+      logged.find(({ action }) => action === "contract.renewed")?.details,
+    ).toEqual({ before: "2027-11-20", after: "2028-05-20" });
+  });
+
+  it("can leave the end open", async () => {
+    const { id } = await renewed("2027-11-20");
+    await renewContract(db, actor, id, null);
+    expect((await findContract(db, id))?.plannedEndDate).toBeNull();
+  });
+
+  it("refuses an earlier end and a contract that has ended", async () => {
+    const { id } = await renewed("2027-11-20");
+    await expect(renewContract(db, actor, id, "2027-11-20")).rejects.toThrow(
+      "phải sau ngày đã hẹn",
+    );
+    await db
+      .update(contracts)
+      .set({ endedOn: "2027-12-01" })
+      .where(eq(contracts.id, id));
+    await expect(renewContract(db, actor, id, "2028-05-20")).rejects.toThrow(
+      "đã kết thúc",
+    );
   });
 });

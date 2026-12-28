@@ -1,19 +1,50 @@
 "use server";
 
+import { refresh } from "next/cache";
 import { z } from "zod";
 import { getDatabase } from "@/db/client";
-import { createContract, updateContract } from "@/domain/contracts/service";
+import {
+  createContract,
+  renewContract,
+  updateContract,
+} from "@/domain/contracts/service";
+import {
+  nationalIdSchema,
+  phoneSchema,
+  withNewTenants,
+} from "@/domain/tenants/service";
 import { requirePermission } from "@/lib/auth/session";
-import { type FormState, optional, submitForm, wholeNumber } from "@/lib/forms";
-import { finish } from "@/lib/notice";
+import {
+  type FormState,
+  optional,
+  requiredText,
+  submitForm,
+  wholeNumber,
+} from "@/lib/forms";
+import { finish, leaveNotice } from "@/lib/notice";
+import { getVault } from "@/lib/vault";
 
 const DATE_ERROR = "Cần chọn ngày";
+
+/** The rest can be added later on the page of the tenant. */
+const newTenantForm = z
+  .object({
+    fullName: requiredText(100),
+    phone: optional(phoneSchema),
+    nationalId: optional(nationalIdSchema),
+  })
+  .transform(({ fullName, phone, nationalId }) => ({
+    fullName,
+    phone: phone ?? undefined,
+    nationalId: nationalId ?? undefined,
+    gender: null,
+    birthYear: null,
+  }));
 
 const termsForm = z.object({
   rent: wholeNumber(),
   deposit: wholeNumber(),
   plannedEndDate: optional(z.iso.date(DATE_ERROR)),
-  tenantIds: z.array(z.uuid()).min(1, "Cần chọn ít nhất một khách thuê"),
 });
 
 const startForm = z.object({
@@ -22,11 +53,29 @@ const startForm = z.object({
   startMeterIndex: wholeNumber(),
 });
 
-function read(formData: FormData) {
-  return {
-    ...Object.fromEntries(formData),
-    tenantIds: formData.getAll("tenantIds"),
-  };
+/** Fields named `newTenants.<row>.<field>`, by row. */
+const NEW_TENANT_FIELD = /^newTenants\.(\d+)\.(\w+)$/;
+
+function readPeople(formData: FormData) {
+  const newTenants: Record<string, Record<string, unknown>> = {};
+  for (const [name, value] of formData) {
+    const [, row, field] = NEW_TENANT_FIELD.exec(name) ?? [];
+    if (row) {
+      newTenants[row] = { ...newTenants[row], [field]: value };
+    }
+  }
+  const { tenantIds, ...people } = z
+    .object({
+      tenantIds: z.array(z.uuid()),
+      newTenants: z.record(z.string(), newTenantForm),
+    })
+    .refine(
+      (people) =>
+        people.tenantIds.length + Object.keys(people.newTenants).length > 0,
+      { path: ["tenantIds"], error: "Cần chọn ít nhất một khách thuê" },
+    )
+    .parse({ tenantIds: formData.getAll("tenantIds"), newTenants });
+  return { tenantIds, newTenants: Object.values(people.newTenants) };
 }
 
 export async function addContract(
@@ -35,10 +84,21 @@ export async function addContract(
 ): Promise<FormState> {
   return submitForm(formData, async () => {
     const user = await requirePermission("records:write");
-    const { id } = await createContract(
+    const actor = { id: user.id, source: "ui" as const };
+    const values = termsForm
+      .extend(startForm.shape)
+      .parse(Object.fromEntries(formData));
+    const { tenantIds, newTenants } = readPeople(formData);
+    const { id } = await withNewTenants(
       getDatabase(),
-      { id: user.id, source: "ui" },
-      termsForm.extend(startForm.shape).parse(read(formData)),
+      getVault(),
+      actor,
+      newTenants,
+      (tx, newIds) =>
+        createContract(tx, actor, {
+          ...values,
+          tenantIds: [...tenantIds, ...newIds],
+        }),
     );
     return finish(`/contracts/${id}`, "Đã tạo hợp đồng");
   });
@@ -51,12 +111,48 @@ export async function changeContract(
 ): Promise<FormState> {
   return submitForm(formData, async () => {
     const user = await requirePermission("records:write");
-    await updateContract(
+    const actor = { id: user.id, source: "ui" as const };
+    const values = termsForm
+      .extend(startForm.partial().shape)
+      .parse(Object.fromEntries(formData));
+    const { tenantIds, newTenants } = readPeople(formData);
+    await withNewTenants(
+      getDatabase(),
+      getVault(),
+      actor,
+      newTenants,
+      (tx, newIds) =>
+        updateContract(tx, actor, id, {
+          ...values,
+          tenantIds: [...tenantIds, ...newIds],
+        }),
+    );
+    return finish(`/contracts/${id}`, "Đã lưu hợp đồng");
+  });
+}
+
+/** The page stays open, so that the next contract can be renewed. */
+export async function renew(
+  id: string,
+  formData: FormData,
+): Promise<FormState> {
+  return submitForm(formData, async () => {
+    const user = await requirePermission("records:write");
+    const plannedEndDate = formData.has("withoutEnd")
+      ? null
+      : z
+          .object({ plannedEndDate: z.iso.date(DATE_ERROR) })
+          .parse(Object.fromEntries(formData)).plannedEndDate;
+    await renewContract(
       getDatabase(),
       { id: user.id, source: "ui" },
       id,
-      termsForm.extend(startForm.partial().shape).parse(read(formData)),
+      plannedEndDate,
     );
-    return finish(`/contracts/${id}`, "Đã lưu hợp đồng");
+    await leaveNotice(
+      plannedEndDate ? "Đã gia hạn hợp đồng" : "Hợp đồng không hẹn ngày",
+    );
+    refresh();
+    return {};
   });
 }

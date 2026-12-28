@@ -21,10 +21,12 @@ import {
   type ContractSummary,
   listContracts,
 } from "@/domain/contracts/queries";
+import { isPastEnd, renewedEnd } from "@/domain/contracts/terms";
 import { canWrite, requireUser } from "@/lib/auth/session";
 import { today } from "@/lib/dates";
 import { formatDate, formatMoney } from "@/lib/format";
 import { matches, searchText } from "@/lib/search";
+import { RenewButton } from "./renew-button";
 import { ContractStatus } from "./status";
 
 const FILTERS = [
@@ -119,8 +121,10 @@ function columns(
 
 function Actions({
   contract,
+  day,
   editable,
 }: {
+  day: string;
   contract: ContractSummary;
   editable: boolean;
 }) {
@@ -131,12 +135,21 @@ function Actions({
       <ActionLink href={href} icon={Eye} label="Xem" subject={subject} />
       {editable && !contract.endedOn && (
         <>
-          <ActionLink
-            href={`${href}/edit`}
-            icon={Pencil}
-            label="Sửa"
-            subject={subject}
-          />
+          {isPastEnd(contract, day) ? (
+            <RenewButton
+              contractId={contract.id}
+              roomNumber={contract.roomNumber}
+              suggestedEnd={renewedEnd(contract.plannedEndDate, day)}
+              inList
+            />
+          ) : (
+            <ActionLink
+              href={`${href}/edit`}
+              icon={Pencil}
+              label="Sửa"
+              subject={subject}
+            />
+          )}
           <ActionLink
             href={`${href}/bill`}
             icon={ReceiptText}
@@ -164,6 +177,7 @@ export default async function ContractsPage({
   const editable = canWrite(await requireUser());
   const { status, q } = await searchParams;
   const search = searchText(q);
+  const day = today();
   const filter = status === "ended" ? "ended" : "active";
   const [contracts, debts] = await Promise.all([
     listContracts(getDatabase(), { ended: filter === "ended" }),
@@ -197,10 +211,10 @@ export default async function ContractsPage({
       </Toolbar>
       <DataTable
         rows={shown}
-        columns={columns(today(), debts)}
+        columns={columns(day, debts)}
         empty="Không có hợp đồng nào."
         actions={(contract) => (
-          <Actions contract={contract} editable={editable} />
+          <Actions contract={contract} day={day} editable={editable} />
         )}
       />
     </>

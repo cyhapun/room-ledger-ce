@@ -14,10 +14,12 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getDatabase } from "@/db/client";
 import { contractInvoices } from "@/domain/billing/queries";
 import { findContract } from "@/domain/contracts/service";
+import { renewedEnd } from "@/domain/contracts/terms";
 import { canWrite, requireUser } from "@/lib/auth/session";
 import { today } from "@/lib/dates";
 import { formatDate, formatMoney, formatNumber } from "@/lib/format";
 import { InvoiceList } from "../../invoices/invoice-list";
+import { RenewButton } from "../renew-button";
 import { ContractStatus } from "../status";
 
 export default async function ContractPage({
@@ -29,6 +31,7 @@ export default async function ContractPage({
     notFound();
   }
   const invoices = await contractInvoices(getDatabase(), contract.id);
+  const day = today();
   const facts = [
     { label: "Tiền thuê", value: `${formatMoney(contract.rent)}/tháng` },
     { label: "Tiền cọc", value: formatMoney(contract.deposit) },
@@ -53,7 +56,7 @@ export default async function ContractPage({
         icon={FileSignature}
         back={{ href: "/contracts", label: "Hợp đồng" }}
         title={`Hợp đồng phòng ${contract.roomNumber}`}
-        status={<ContractStatus contract={contract} day={today()} />}
+        status={<ContractStatus contract={contract} day={day} />}
       >
         {canWrite(user) && !contract.endedOn && (
           <>
@@ -63,6 +66,11 @@ export default async function ContractPage({
             >
               <Pencil aria-hidden /> Sửa
             </LinkButton>
+            <RenewButton
+              contractId={contract.id}
+              roomNumber={contract.roomNumber}
+              suggestedEnd={renewedEnd(contract.plannedEndDate, day)}
+            />
             <LinkButton
               href={`/contracts/${contract.id}/settle`}
               variant="outline"

@@ -1,6 +1,5 @@
-import { FileSignature, UserPlus } from "lucide-react";
+import { FileSignature } from "lucide-react";
 import { redirect } from "next/navigation";
-import { LinkButton } from "@/components/link-button";
 import { PageHeader } from "@/components/page-header";
 import { Card, CardContent } from "@/components/ui/card";
 import { canWrite, requireUser } from "@/lib/auth/session";
@@ -23,15 +22,12 @@ export default async function NewContractPage({
         icon={FileSignature}
         back={{ href: "/contracts", label: "Hợp đồng" }}
         title="Tạo hợp đồng"
-      >
-        <LinkButton href="/tenants/new" variant="outline">
-          <UserPlus aria-hidden /> Thêm khách thuê
-        </LinkButton>
-      </PageHeader>
+      />
       <Card>
         <CardContent>
           <ContractForm
             action={addContract}
+            isNew
             rooms={rooms}
             tenants={tenants}
             initial={{

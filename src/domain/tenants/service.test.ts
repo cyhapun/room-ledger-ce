@@ -13,6 +13,7 @@ import {
   revealTenant,
   setTenantArchived,
   updateTenant,
+  withNewTenants,
 } from "./service";
 
 const vault = createVault(randomBytes(32).toString("base64"));
@@ -112,5 +113,40 @@ describe("tenants", () => {
     await setTenantArchived(db, actor, id, true);
     const hidden = await listTenants(db, vault, { archived: true });
     expect(hidden.map((tenant) => tenant.id)).toEqual([id]);
+  });
+});
+
+describe("withNewTenants", () => {
+  it("adds people together with what needs them", async () => {
+    const ids = await withNewTenants(
+      db,
+      vault,
+      actor,
+      [
+        { ...person, fullName: "Mới Một" },
+        { ...person, fullName: "Mới Hai" },
+      ],
+      async (_, tenantIds) => tenantIds,
+    );
+    expect(await findTenant(db, vault, ids[0])).toMatchObject({
+      fullName: "Mới Một",
+    });
+    expect(ids).toHaveLength(2);
+  });
+
+  it("adds nobody when that fails", async () => {
+    await expect(
+      withNewTenants(
+        db,
+        vault,
+        actor,
+        [{ ...person, fullName: "Không Lưu" }],
+        async () => {
+          throw new Error("refused");
+        },
+      ),
+    ).rejects.toThrow("refused");
+    const listed = await listTenants(db, vault, { archived: false });
+    expect(listed.map(({ fullName }) => fullName)).not.toContain("Không Lưu");
   });
 });

@@ -121,6 +121,26 @@ export async function createTenant(
   });
 }
 
+/**
+ * Adds people who are not listed yet together with something that needs them,
+ * such as their contract. Nobody is added when that fails.
+ */
+export async function withNewTenants<T>(
+  db: Database,
+  vault: Vault,
+  actor: Actor,
+  people: readonly z.input<typeof tenantSchema>[],
+  save: (tx: Database, tenantIds: string[]) => Promise<T>,
+): Promise<T> {
+  return db.transaction(async (tx) => {
+    const ids: string[] = [];
+    for (const person of people) {
+      ids.push((await createTenant(tx, vault, actor, person)).id);
+    }
+    return save(tx, ids);
+  });
+}
+
 export async function updateTenant(
   db: Database,
   vault: Vault,
