@@ -23,6 +23,7 @@ import { cn } from "@/lib/utils";
 import { cancelInvoice, savePayment, undoPayment } from "../actions";
 import { InvoiceBadges, invoiceTitle } from "../labels";
 import { InvoiceLines } from "../lines";
+import { NextRoom } from "../next-room";
 import { PaymentForm } from "./payment-form";
 
 const METHODS = {
@@ -65,6 +66,7 @@ export default async function InvoicePage({
           </LinkButton>
         )}
       </PageHeader>
+      <NextRoom invoice={invoice} editable={editable} />
       {invoice.voidReason && <p>Lý do hủy: {invoice.voidReason}</p>}
 
       <div className="grid items-start gap-5 lg:grid-cols-2">
