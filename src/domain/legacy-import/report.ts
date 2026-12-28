@@ -1,9 +1,10 @@
 import { ISSUES } from "./issues";
 import type { ImportResult } from "./run";
+import { PROBLEMS } from "./survey";
 
 /** Markdown for the owner. It holds no names, national IDs or phone numbers. */
 export function formatReport(result: ImportResult): string {
-  const { counts, issues, differences, lastPrices } = result;
+  const { counts, issues, differences, findings, lastPrices } = result;
   const unexplained = differences.filter(({ explained }) => !explained);
   const out = [
     "# Báo cáo chuyển dữ liệu",
@@ -23,6 +24,26 @@ export function formatReport(result: ImportResult): string {
     `## Khác biệt chưa giải thích được (${unexplained.length})`,
     "",
     ...(unexplained.length > 0 ? differenceTable(unexplained) : ["Không có."]),
+    "",
+    `## Dữ liệu ngoài dự kiến (${findings.length})`,
+    "",
+    ...(findings.length > 0
+      ? [
+          "Bản gốc vẫn được giữ nguyên, nhưng app mới không hiện các dữ liệu này.",
+          "",
+          "| Loại | Cột | Vấn đề | Số bản ghi | Mã cũ, ví dụ |",
+          "| --- | --- | --- | --- | --- |",
+          ...findings.map((row) =>
+            tableRow([
+              row.collection,
+              row.field,
+              PROBLEMS[row.problem],
+              String(row.documents),
+              row.example,
+            ]),
+          ),
+        ]
+      : ["Không có."]),
     "",
     `## Cần xem lại (${issues.length})`,
   ];

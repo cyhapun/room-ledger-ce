@@ -66,6 +66,7 @@ describe("a clean backup", () => {
   it("is saved without issues or differences", async () => {
     const result = await run();
     expect(result).toMatchObject({ saved: true, issues: [], differences: [] });
+    expect(result.findings).toEqual([]);
     expect(result.lastPrices).toEqual({ electricity: 3000, water: 50_000 });
 
     const [tenant] = await db.select().from(tenants);

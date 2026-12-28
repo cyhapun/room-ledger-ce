@@ -19,12 +19,15 @@ import { compare, type Difference } from "./compare";
 import { convert } from "./convert";
 import type { Dump } from "./dump";
 import type { Issue } from "./issues";
+import type { Finding } from "./survey";
 
 export type ImportResult = {
   saved: boolean;
   counts: { collection: string; documents: number }[];
   issues: Issue[];
   differences: Difference[];
+  /** Data the import did not expect. */
+  findings: Finding[];
   /** Prices last used, for the owner to enter as the first tariff. */
   lastPrices: { electricity: number | null; water: number | null };
 };
@@ -47,7 +50,7 @@ export async function importLegacy(
     commit: boolean;
   },
 ): Promise<ImportResult> {
-  const { data, copies } = dump;
+  const { data, copies, findings } = dump;
   const { vault, legacyKey, waterFee, commit } = options;
   const converted = convert(data, {
     vault,
@@ -102,6 +105,7 @@ export async function importLegacy(
         })),
         issues,
         differences,
+        findings,
         lastPrices: lastPrices(converted),
       };
       if (!saved) {

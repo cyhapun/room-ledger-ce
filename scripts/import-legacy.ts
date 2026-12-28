@@ -39,6 +39,7 @@ async function main() {
 
   const unexplained = result.differences.filter((row) => !row.explained);
   console.log(`Report: ${values.report}`);
+  console.log(`Unexpected data: ${result.findings.length}`);
   console.log(`Records to review: ${result.issues.length}`);
   console.log(`Unexplained differences: ${unexplained.length}`);
   console.log(result.saved ? "Saved." : "Nothing was saved.");
