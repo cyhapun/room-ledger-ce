@@ -15,7 +15,8 @@ import { PageHeader } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getDatabase } from "@/db/client";
-import { roomHistory } from "@/domain/billing/overview";
+import { paymentStatuses, roomHistory } from "@/domain/billing/overview";
+import type { PaymentStatus } from "@/domain/billing/payment-status";
 import { isPastEnd, renewedEnd } from "@/domain/contracts/terms";
 import { listRooms } from "@/domain/rooms/service";
 import { canWrite, requireUser } from "@/lib/auth/session";
@@ -23,7 +24,7 @@ import { today } from "@/lib/dates";
 import { formatDate, formatMoney, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { RenewButton } from "../../contracts/renew-button";
-import { ContractStatus } from "../../contracts/status";
+import { PaymentBadge, TermBadges } from "../../contracts/status";
 import { InvoiceList } from "../../invoices/invoice-list";
 import { RoomStatus } from "../status";
 
@@ -45,10 +46,12 @@ type Contract = NonNullable<
 
 function CurrentContract({
   contract,
+  status,
   meterIndex,
   editable,
 }: {
   contract: Contract;
+  status?: PaymentStatus;
   meterIndex: number | null;
   editable: boolean;
 }) {
@@ -77,7 +80,10 @@ function CurrentContract({
             <UserRound aria-hidden />
             <h2>Khách và hợp đồng</h2>
           </CardTitle>
-          <ContractStatus contract={contract} day={day} />
+          <span className="flex flex-wrap gap-1">
+            {status && <PaymentBadge status={status} />}
+            <TermBadges contract={contract} day={day} />
+          </span>
         </div>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -140,6 +146,7 @@ export default async function RoomPage({ params }: PageProps<"/rooms/[id]">) {
     notFound();
   }
   const current = room.contracts.filter(({ endedOn }) => endedOn === null);
+  const statuses = await paymentStatuses(getDatabase(), current, today());
   const former = room.contracts.filter(({ endedOn }) => endedOn !== null);
   return (
     <>
@@ -175,6 +182,7 @@ export default async function RoomPage({ params }: PageProps<"/rooms/[id]">) {
             <CurrentContract
               key={contract.id}
               contract={contract}
+              status={statuses.get(contract.id)}
               meterIndex={room.meterIndex}
               editable={editable}
             />
