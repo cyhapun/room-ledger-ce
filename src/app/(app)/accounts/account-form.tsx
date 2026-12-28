@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import {
   type FormAction,
+  FormActions,
   FormError,
   NewPasswordField,
   SelectField,
@@ -14,8 +15,8 @@ import type { Role } from "@/lib/auth/permissions";
 
 const ROLES: { value: Role; label: string }[] = [
   { value: "user", label: "Chỉ xem" },
-  { value: "manager", label: "Quản lý: xem và ghi dữ liệu" },
-  { value: "admin", label: "Quản trị: thêm quyền quản lý tài khoản" },
+  { value: "manager", label: "Quản lý" },
+  { value: "admin", label: "Quản trị" },
 ];
 
 export function AccountForm({
@@ -49,19 +50,20 @@ export function AccountForm({
       <SelectField
         name="role"
         label="Quyền"
+        hint="Quản lý được xem và ghi dữ liệu. Quản trị có thêm quyền quản lý tài khoản."
         state={state}
         defaultValue={account?.role ?? "user"}
         options={ROLES}
       />
       <FormError state={state} />
-      <div className="flex gap-2">
+      <FormActions>
         <Button type="submit" disabled={pending}>
           {pending ? "Đang lưu…" : "Lưu"}
         </Button>
         <LinkButton href="/accounts" variant="outline">
           Hủy
         </LinkButton>
-      </div>
+      </FormActions>
     </form>
   );
 }
@@ -83,9 +85,11 @@ export function PasswordForm({
         state={state}
       />
       <FormError state={state} />
-      <Button type="submit" disabled={pending}>
-        {pending ? "Đang lưu…" : "Đặt mật khẩu"}
-      </Button>
+      <FormActions>
+        <Button type="submit" disabled={pending}>
+          {pending ? "Đang lưu…" : "Đặt mật khẩu"}
+        </Button>
+      </FormActions>
     </form>
   );
 }

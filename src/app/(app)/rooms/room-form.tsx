@@ -1,7 +1,12 @@
 "use client";
 
 import { useActionState } from "react";
-import { type FormAction, FormError, TextField } from "@/components/form";
+import {
+  type FormAction,
+  FormActions,
+  FormError,
+  TextField,
+} from "@/components/form";
 import { LinkButton } from "@/components/link-button";
 import { Button } from "@/components/ui/button";
 import { formatNumber } from "@/lib/format";
@@ -37,14 +42,14 @@ export function RoomForm({
         required
       />
       <FormError state={state} />
-      <div className="flex gap-2">
+      <FormActions>
         <Button type="submit" disabled={pending}>
           {pending ? "Đang lưu…" : "Lưu"}
         </Button>
         <LinkButton href="/rooms" variant="outline">
           Hủy
         </LinkButton>
-      </div>
+      </FormActions>
     </form>
   );
 }

@@ -15,17 +15,19 @@ export function readingLabel(reading: Reading): string {
     : label;
 }
 
+function lineDetails(line: InvoiceLine, reading?: Reading | null): string[] {
+  if (line.kind === "electricity") {
+    const count = `${formatNumber(line.quantity)} kWh x ${formatMoney(line.unitPrice)}`;
+    return reading ? [`${readingLabel(reading)}.`, count] : [count];
+  }
+  return line.quantity === 1
+    ? []
+    : [`${line.quantity} x ${formatMoney(line.unitPrice)}`];
+}
+
 /** How an amount came about. Empty when it is a single fixed amount. */
 export function lineDetail(line: InvoiceLine, reading?: Reading | null) {
-  const count =
-    line.kind === "electricity"
-      ? `${formatNumber(line.quantity)} kWh x ${formatMoney(line.unitPrice)}`
-      : line.quantity !== 1
-        ? `${line.quantity} x ${formatMoney(line.unitPrice)}`
-        : "";
-  return line.kind === "electricity" && reading
-    ? `${readingLabel(reading)}. ${count}`
-    : count;
+  return lineDetails(line, reading).join(" ");
 }
 
 export function InvoiceLines({
@@ -38,24 +40,26 @@ export function InvoiceLines({
   return (
     <ul className="divide-y">
       {lines.map((line, position) => {
-        const detail = lineDetail(line, reading);
+        const details = lineDetails(line, reading);
         return (
           <li
             // biome-ignore lint/suspicious/noArrayIndexKey: the order is fixed
             key={position}
-            className="flex items-baseline justify-between gap-4 py-2"
+            className="py-2"
           >
-            <span>
+            <p className="flex items-baseline justify-between gap-4">
               {line.description}
-              {detail && (
-                <span className="block text-muted-foreground text-sm">
-                  {detail}
-                </span>
-              )}
-            </span>
-            <span className="shrink-0 tabular-nums">
-              {formatMoney(line.amount)}
-            </span>
+              <span className="shrink-0 tabular-nums">
+                {formatMoney(line.amount)}
+              </span>
+            </p>
+            {details.length > 0 && (
+              <p className="flex flex-wrap gap-x-1 text-muted-foreground text-sm">
+                {details.map((detail) => (
+                  <span key={detail}>{detail}</span>
+                ))}
+              </p>
+            )}
           </li>
         );
       })}

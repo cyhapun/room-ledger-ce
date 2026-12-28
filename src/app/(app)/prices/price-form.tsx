@@ -1,7 +1,12 @@
 "use client";
 
 import { useActionState } from "react";
-import { FormError, SelectField, TextField } from "@/components/form";
+import {
+  FormActions,
+  FormError,
+  SelectField,
+  TextField,
+} from "@/components/form";
 import { Button } from "@/components/ui/button";
 import { savePrice } from "./actions";
 
@@ -51,9 +56,11 @@ export function PriceForm({
         />
       </div>
       <FormError state={state} />
-      <Button type="submit" disabled={pending}>
-        {pending ? "Đang lưu…" : "Thêm giá"}
-      </Button>
+      <FormActions>
+        <Button type="submit" disabled={pending}>
+          {pending ? "Đang lưu…" : "Thêm giá"}
+        </Button>
+      </FormActions>
     </form>
   );
 }

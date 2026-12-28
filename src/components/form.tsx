@@ -9,6 +9,7 @@ import {
   NativeSelectOption,
 } from "@/components/ui/native-select";
 import type { FormState } from "@/lib/forms";
+import { cn } from "@/lib/utils";
 
 export type FormAction = (
   state: FormState,
@@ -36,6 +37,8 @@ function useField({ name, hint, state }: FieldProps) {
   };
 }
 
+export const LABEL = "block font-semibold text-muted-foreground text-sm";
+
 function FieldFrame({
   id,
   label,
@@ -51,10 +54,7 @@ function FieldFrame({
 }) {
   return (
     <div className="space-y-1.5">
-      <label
-        htmlFor={id}
-        className="block font-semibold text-muted-foreground text-sm"
-      >
+      <label htmlFor={id} className={LABEL}>
         {label}
       </label>
       {children}
@@ -159,6 +159,15 @@ export function SelectField({
   );
 }
 
+/** The buttons under a form. They share the whole width of a phone. */
+export function FormActions({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="flex flex-wrap gap-2 pt-1 max-sm:*:min-w-fit max-sm:*:flex-1">
+      {children}
+    </div>
+  );
+}
+
 export function FormError({ state }: { state: FormState }) {
   return (
     state.error && (
@@ -197,6 +206,7 @@ export function ConfirmButton({
         type="button"
         variant="outline"
         size={size}
+        className={size ? undefined : "max-sm:w-full"}
         onClick={() => setAsking(true)}
       >
         {label}
@@ -204,13 +214,19 @@ export function ConfirmButton({
     );
   }
   return (
-    <form action={formAction} className="space-y-2">
-      <p className="text-sm">{question}</p>
+    <form
+      action={formAction}
+      className={cn(
+        "max-w-lg space-y-3 rounded-xl border p-3",
+        size ? "bg-muted" : "bg-card md:p-4",
+      )}
+    >
+      <p className="text-pretty text-sm">{question}</p>
       {reasonLabel && (
         <TextField name="reason" label={reasonLabel} state={state} required />
       )}
       <FormError state={state} />
-      <div className="flex gap-2">
+      <FormActions>
         <Button
           type="submit"
           variant="destructive"
@@ -227,7 +243,7 @@ export function ConfirmButton({
         >
           Thôi
         </Button>
-      </div>
+      </FormActions>
     </form>
   );
 }
