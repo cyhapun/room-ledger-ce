@@ -24,6 +24,8 @@ export const lineKind = pgEnum("line_kind", [
   "electricity",
   "water",
   "other",
+  "debt",
+  "refund",
   "deposit",
   "adjustment",
 ]);
@@ -31,6 +33,8 @@ export const paymentMethod = pgEnum("payment_method", [
   "cash",
   "transfer",
   "other",
+  /** Not cash: an old debt moved to the settlement of its contract. */
+  "settlement",
 ]);
 export const auditSource = pgEnum("audit_source", [
   "ui",
@@ -212,6 +216,7 @@ export const invoices = pgTable(
     issuedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     voidedAt: timestamp({ withTimezone: true }),
     voidReason: text(),
+    note: text(),
     needsReview: needsReview(),
     legacyId: legacyId(),
     createdAt: createdAt(),
@@ -261,7 +266,7 @@ export const payments = pgTable(
     invoiceId: uuid()
       .notNull()
       .references(() => invoices.id),
-    /** Negative only for reversals. */
+    /** Negative for reversals and for money refunded to the tenant. */
     amount: integer().notNull(),
     method: paymentMethod().notNull(),
     paidAt: timestamp({ withTimezone: true }).notNull(),
@@ -269,6 +274,8 @@ export const payments = pgTable(
     reversesPaymentId: uuid()
       .unique()
       .references((): AnyPgColumn => payments.id),
+    /** The settlement that took over the debt. */
+    settlementInvoiceId: uuid().references(() => invoices.id),
     /** Chosen by the client so that a repeated request is recorded once. */
     idempotencyKey: uuid().unique(),
     legacyId: legacyId(),
@@ -276,9 +283,10 @@ export const payments = pgTable(
   },
   (table) => [
     index("payments_invoice_id_index").on(table.invoiceId),
+    check("payments_amount_check", sql`${table.amount} <> 0`),
     check(
-      "payments_amount_check",
-      sql`(${table.reversesPaymentId} IS NULL AND ${table.amount} > 0) OR (${table.reversesPaymentId} IS NOT NULL AND ${table.amount} < 0)`,
+      "payments_settlement_check",
+      sql`(${table.method} = 'settlement') = (${table.settlementInvoiceId} IS NOT NULL)`,
     ),
   ],
 );

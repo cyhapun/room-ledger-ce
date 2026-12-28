@@ -1,6 +1,6 @@
 {
-  "id": "307361c5-7ffd-4210-ad09-d8cf707fb250",
-  "prevId": "e4cdde1a-bc1b-4f30-9165-0be226349f25",
+  "id": "255fa1c9-40c1-448c-b918-3117b5094a4d",
+  "prevId": "44fffec8-0a9c-4621-aa46-7ac359db2ad6",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -836,6 +836,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "needs_review": {
           "name": "needs_review",
           "type": "boolean",
@@ -1157,6 +1163,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "settlement_invoice_id": {
+          "name": "settlement_invoice_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "idempotency_key": {
           "name": "idempotency_key",
           "type": "uuid",
@@ -1212,6 +1224,15 @@
           "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
+        },
+        "payments_settlement_invoice_id_invoices_id_fk": {
+          "name": "payments_settlement_invoice_id_invoices_id_fk",
+          "tableFrom": "payments",
+          "columnsFrom": ["settlement_invoice_id"],
+          "tableTo": "invoices",
+          "columnsTo": ["id"],
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1236,7 +1257,11 @@
       "checkConstraints": {
         "payments_amount_check": {
           "name": "payments_amount_check",
-          "value": "(\"payments\".\"reverses_payment_id\" IS NULL AND \"payments\".\"amount\" > 0) OR (\"payments\".\"reverses_payment_id\" IS NOT NULL AND \"payments\".\"amount\" < 0)"
+          "value": "\"payments\".\"amount\" <> 0"
+        },
+        "payments_settlement_check": {
+          "name": "payments_settlement_check",
+          "value": "(\"payments\".\"method\" = 'settlement') = (\"payments\".\"settlement_invoice_id\" IS NOT NULL)"
         }
       },
       "isRLSEnabled": false
@@ -1510,6 +1535,8 @@
         "electricity",
         "water",
         "other",
+        "debt",
+        "refund",
         "deposit",
         "adjustment"
       ]
@@ -1517,7 +1544,7 @@
     "public.payment_method": {
       "name": "payment_method",
       "schema": "public",
-      "values": ["cash", "transfer", "other"]
+      "values": ["cash", "transfer", "other", "settlement"]
     }
   },
   "schemas": {},

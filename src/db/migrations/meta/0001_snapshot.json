@@ -1,5 +1,5 @@
 {
-  "id": "e4cdde1a-bc1b-4f30-9165-0be226349f25",
+  "id": "44fffec8-0a9c-4621-aa46-7ac359db2ad6",
   "prevId": "b9c2aaa1-ddd2-46a7-91c9-61692184a8d4",
   "version": "7",
   "dialect": "postgresql",
@@ -836,6 +836,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "needs_review": {
           "name": "needs_review",
           "type": "boolean",
@@ -1157,6 +1163,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "settlement_invoice_id": {
+          "name": "settlement_invoice_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "idempotency_key": {
           "name": "idempotency_key",
           "type": "uuid",
@@ -1212,6 +1224,15 @@
           "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
+        },
+        "payments_settlement_invoice_id_invoices_id_fk": {
+          "name": "payments_settlement_invoice_id_invoices_id_fk",
+          "tableFrom": "payments",
+          "tableTo": "invoices",
+          "columnsFrom": ["settlement_invoice_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1236,7 +1257,11 @@
       "checkConstraints": {
         "payments_amount_check": {
           "name": "payments_amount_check",
-          "value": "(\"payments\".\"reverses_payment_id\" IS NULL AND \"payments\".\"amount\" > 0) OR (\"payments\".\"reverses_payment_id\" IS NOT NULL AND \"payments\".\"amount\" < 0)"
+          "value": "\"payments\".\"amount\" <> 0"
+        },
+        "payments_settlement_check": {
+          "name": "payments_settlement_check",
+          "value": "(\"payments\".\"method\" = 'settlement') = (\"payments\".\"settlement_invoice_id\" IS NOT NULL)"
         }
       },
       "isRLSEnabled": false
@@ -1510,6 +1535,8 @@
         "electricity",
         "water",
         "other",
+        "debt",
+        "refund",
         "deposit",
         "adjustment"
       ]
@@ -1517,7 +1544,7 @@
     "public.payment_method": {
       "name": "payment_method",
       "schema": "public",
-      "values": ["cash", "transfer", "other"]
+      "values": ["cash", "transfer", "other", "settlement"]
     }
   },
   "schemas": {},

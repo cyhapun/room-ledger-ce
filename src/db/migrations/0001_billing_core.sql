@@ -1,7 +1,7 @@
 CREATE TYPE "public"."audit_source" AS ENUM('ui', 'assistant', 'import', 'cli');--> statement-breakpoint
 CREATE TYPE "public"."billing_kind" AS ENUM('monthly', 'settlement');--> statement-breakpoint
-CREATE TYPE "public"."line_kind" AS ENUM('rent', 'electricity', 'water', 'other', 'deposit', 'adjustment');--> statement-breakpoint
-CREATE TYPE "public"."payment_method" AS ENUM('cash', 'transfer', 'other');--> statement-breakpoint
+CREATE TYPE "public"."line_kind" AS ENUM('rent', 'electricity', 'water', 'other', 'debt', 'refund', 'deposit', 'adjustment');--> statement-breakpoint
+CREATE TYPE "public"."payment_method" AS ENUM('cash', 'transfer', 'other', 'settlement');--> statement-breakpoint
 CREATE TABLE "audit_log" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"at" timestamp with time zone DEFAULT now() NOT NULL,
@@ -58,6 +58,7 @@ CREATE TABLE "invoices" (
 	"issued_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"voided_at" timestamp with time zone,
 	"void_reason" text,
+	"note" text,
 	"needs_review" boolean DEFAULT false NOT NULL,
 	"legacy_id" text,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
@@ -93,13 +94,15 @@ CREATE TABLE "payments" (
 	"paid_at" timestamp with time zone NOT NULL,
 	"note" text,
 	"reverses_payment_id" uuid,
+	"settlement_invoice_id" uuid,
 	"idempotency_key" uuid,
 	"legacy_id" text,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "payments_reversesPaymentId_unique" UNIQUE("reverses_payment_id"),
 	CONSTRAINT "payments_idempotencyKey_unique" UNIQUE("idempotency_key"),
 	CONSTRAINT "payments_legacyId_unique" UNIQUE("legacy_id"),
-	CONSTRAINT "payments_amount_check" CHECK (("payments"."reverses_payment_id" IS NULL AND "payments"."amount" > 0) OR ("payments"."reverses_payment_id" IS NOT NULL AND "payments"."amount" < 0))
+	CONSTRAINT "payments_amount_check" CHECK ("payments"."amount" <> 0),
+	CONSTRAINT "payments_settlement_check" CHECK (("payments"."method" = 'settlement') = ("payments"."settlement_invoice_id" IS NOT NULL))
 );
 --> statement-breakpoint
 CREATE TABLE "rooms" (
@@ -151,6 +154,7 @@ ALTER TABLE "meter_readings" ADD CONSTRAINT "meter_readings_room_id_rooms_id_fk"
 ALTER TABLE "meter_readings" ADD CONSTRAINT "meter_readings_contract_id_contracts_id_fk" FOREIGN KEY ("contract_id") REFERENCES "public"."contracts"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "payments" ADD CONSTRAINT "payments_invoice_id_invoices_id_fk" FOREIGN KEY ("invoice_id") REFERENCES "public"."invoices"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "payments" ADD CONSTRAINT "payments_reverses_payment_id_payments_id_fk" FOREIGN KEY ("reverses_payment_id") REFERENCES "public"."payments"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "payments" ADD CONSTRAINT "payments_settlement_invoice_id_invoices_id_fk" FOREIGN KEY ("settlement_invoice_id") REFERENCES "public"."invoices"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "tariffs" ADD CONSTRAINT "tariffs_room_id_rooms_id_fk" FOREIGN KEY ("room_id") REFERENCES "public"."rooms"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "audit_log_entity_id_index" ON "audit_log" USING btree ("entity_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "contract_tenants_primary_unique" ON "contract_tenants" USING btree ("contract_id") WHERE "contract_tenants"."is_primary";--> statement-breakpoint
