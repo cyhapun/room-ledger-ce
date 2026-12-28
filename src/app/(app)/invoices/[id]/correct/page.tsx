@@ -4,7 +4,7 @@ import { PageHeader } from "@/components/page-header";
 import { Card, CardContent } from "@/components/ui/card";
 import { getDatabase } from "@/db/client";
 import { findInvoice } from "@/domain/billing/overview";
-import { requirePermission } from "@/lib/auth/session";
+import { canWrite, requireUser } from "@/lib/auth/session";
 import { saveCorrection } from "../../actions";
 import { canCorrect, invoiceTitle } from "../../labels";
 import { CorrectForm } from "./correct-form";
@@ -12,13 +12,13 @@ import { CorrectForm } from "./correct-form";
 export default async function CorrectInvoicePage({
   params,
 }: PageProps<"/invoices/[id]/correct">) {
-  await requirePermission("records:write");
+  const editable = canWrite(await requireUser());
   const invoice = await findInvoice(getDatabase(), (await params).id);
   if (!invoice) {
     notFound();
   }
   const href = `/invoices/${invoice.id}`;
-  if (!canCorrect(invoice)) {
+  if (!editable || !canCorrect(invoice)) {
     redirect(href);
   }
   return (
