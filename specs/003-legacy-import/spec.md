@@ -2,7 +2,7 @@
 
 **Feature Branch**: `feat/003-legacy-import`
 **Created**: 2026-12-28
-**Status**: In progress
+**Status**: Implemented
 **Input**: Move the data of the legacy app from MongoDB to PostgreSQL. The owner must see the same data afterwards.
 
 ## User Scenarios & Testing

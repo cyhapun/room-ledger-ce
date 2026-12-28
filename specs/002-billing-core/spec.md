@@ -2,7 +2,7 @@
 
 **Feature Branch**: `feat/002-billing-core`
 **Created**: 2026-12-28
-**Status**: In progress
+**Status**: Implemented
 **Input**: The data model for rooms, tenants, contracts, readings, invoices and payments, and the only code that calculates money. No screens.
 
 ## User Scenarios & Testing

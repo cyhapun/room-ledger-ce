@@ -63,7 +63,7 @@ Remove `LEGACY_DATA_ENCRYPTION_KEY` from `.env.local` afterwards.
 ## 5. Switch over
 
 1. Use both apps for one billing cycle.
-2. Import a new backup into a new empty database.
+2. Import a new backup into a new empty database. It holds only what is in the legacy app. Renewals, people added to a room, contract photos and anything else entered in the new app before this step have to be entered again.
 3. Keep MongoDB read-only for 90 days.
 
 Accounts keep their passwords, except one that still has the default password of the legacy app. Create an administrator with `npm run create-admin` if none can sign in.

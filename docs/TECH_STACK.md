@@ -18,7 +18,7 @@ Decided on 2026-12-28. These versions were installed together and built successf
 | ORM and migrations | Drizzle ORM, drizzle-kit               | 0.45.4, 0.31.11 | Installed                                            |
 | Authentication     | Better Auth                            | 1.7.32          | Installed                                            |
 | Browser tests      | Playwright                             | 1.66.1          | Added when there are flows to cover                  |
-| Chatbot            | `@anthropic-ai/sdk`, `claude-opus-5-6` | 1.25.0          | Added with `010-assistant-query`                     |
+| Chatbot            | `@anthropic-ai/sdk`, `claude-opus-5-6` | 1.25.0          | Planned, not installed                               |
 | Legacy backup      | `mongodb` driver                       | 7.10.1          | Installed, until the data has moved                  |
 | Hosting            | Vercel, Singapore                      |                 | Added at deployment                                  |
 
