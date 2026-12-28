@@ -1,9 +1,34 @@
 import { daysBetween } from "@/domain/billing/payment-status";
-import { addMonths, dueDate, periodOf } from "@/domain/billing/period";
+import {
+  addMonths,
+  dueDate,
+  monthsBetween,
+  periodOf,
+} from "@/domain/billing/period";
 
 /** Editable defaults for new contracts. */
-export const USUAL_DEPOSIT = 0;
-const USUAL_MONTHS = 12;
+export function contractDefaults(deposit?: string, months?: string) {
+  const amount = Number(deposit || "0");
+  const term = Number(months || "12");
+  if (
+    !Number.isInteger(amount) ||
+    amount < 0 ||
+    amount > 1_000_000_000 ||
+    !Number.isInteger(term) ||
+    term < 1 ||
+    term > 120
+  ) {
+    throw new Error("Invalid contract defaults");
+  }
+  return { amount, term };
+}
+
+const defaults = contractDefaults(
+  process.env.NEXT_PUBLIC_DEFAULT_DEPOSIT,
+  process.env.NEXT_PUBLIC_TERM_MONTHS,
+);
+export const USUAL_DEPOSIT = defaults.amount;
+const USUAL_MONTHS = defaults.term;
 
 /** The end after a number of usual terms, on the same day of the month. */
 export function usualEnd(from: string, terms = 1): string {
@@ -56,4 +81,15 @@ export function contractsToRenew<T extends Term>(
       .sort(byEnd)
       .reverse(),
   ];
+}
+
+/** Whole months lived in since the start, and the days after the last one. */
+export function stayLength(startDate: string, day: string) {
+  const period = periodOf(day);
+  const began =
+    dueDate(startDate, period) <= day ? period : addMonths(period, -1);
+  return {
+    months: monthsBetween(periodOf(startDate), began),
+    days: daysBetween(dueDate(startDate, began), day),
+  };
 }
