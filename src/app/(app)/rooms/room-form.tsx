@@ -38,7 +38,7 @@ export function RoomForm({
         }
         state={state}
         defaultValue={room && formatNumber(room.listPrice)}
-        inputMode="numeric"
+        money
         required
       />
       <FormError state={state} />

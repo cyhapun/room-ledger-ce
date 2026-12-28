@@ -93,7 +93,7 @@ export function ContractForm({
           hint={billed ? "Giá mới áp dụng từ hóa đơn lập sau này." : undefined}
           state={roomState}
           defaultValue={rent?.toString() && formatNumber(rent)}
-          inputMode="numeric"
+          money
           required
         />
         <TextField
@@ -101,7 +101,7 @@ export function ContractForm({
           label="Tiền cọc (đ)"
           state={state}
           defaultValue={formatNumber(initial.deposit ?? 0)}
-          inputMode="numeric"
+          money
           required
         />
         {!billed && (

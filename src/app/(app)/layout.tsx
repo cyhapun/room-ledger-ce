@@ -1,9 +1,11 @@
 import { Crown, Eye } from "lucide-react";
 import Link from "next/link";
 import { Logo } from "@/components/logo";
+import { NoticeToast } from "@/components/notice-toast";
 import { Badge } from "@/components/ui/badge";
 import { ROLE_LABELS } from "@/lib/auth/permissions";
 import { requireUser } from "@/lib/auth/session";
+import { NOTICE_COOKIE, readNotice } from "@/lib/notice";
 import { MobileNav, SideNav } from "./nav";
 import { loadNavGroups } from "./nav-items";
 import { UserMenu } from "./user-menu";
@@ -38,6 +40,7 @@ export default async function AppLayout({
       <main className="mx-auto max-w-400 space-y-5 p-4 pb-12 md:pr-6 md:pl-26 md:py-6 print:p-0">
         {children}
       </main>
+      <NoticeToast notice={await readNotice()} cookie={NOTICE_COOKIE} />
     </>
   );
 }

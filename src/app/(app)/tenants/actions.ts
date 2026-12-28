@@ -1,6 +1,5 @@
 "use server";
 
-import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getDatabase } from "@/db/client";
 import {
@@ -19,6 +18,7 @@ import {
   requiredText,
   submitForm,
 } from "@/lib/forms";
+import { finish } from "@/lib/notice";
 import { getVault } from "@/lib/vault";
 
 const tenantForm = z.object({
@@ -57,7 +57,7 @@ export async function saveTenant(
     } else {
       await createTenant(getDatabase(), getVault(), actor, values);
     }
-    redirect("/tenants");
+    return finish("/tenants", id ? "Đã lưu khách thuê" : "Đã thêm khách thuê");
   });
 }
 
@@ -75,7 +75,10 @@ export async function archiveTenant(
       id,
       archived,
     );
-    redirect("/tenants");
+    return finish(
+      "/tenants",
+      archived ? "Đã ẩn khách thuê" : "Đã hiện lại khách thuê",
+    );
   });
 }
 

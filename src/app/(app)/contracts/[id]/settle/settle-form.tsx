@@ -67,7 +67,7 @@ export function SettleForm({
         hint="Ngoài tiền cọc, ví dụ tiền phòng những ngày không ở."
         state={state}
         defaultValue="0"
-        inputMode="numeric"
+        money
         required
       />
       <fieldset className="space-y-3">
@@ -87,7 +87,7 @@ export function SettleForm({
               name={`chargeAmount-${row}`}
               label="Số tiền (đ)"
               state={state}
-              inputMode="numeric"
+              money
             />
           </div>
         ))}

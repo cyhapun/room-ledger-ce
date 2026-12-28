@@ -1,11 +1,11 @@
 "use server";
 
-import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getDatabase } from "@/db/client";
 import { previewSettlement, settleContract } from "@/domain/billing/settlement";
 import { requirePermission } from "@/lib/auth/session";
 import { type FormState, submitForm, typedValues } from "@/lib/forms";
+import { finish } from "@/lib/notice";
 import { readSettlement } from "./read-form";
 
 export type SettleState = FormState & {
@@ -33,6 +33,6 @@ export async function settle(
       { id: user.id, source: "ui" },
       input,
     );
-    redirect(`/invoices/${id}`);
+    return finish(`/invoices/${id}`, "Đã thanh lý hợp đồng");
   });
 }

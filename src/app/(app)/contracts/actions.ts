@@ -1,11 +1,11 @@
 "use server";
 
-import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getDatabase } from "@/db/client";
 import { createContract, updateContract } from "@/domain/contracts/service";
 import { requirePermission } from "@/lib/auth/session";
 import { type FormState, optional, submitForm, wholeNumber } from "@/lib/forms";
+import { finish } from "@/lib/notice";
 
 const DATE_ERROR = "Cần chọn ngày";
 
@@ -40,7 +40,7 @@ export async function addContract(
       { id: user.id, source: "ui" },
       termsForm.extend(startForm.shape).parse(read(formData)),
     );
-    redirect(`/contracts/${id}`);
+    return finish(`/contracts/${id}`, "Đã tạo hợp đồng");
   });
 }
 
@@ -57,6 +57,6 @@ export async function changeContract(
       id,
       termsForm.extend(startForm.partial().shape).parse(read(formData)),
     );
-    redirect(`/contracts/${id}`);
+    return finish(`/contracts/${id}`, "Đã lưu hợp đồng");
   });
 }
