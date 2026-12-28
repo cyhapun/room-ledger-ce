@@ -323,3 +323,23 @@ it("keeps the settlement and debt offsets until the room and people are restored
   await undo();
   expect((await getInvoice(db, may.id)).due).toBe(2_000_000);
 });
+
+it.each([600_000, 2_000_000])(
+  "protects the original payment of %i after settlement until reopened",
+  async (amount) => {
+    const { id: contractId } = await addContract(db);
+    const may = await issueMonthlyInvoice(db, actor, {
+      contractId,
+      period: "2027-05",
+    });
+    const paid = await recordPayment(db, actor, payment(may.id, amount));
+    const settlement = await settleContract(db, actor, leave(contractId));
+    const undo = () =>
+      reversePayment(db, actor, { paymentId: paid.id, reason: "Nhầm" });
+    await expect(undo()).rejects.toThrow("hủy thanh lý");
+    expect((await getInvoice(db, may.id)).due).toBe(0);
+    await voidInvoice(db, actor, { invoiceId: settlement.id, reason: "Nhầm" });
+    await undo();
+    expect((await getInvoice(db, may.id)).due).toBe(2_000_000);
+  },
+);
