@@ -10,13 +10,14 @@ A web app for running a rental house, on phones and computers. The interface is 
 
 The app is not deployed yet. An AI chatbot that prepares drafts for the owner to confirm is planned and not built.
 
-## Local preview on macOS
+## Local launcher on macOS
 
-With Node.js 26 and the project dependencies installed, double-click `Khoi-dong-Room-Ledger.command` in Finder. Keep it in the repository root. On first launch, enter a new password for `admin` twice in Terminal (10–128 characters). Input stays hidden. Open the file again to retry an interrupted setup or reopen the running app.
+With Node.js 26 and the project dependencies installed, double-click `Khoi-dong-Room-Ledger.command` in Finder. Keep it in the repository root. Opening it again reopens the running app at `http://127.0.0.1:3000`. Keep Terminal open and press Control+C there to stop. If another service uses port 3000, stop that service before retrying.
 
-The launcher opens the default browser at `http://127.0.0.1:3000`. Keep Terminal open and press Control+C there to stop. If another service uses port 3000, stop that service before retrying.
+- **Installed local copy.** When `.data/local-copy/` or the marker `.data/use-local-copy` exists, sign in with the copied accounts. Changes stay in this independent snapshot. The launcher stops if the database, keys or sign-in accounts are missing. It never creates a new administrator in this mode.
+- **Fresh preview.** Without either path, the launcher uses `.data/preview/` for synthetic records. The first time, enter a password for `admin` twice in Terminal (10–128 characters). Input stays hidden.
 
-Use synthetic records only. The launcher keeps its own database and encryption keys together under `.data/preview/`. It applies migrations to that database on startup. It does not use the development database described below. Keep the entire preview directory private and intact.
+Each mode keeps its own `postgres/` directory and private `keys.json`. Keep them together. The launcher applies migrations only to the selected local database and connects over a private Unix socket. Neither mode connects to the original installation or synchronizes with the legacy app. Never commit the data or keys.
 
 ## Development
 
