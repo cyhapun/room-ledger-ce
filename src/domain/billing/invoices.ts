@@ -291,7 +291,7 @@ export async function voidInvoice(
         "Hợp đồng đã thanh lý. Cần hủy thanh lý trước",
       );
     }
-    if (invoice.paid !== 0) {
+    if (invoice.paid !== 0 || invoice.movedToSettlement !== 0) {
       throw new BusinessRuleError(
         "Hóa đơn đã có giao dịch tiền. Cần hoàn tác các giao dịch trước",
       );
