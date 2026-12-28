@@ -10,7 +10,6 @@ import {
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { LinkButton } from "@/components/link-button";
-import { Person } from "@/components/list-parts";
 import { PageHeader } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -23,6 +22,7 @@ import { canWrite, requireUser } from "@/lib/auth/session";
 import { today } from "@/lib/dates";
 import { formatDate, formatMoney, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { People } from "../../contracts/people";
 import { RenewButton } from "../../contracts/renew-button";
 import { PaymentBadge, TermBadges } from "../../contracts/status";
 import { InvoiceList } from "../../invoices/invoice-list";
@@ -87,18 +87,10 @@ function CurrentContract({
         </div>
       </CardHeader>
       <CardContent className="space-y-4">
-        <ul className="space-y-3">
-          {tenants.map((tenant) => (
-            <li key={tenant.id}>
-              <Link
-                href={`/tenants/${tenant.id}`}
-                className="block hover:text-primary"
-              >
-                <Person name={tenant.fullName} />
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <h3 className="font-semibold text-muted-foreground text-sm">
+          Người ở ({tenants.length})
+        </h3>
+        <People contract={contract} editable={editable} />
         <dl className="border-t border-dashed">
           {facts.map(({ label, value, alert }) => (
             <div
