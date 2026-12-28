@@ -1,0 +1,199 @@
+"use client";
+
+import Link from "next/link";
+import { useActionState, useState } from "react";
+import { InvoiceLines } from "@/app/(app)/invoices/lines";
+import { FormError, TextField } from "@/components/form";
+import { LinkButton } from "@/components/link-button";
+import { MeterFields } from "@/components/meter-fields";
+import { Button } from "@/components/ui/button";
+import { formatPeriod } from "@/domain/billing/period";
+import { formatDate, formatMoney } from "@/lib/format";
+import type { SettleState } from "./actions";
+
+export function SettleForm({
+  action,
+  contractId,
+  deposit,
+  previousIndex,
+  day,
+  maxCharges,
+}: {
+  action: (state: SettleState, formData: FormData) => Promise<SettleState>;
+  contractId: string;
+  deposit: number;
+  previousIndex: number;
+  day: string;
+  maxCharges: number;
+}) {
+  const [state, formAction, pending] = useActionState<SettleState, FormData>(
+    action,
+    {},
+  );
+  const [charges, setCharges] = useState(0);
+  // Typing after a preview makes it out of date.
+  const [changedState, setChangedState] = useState<SettleState>();
+  const preview = state === changedState ? undefined : state.preview;
+
+  return (
+    <form
+      action={formAction}
+      onInput={() => setChangedState(state)}
+      className="space-y-4"
+    >
+      <p>
+        Tiền cọc lúc đầu: <strong>{formatMoney(deposit)}</strong>
+      </p>
+      <TextField
+        name="endedOn"
+        label="Ngày trả phòng"
+        type="date"
+        state={state}
+        defaultValue={day}
+        required
+      />
+      <MeterFields previousIndex={previousIndex} state={state} />
+      <TextField
+        name="waterMonths"
+        label="Số tháng tiền nước còn phải trả"
+        hint="Để trống thì tính đủ các tháng chưa thu."
+        state={state}
+        inputMode="numeric"
+      />
+      <TextField
+        name="extraRefund"
+        label="Tiền hoàn thêm cho khách (đ)"
+        hint="Ngoài tiền cọc, ví dụ tiền phòng những ngày không ở."
+        state={state}
+        defaultValue="0"
+        inputMode="numeric"
+        required
+      />
+      <fieldset className="space-y-3">
+        <legend className="mb-2 font-medium text-sm">
+          Khoản khác khách phải trả
+        </legend>
+        {Array.from({ length: charges }, (_, row) => (
+          <div
+            // biome-ignore lint/suspicious/noArrayIndexKey: rows are numbered
+            key={row}
+            className="grid gap-3 rounded-lg border p-3 sm:grid-cols-2"
+          >
+            <TextField
+              name={`chargeDescription-${row}`}
+              label="Nội dung"
+              state={state}
+            />
+            <TextField
+              name={`chargeAmount-${row}`}
+              label="Số tiền (đ)"
+              state={state}
+              inputMode="numeric"
+            />
+          </div>
+        ))}
+        {charges < maxCharges && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setCharges(charges + 1)}
+          >
+            Thêm khoản
+          </Button>
+        )}
+      </fieldset>
+      <TextField name="note" label="Ghi chú" state={state} />
+
+      {preview && <Preview preview={preview} contractId={contractId} />}
+      <FormError state={state} />
+      <div className="flex flex-wrap gap-2">
+        {/* First in the form, so that the Enter key only asks for a preview. */}
+        <Button
+          type="submit"
+          name="intent"
+          value="preview"
+          variant={preview ? "outline" : "default"}
+          disabled={pending}
+        >
+          Xem trước
+        </Button>
+        {preview && (
+          <Button type="submit" name="intent" value="save" disabled={pending}>
+            Xác nhận thanh lý
+          </Button>
+        )}
+        <LinkButton href={`/contracts/${contractId}`} variant="outline">
+          Hủy
+        </LinkButton>
+      </div>
+    </form>
+  );
+}
+
+function Preview({
+  preview,
+  contractId,
+}: {
+  preview: NonNullable<SettleState["preview"]>;
+  contractId: string;
+}) {
+  const { deposit, extraRefund, owed, refund, unbilledRentPeriods } = preview;
+  return (
+    <section aria-label="Xem trước" className="space-y-3">
+      {preview.endsEarly && preview.plannedEndDate && (
+        <Warning>
+          Khách trả phòng trước hạn đã hẹn ({formatDate(preview.plannedEndDate)}
+          ).
+        </Warning>
+      )}
+      {unbilledRentPeriods.length > 0 && (
+        <Warning>
+          Chưa lập hóa đơn tiền phòng tháng{" "}
+          {unbilledRentPeriods.map(formatPeriod).join(", ")}. Khoản này chưa
+          được tính ở đây.{" "}
+          <Link href={`/contracts/${contractId}/bill`} className="underline">
+            Lập hóa đơn trước
+          </Link>
+        </Warning>
+      )}
+      {preview.invoicesToReview > 0 && (
+        <Warning>
+          Có {preview.invoicesToReview} hóa đơn cũ cần kiểm tra và chưa được
+          tính ở đây.
+        </Warning>
+      )}
+      <div className="rounded-lg bg-muted p-4">
+        <h2 className="font-semibold">Khách phải trả</h2>
+        <InvoiceLines
+          lines={preview.lines.filter(
+            ({ kind }) => kind !== "deposit" && kind !== "refund",
+          )}
+          reading={preview.reading}
+        />
+        <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 border-t pt-3 tabular-nums">
+          <dt>Tiền cọc</dt>
+          <dd className="text-right">{formatMoney(deposit)}</dd>
+          <dt>Cộng tiền hoàn thêm</dt>
+          <dd className="text-right">{formatMoney(extraRefund)}</dd>
+          <dt>Trừ khách phải trả</dt>
+          <dd className="text-right">{formatMoney(owed)}</dd>
+          <dt className="font-bold text-lg">
+            {refund < 0 ? "Khách trả thêm" : "Trả lại khách"}
+          </dt>
+          <dd className="text-right font-bold text-lg">
+            {formatMoney(Math.abs(refund))}
+          </dd>
+        </dl>
+      </div>
+    </section>
+  );
+}
+
+function Warning({ children }: { children: React.ReactNode }) {
+  return (
+    <p className="rounded-lg bg-amber-100 px-3 py-2 text-amber-950 text-sm">
+      {children}
+    </p>
+  );
+}

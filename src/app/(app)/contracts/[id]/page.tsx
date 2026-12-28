@@ -47,6 +47,12 @@ export default async function ContractPage({
             >
               Sửa
             </LinkButton>
+            <LinkButton
+              href={`/contracts/${contract.id}/settle`}
+              variant="outline"
+            >
+              Thanh lý
+            </LinkButton>
             <LinkButton href={`/contracts/${contract.id}/bill`}>
               Lập hóa đơn
             </LinkButton>
