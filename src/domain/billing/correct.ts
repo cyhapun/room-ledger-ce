@@ -1,0 +1,116 @@
+import { eq } from "drizzle-orm";
+import { z } from "zod";
+import type { Database } from "@/db/client";
+import { meterReadings, payments } from "@/db/schema";
+import { type Actor, recordAudit } from "@/domain/audit/log";
+import { BusinessRuleError } from "@/domain/errors";
+import { draftCorrection } from "./draft";
+import { saveInvoice, voidInvoice } from "./invoices";
+import { formatPeriod } from "./period";
+import {
+  contractReadings,
+  getInvoice,
+  lockContract,
+  lockInvoice,
+} from "./queries";
+import { correctionSchema } from "./reading";
+
+const REASON = "Sửa hóa đơn";
+
+const correctInvoiceSchema = correctionSchema.extend({ invoiceId: z.uuid() });
+
+/**
+ * Replaces a monthly invoice by one with another index or rent. The old one is
+ * voided, and its payments are reversed and entered again on the new one with
+ * their own dates, so that the income of each day stays the same.
+ */
+export async function correctInvoice(
+  db: Database,
+  actor: Actor,
+  input: z.input<typeof correctInvoiceSchema>,
+): Promise<{ id: string }> {
+  const { invoiceId, ...values } = correctInvoiceSchema.parse(input);
+
+  return db.transaction(async (tx) => {
+    const { contractId } = await getInvoice(tx, invoiceId);
+    const contract = await lockContract(tx, contractId);
+    await lockInvoice(tx, invoiceId);
+    const invoice = await getInvoice(tx, invoiceId);
+    if (invoice.voidedAt) {
+      throw new BusinessRuleError("Hóa đơn đã bị hủy hoặc đã được sửa");
+    }
+    if (invoice.kind === "settlement" || contract.endedOn) {
+      throw new BusinessRuleError(
+        "Hợp đồng đã thanh lý. Cần hủy thanh lý trước",
+      );
+    }
+
+    const [oldReading] = invoice.readingId
+      ? await tx
+          .select()
+          .from(meterReadings)
+          .where(eq(meterReadings.id, invoice.readingId))
+      : [];
+    const { lines, reading, total } = draftCorrection(
+      { lines: invoice.lines, reading: oldReading ?? null },
+      values,
+    );
+    if (reading && reading.currentIndex !== oldReading?.currentIndex) {
+      const next = (await contractReadings(tx, contractId)).find(
+        ({ period }) => period > invoice.period,
+      );
+      if (next && next.previousIndex !== reading.currentIndex) {
+        throw new BusinessRuleError(
+          `Hóa đơn tháng ${formatPeriod(next.period)} đã tính tiếp từ chỉ số cũ. Cần hủy hóa đơn đó trước`,
+        );
+      }
+    }
+
+    const reversed = new Set(
+      invoice.payments.map(({ reversesPaymentId }) => reversesPaymentId),
+    );
+    const kept = invoice.payments.filter(
+      ({ id, reversesPaymentId }) => !reversesPaymentId && !reversed.has(id),
+    );
+    if (kept.length > 0) {
+      await tx.insert(payments).values(
+        kept.map(({ id, amount, method, paidAt }) => ({
+          invoiceId,
+          amount: -amount,
+          method,
+          paidAt,
+          note: REASON,
+          reversesPaymentId: id,
+        })),
+      );
+    }
+    await voidInvoice(tx, actor, { invoiceId, reason: REASON });
+    const corrected = await saveInvoice(tx, actor, {
+      contract,
+      period: invoice.period,
+      kind: "monthly",
+      lines,
+      reading,
+      note: invoice.note ?? undefined,
+    });
+    if (kept.length > 0) {
+      await tx.insert(payments).values(
+        kept.map(({ amount, method, paidAt, note }) => ({
+          invoiceId: corrected.id,
+          amount,
+          method,
+          paidAt,
+          note,
+        })),
+      );
+    }
+    await recordAudit(tx, actor, "invoice.corrected", invoiceId, {
+      contractId,
+      replacedBy: corrected.id,
+      before: invoice.total,
+      after: total,
+      movedPayments: kept.length,
+    });
+    return corrected;
+  });
+}

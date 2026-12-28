@@ -49,3 +49,16 @@ export function InvoiceBadges({
     </span>
   );
 }
+
+/** Settlements, and invoices they closed, are corrected by voiding them. */
+export function canCorrect(invoice: {
+  kind: "monthly" | "settlement";
+  voidedAt: Date | null;
+  contract: { endedOn: string | null };
+}): boolean {
+  return (
+    invoice.kind === "monthly" &&
+    invoice.voidedAt === null &&
+    invoice.contract.endedOn === null
+  );
+}
