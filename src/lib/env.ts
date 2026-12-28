@@ -4,6 +4,7 @@ const envSchema = z.object({
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
   BETTER_AUTH_SECRET: z.string().min(32),
   BETTER_AUTH_URL: z.url({ protocol: /^https?$/ }),
+  DATA_ENCRYPTION_KEY: z.base64().length(44),
 });
 
 export type Env = z.infer<typeof envSchema>;
