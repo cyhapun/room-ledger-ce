@@ -182,3 +182,16 @@ export function settlementSummary(
   const refund = 0 - invoiceTotal(lines);
   return { deposit, extraRefund, owed: deposit + extraRefund - refund, refund };
 }
+
+/** A receipt shows the settled amount. A transferred balance shows zero here. */
+export function invoiceDisplayAmount({
+  total,
+  due,
+  movedToSettlement,
+}: {
+  total: number;
+  due: number;
+  movedToSettlement: number;
+}) {
+  return Math.abs(due === 0 && movedToSettlement === 0 ? total : due);
+}

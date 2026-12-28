@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   electricityLine,
   invoiceBalance,
+  invoiceDisplayAmount,
   invoiceTotal,
   rentLine,
   settlementLines,
@@ -139,3 +140,18 @@ describe("settlement", () => {
     expect(lines.map((line) => line.kind)).toEqual(["electricity"]);
   });
 });
+
+it.each([
+  [2_400_000, 0, 2_000_000, 0],
+  [2_400_000, 400_000, 0, 400_000],
+  [2_400_000, 0, 0, 2_400_000],
+  [-500_000, 0, 0, 500_000],
+  [2_190_000, -210_000, 0, 210_000],
+])(
+  "shows the correct amount on the image for total %i, due %i, transferred %i",
+  (total, due, movedToSettlement, amount) => {
+    expect(invoiceDisplayAmount({ total, due, movedToSettlement })).toBe(
+      amount,
+    );
+  },
+);
