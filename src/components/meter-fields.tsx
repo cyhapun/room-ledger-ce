@@ -9,8 +9,10 @@ import type { FormState } from "@/lib/forms";
 export function MeterFields({
   previousIndex,
   state,
+  autoFocus,
 }: {
   previousIndex: number;
+  autoFocus?: boolean;
   state: FormState;
 }) {
   const [replaced, setReplaced] = useState(false);
@@ -22,6 +24,7 @@ export function MeterFields({
         hint={`Chỉ số cũ: ${formatNumber(previousIndex)}`}
         state={state}
         inputMode="numeric"
+        autoFocus={autoFocus}
         required
       />
       <label className="flex min-h-10 w-fit items-center gap-2.5 text-sm">

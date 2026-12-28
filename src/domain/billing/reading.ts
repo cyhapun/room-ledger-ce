@@ -13,8 +13,10 @@ export const readingSchema = z.object({
     .optional(),
 });
 
+export type ReadingInput = z.output<typeof readingSchema>;
+
 export function buildReading(
-  input: z.output<typeof readingSchema>,
+  input: ReadingInput,
   previousIndex: number,
   unitPrice: number,
 ): MeterReading {
@@ -32,6 +34,30 @@ export function buildReading(
     replacedMeterUsage: finalIndex - previousIndex,
     unitPrice,
   };
+}
+
+const COMPARED_MONTHS = 6;
+const UNUSUAL_FACTOR = 2;
+const UNUSUAL_EXTRA_KWH = 50;
+
+/**
+ * The normal monthly use: the median, which one wrong month does not move.
+ * Null when there is too little to compare with. Oldest month first.
+ */
+export function usualUsage(usages: readonly number[]): number | null {
+  const recent = usages.slice(-COMPARED_MONTHS).sort((a, b) => a - b);
+  if (recent.length < 2) {
+    return null;
+  }
+  const middle = Math.floor(recent.length / 2);
+  return recent.length % 2 === 1
+    ? recent[middle]
+    : Math.round((recent[middle - 1] + recent[middle]) / 2);
+}
+
+/** So far above the normal use that the index was probably misread. */
+export function isUnusual(usage: number, usual: number): boolean {
+  return usage > usual * UNUSUAL_FACTOR && usage - usual >= UNUSUAL_EXTRA_KWH;
 }
 
 function assertNotBelow(index: number, previous: number, name: string) {

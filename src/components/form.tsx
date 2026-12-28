@@ -86,6 +86,8 @@ export function TextField({
   max?: string;
   required?: boolean;
   autoComplete?: string;
+  /** For the one field that is always typed first. */
+  autoFocus?: boolean;
 }) {
   const { name, label, hint, state, ...input } = props;
   const { control, error } = useField(props);

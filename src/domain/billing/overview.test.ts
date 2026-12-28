@@ -2,11 +2,11 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { Database } from "@/db/client";
 import { contracts } from "@/db/schema";
 import { createTestDatabase } from "@/db/testing";
+import { draftMonthlyInvoice } from "./draft";
 import {
   billableMonths,
   describeMonth,
   issueMonthlyInvoice,
-  previewMonthlyInvoice,
   voidInvoice,
 } from "./invoices";
 import {
@@ -16,7 +16,7 @@ import {
   listInvoices,
 } from "./overview";
 import { recordPayment } from "./payments";
-import { contractInvoices, getInvoice } from "./queries";
+import { getInvoice } from "./queries";
 import { actor, addContract, payment } from "./testing";
 
 let db: Database;
@@ -31,28 +31,29 @@ const issue = (contractId: string, period: string, currentIndex?: number) =>
     reading: currentIndex === undefined ? undefined : { currentIndex },
   });
 
-describe("previewMonthlyInvoice", () => {
-  it("shows what issuing would save, and saves nothing", async () => {
-    const { id: contractId } = await addContract(db);
-    await issue(contractId, "2027-05");
-    const input = {
-      contractId,
-      period: "2027-06",
-      reading: { currentIndex: 1100 },
-    };
-    const preview = await previewMonthlyInvoice(db, input);
-    expect(await contractInvoices(db, contractId)).toHaveLength(1);
-    const { id } = await issueMonthlyInvoice(db, actor, input);
-    const issued = await getInvoice(db, id);
-    expect(issued.total).toBe(preview.total);
-    expect(issued.lines).toMatchObject(preview.lines);
+describe("describeMonth", () => {
+  it("gives the form the same numbers as the saved invoice", async () => {
+    const contract = await addContract(db);
+    await issue(contract.id, "2027-05");
+    const month = await describeMonth(db, contract, "2027-06");
+    const draft = draftMonthlyInvoice(month, { currentIndex: 1100 });
+    const issued = await getInvoice(
+      db,
+      (await issue(contract.id, "2027-06", 1100)).id,
+    );
+    expect(issued.total).toBe(draft.total);
+    expect(issued.lines).toMatchObject(draft.lines);
   });
 
-  it("refuses what issuing would refuse", async () => {
-    const { id: contractId } = await addContract(db);
-    await expect(
-      previewMonthlyInvoice(db, { contractId, period: "2027-07" }),
-    ).rejects.toThrow("05/2027 trước");
+  it("knows the usual use after two readings", async () => {
+    const contract = await addContract(db);
+    await issue(contract.id, "2027-05");
+    const usual = async (period: string) =>
+      (await describeMonth(db, contract, period)).utilities?.usualUsage;
+    await issue(contract.id, "2027-06", 1040);
+    expect(await usual("2027-07")).toBeNull();
+    await issue(contract.id, "2027-07", 1090);
+    expect(await usual("2027-08")).toBe(45);
   });
 });
 
@@ -77,13 +78,11 @@ describe("billableMonths", () => {
     await voidInvoice(db, actor, { invoiceId: june.id, reason: "Sai" });
     const [row] = await db.select().from(contracts);
     const [gap, next] = billableMonths(row, ["2027-05", "2027-07"], "2027-07");
-    expect(await describeMonth(db, row, gap)).toEqual({
-      usedIn: "2027-05",
-      previousIndex: 1000,
+    expect(await describeMonth(db, row, gap)).toMatchObject({
+      utilities: { usedIn: "2027-05", previousIndex: 1000 },
     });
-    expect(await describeMonth(db, row, next)).toEqual({
-      usedIn: "2027-07",
-      previousIndex: 1020,
+    expect(await describeMonth(db, row, next)).toMatchObject({
+      utilities: { usedIn: "2027-07", previousIndex: 1020 },
     });
     await issue(id, next, 1030);
     await issue(id, gap, 1010);
