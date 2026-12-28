@@ -142,6 +142,41 @@ export async function updateContract(
   });
 }
 
+/** Agrees on a later end, or on none. Nothing else changes. */
+export async function renewContract(
+  db: Database,
+  actor: Actor,
+  id: string,
+  plannedEndDate: string | null,
+): Promise<void> {
+  await db.transaction(async (tx) => {
+    const { endedOn, startDate, ...before } = await lockContract(tx, id);
+    if (endedOn) {
+      throw new BusinessRuleError(
+        "Hợp đồng đã kết thúc nên không gia hạn được",
+      );
+    }
+    if (
+      plannedEndDate &&
+      before.plannedEndDate &&
+      plannedEndDate <= before.plannedEndDate
+    ) {
+      throw new BusinessRuleError(
+        `Ngày mới phải sau ngày đã hẹn (${formatDate(before.plannedEndDate)})`,
+      );
+    }
+    assertDates({ startDate, plannedEndDate });
+    await tx
+      .update(contracts)
+      .set({ plannedEndDate })
+      .where(eq(contracts.id, id));
+    await recordAudit(tx, actor, "contract.renewed", id, {
+      before: before.plannedEndDate,
+      after: plannedEndDate,
+    });
+  });
+}
+
 function assertDates(values: {
   startDate: string;
   plannedEndDate: string | null;
