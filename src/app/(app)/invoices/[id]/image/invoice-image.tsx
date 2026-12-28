@@ -53,13 +53,17 @@ export function imageHeight(invoice: Invoice, hasBank: boolean): number {
 
 function summary(invoice: Invoice): [string, string][] {
   const rows: [string, string][] = [];
-  if (invoice.paid !== 0) {
+  if (invoice.paid !== 0 || invoice.movedToSettlement > 0) {
     rows.push(["Tổng cộng", formatMoney(invoice.total)]);
-    rows.push(
-      invoice.paid > 0
-        ? ["Đã thu", formatMoney(invoice.paid)]
-        : ["Đã trả khách", formatMoney(-invoice.paid)],
-    );
+  }
+  if (invoice.paid > 0) {
+    rows.push(["Đã thu", formatMoney(invoice.paid)]);
+  }
+  if (invoice.paid < 0) {
+    rows.push(["Đã trả khách", formatMoney(-invoice.paid)]);
+  }
+  if (invoice.movedToSettlement > 0) {
+    rows.push(["Chuyển sang thanh lý", formatMoney(invoice.movedToSettlement)]);
   }
   return rows;
 }
@@ -67,6 +71,9 @@ function summary(invoice: Invoice): [string, string][] {
 function totalLabel(invoice: Invoice): string {
   if (invoice.due < 0) {
     return "Trả lại khách";
+  }
+  if (invoice.movedToSettlement > 0) {
+    return "Còn phải trả ở hóa đơn này";
   }
   return invoice.due === 0 ? "Đã thanh toán đủ" : "Cần thanh toán";
 }

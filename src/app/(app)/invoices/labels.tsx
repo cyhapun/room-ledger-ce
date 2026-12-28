@@ -25,6 +25,8 @@ export function InvoiceBadges({
     status: InvoiceStatus;
     voidedAt: Date | null;
     needsReview: boolean;
+    movedToSettlement: number;
+    total: number;
   };
 }) {
   const { label, variant } = STATUS[invoice.status];
@@ -32,8 +34,14 @@ export function InvoiceBadges({
     <span className="flex flex-wrap gap-1">
       {invoice.voidedAt ? (
         <Badge variant="outline">Đã hủy</Badge>
+      ) : invoice.movedToSettlement > 0 ? (
+        <Badge variant="outline">Đã chuyển sang thanh lý</Badge>
       ) : (
-        <Badge variant={variant}>{label}</Badge>
+        <Badge variant={variant}>
+          {invoice.status === "paid" && invoice.total < 0
+            ? "Đã trả khách"
+            : label}
+        </Badge>
       )}
       {invoice.needsReview && <Badge variant="destructive">Cần kiểm tra</Badge>}
     </span>

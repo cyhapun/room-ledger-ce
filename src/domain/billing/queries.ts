@@ -82,6 +82,15 @@ export async function contractReadings(db: Database, contractId: string) {
     .orderBy(asc(meterReadings.period), asc(meterReadings.currentIndex));
 }
 
+/** The index the next reading starts from. */
+export async function lastIndex(
+  db: Database,
+  contract: Pick<typeof contracts.$inferSelect, "id" | "startMeterIndex">,
+): Promise<number> {
+  const last = (await contractReadings(db, contract.id)).at(-1);
+  return last?.currentIndex ?? contract.startMeterIndex;
+}
+
 export async function loadInvoices(db: Database, condition?: SQL) {
   const found = await db
     .select()
@@ -107,12 +116,19 @@ export async function loadInvoices(db: Database, condition?: SQL) {
     );
     const total = invoiceTotal(ownLines);
     const amounts = ownPayments.map((payment) => payment.amount);
+    const { paid: closed, ...balance } = invoiceBalance(total, amounts);
+    const moved = invoiceTotal(
+      ownPayments.filter((payment) => payment.method === "settlement"),
+    );
     return {
       ...invoice,
       lines: ownLines,
       payments: ownPayments,
       total,
-      ...invoiceBalance(total, amounts),
+      ...balance,
+      /** Money received. A debt moved to the settlement is not money. */
+      paid: closed - moved,
+      movedToSettlement: moved,
     };
   });
 }

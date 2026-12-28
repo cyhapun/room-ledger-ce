@@ -9,8 +9,8 @@ import { saveInvoice } from "./invoices";
 import { addMonths, lastRentPeriod, monthsBetween, periodOf } from "./period";
 import {
   contractInvoices,
-  contractReadings,
   findTariff,
+  lastIndex,
   lockContract,
 } from "./queries";
 import { amount, buildReading, readingSchema } from "./reading";
@@ -79,10 +79,9 @@ async function prepareSettlement(
     Math.max(monthsBetween(firstMonthWithoutWater, lastPeriod) + 1, 0);
 
   const tariff = await findTariff(db, contract.roomId, lastPeriod);
-  const previous = (await contractReadings(db, contract.id)).at(-1);
   const reading = buildReading(
     input.reading,
-    previous?.currentIndex ?? contract.startMeterIndex,
+    await lastIndex(db, contract),
     tariff.electricityPrice,
   );
   const debts = existing.filter(

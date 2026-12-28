@@ -104,7 +104,12 @@ describe("settleContract", () => {
       ["deposit", -1_000_000],
     ]);
     const closed = await getInvoice(db, june.id);
-    expect(closed).toMatchObject({ due: 0, total: 2_400_000 });
+    expect(closed).toMatchObject({
+      due: 0,
+      total: 2_400_000,
+      paid: 400_000,
+      movedToSettlement: 2_000_000,
+    });
     expect((await outstandingDebt(db, contractId)).total).toBe(1_085_000);
     await expect(
       reversePayment(db, actor, {

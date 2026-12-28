@@ -82,6 +82,14 @@ export default async function InvoicePage({
               <dd className="text-right tabular-nums">
                 {formatMoney(Math.abs(invoice.paid))}
               </dd>
+              {invoice.movedToSettlement > 0 && (
+                <>
+                  <dt>Chuyển sang thanh lý</dt>
+                  <dd className="text-right tabular-nums">
+                    {formatMoney(invoice.movedToSettlement)}
+                  </dd>
+                </>
+              )}
               <dt className="font-bold">
                 {invoice.due < 0 ? "Còn phải trả khách" : "Còn nợ"}
               </dt>
@@ -182,7 +190,9 @@ export default async function InvoicePage({
                   : "Hóa đơn vẫn được giữ trong mục Đã hủy. Sau đó có thể lập lại."
               }
               reasonLabel="Lý do hủy"
-              confirmLabel="Hủy hóa đơn"
+              confirmLabel={
+                invoice.kind === "settlement" ? "Hủy thanh lý" : "Hủy hóa đơn"
+              }
             />
           )}
         </div>

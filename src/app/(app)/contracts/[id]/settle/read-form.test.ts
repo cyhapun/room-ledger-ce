@@ -1,0 +1,58 @@
+import { expect, it } from "vitest";
+import type { ZodError } from "zod";
+import { readSettlement } from "./read-form";
+
+const valid = {
+  endedOn: "2027-06-20",
+  currentIndex: "1.100",
+  extraRefund: "500.000",
+  waterMonths: "",
+  note: "",
+};
+
+function form(values: Record<string, string>) {
+  const formData = new FormData();
+  for (const [name, value] of Object.entries({ ...valid, ...values })) {
+    formData.set(name, value);
+  }
+  return formData;
+}
+
+it("leaves out what was not filled in", () => {
+  expect(readSettlement("id", form({ "chargeAmount-0": "" }))).toEqual({
+    contractId: "id",
+    endedOn: "2027-06-20",
+    extraRefund: 500_000,
+    waterMonths: undefined,
+    note: undefined,
+    reading: { currentIndex: 1100 },
+    charges: [],
+  });
+});
+
+it("reads charges, months of water and a replaced meter", () => {
+  const values = {
+    waterMonths: "0",
+    note: " Trả phòng sớm ",
+    meterReplaced: "on",
+    finalIndex: "1200",
+    newStartIndex: "0",
+    "chargeDescription-1": "Sửa cửa",
+    "chargeAmount-1": "200.000",
+  };
+  expect(readSettlement("id", form(values))).toMatchObject({
+    waterMonths: 0,
+    note: "Trả phòng sớm",
+    reading: { replacedMeter: { finalIndex: 1200, newStartIndex: 0 } },
+    charges: [{ description: "Sửa cửa", amount: 200_000 }],
+  });
+});
+
+it("points at the field of a half-filled charge", () => {
+  try {
+    readSettlement("id", form({ "chargeDescription-2": "Sửa cửa" }));
+    expect.unreachable();
+  } catch (error) {
+    expect((error as ZodError).issues[0].path).toEqual(["chargeAmount-2"]);
+  }
+});
