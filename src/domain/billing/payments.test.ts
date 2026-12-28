@@ -119,3 +119,14 @@ describe("payments", () => {
     await expect(reverse(reversal.id)).rejects.toThrow("hoàn tác");
   });
 });
+
+it("does not report a reversed payment as a new success on retry", async () => {
+  const invoiceId = await addInvoice();
+  const request = payment(invoiceId, 400_000);
+  const { id } = await recordPayment(db, actor, request);
+  await reversePayment(db, actor, { paymentId: id, reason: "Nhầm" });
+  await expect(recordPayment(db, actor, request)).rejects.toThrow(
+    "đã được hoàn tác",
+  );
+  expect((await getInvoice(db, invoiceId)).due).toBe(2_000_000);
+});

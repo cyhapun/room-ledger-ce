@@ -202,3 +202,25 @@ describe("sumByContract", () => {
     expect(sumByContract(income, "").get("a")).toBe(9);
   });
 });
+
+it("deducts only the refund beyond the deposit, including installments and undo", async () => {
+  const { id: contractId } = await addContract(db);
+  const may = await issueMonthlyInvoice(db, actor, {
+    contractId,
+    period: "2027-05",
+  });
+  await recordPayment(db, actor, payment(may.id, 2_000_000));
+  const { id } = await settleContract(db, actor, {
+    contractId,
+    endedOn: "2027-05-31",
+    reading: { currentIndex: 1000 },
+    extraRefund: 250_000,
+  });
+  // 50,000 water and 250,000 returned rent. Refund 1,200,000 including the deposit.
+  await recordRefund(db, actor, payment(id, 800_000));
+  expect(await totalIncome()).toBe(2_000_000);
+  const refund = await recordRefund(db, actor, payment(id, 400_000));
+  expect(await totalIncome()).toBe(1_800_000);
+  await reversePayment(db, actor, { paymentId: refund.id, reason: "Nhầm" });
+  expect(await totalIncome()).toBe(2_000_000);
+});

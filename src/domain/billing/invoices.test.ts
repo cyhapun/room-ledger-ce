@@ -279,3 +279,42 @@ describe("database constraints", () => {
     );
   });
 });
+
+it.each([1100, 1120])(
+  "reissues a voided month before a replacement ending at %i",
+  async (finalIndex) => {
+    const { id: contractId } = await addContract(db);
+    await issue(contractId, "2027-05");
+    const june = await issue(contractId, "2027-06", 1100);
+    await issueMonthlyInvoice(db, actor, {
+      contractId,
+      period: "2027-07",
+      reading: {
+        currentIndex: 25,
+        replacedMeter: { finalIndex, newStartIndex: 5 },
+      },
+    });
+    await voidInvoice(db, actor, { invoiceId: june.id, reason: "Nhầm" });
+    await expect(issue(contractId, "2027-06", 1090)).rejects.toThrow("1100");
+    const restored = await issue(contractId, "2027-06", 1100);
+    expect((await getInvoice(db, restored.id)).total).toBe(2_400_000);
+    const august = await issue(contractId, "2027-08", 55);
+    expect((await getInvoice(db, august.id)).total).toBe(2_155_000);
+  },
+);
+
+it("does not charge two missing periods in the later of consecutive voids", async () => {
+  const { id } = await addContract(db);
+  await issue(id, "2027-05");
+  const june = await issue(id, "2027-06", 1050);
+  const july = await issue(id, "2027-07", 1100);
+  await issue(id, "2027-08", 1150);
+  for (const bill of [june, july])
+    await voidInvoice(db, actor, { invoiceId: bill.id, reason: "Nhầm" });
+  await expect(issue(id, "2027-07", 1100)).rejects.toThrow("06/2027");
+  await issue(id, "2027-06", 1050);
+  await issue(id, "2027-07", 1100);
+  expect((await contractInvoices(db, id)).map((b) => b.total)).toEqual([
+    2_000_000, 2_225_000, 2_225_000, 2_225_000,
+  ]);
+});

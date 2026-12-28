@@ -135,8 +135,7 @@ export function invoiceBalance(
 }
 
 export function settlementLines(input: {
-  reading: MeterReading;
-  water: { months: number; fee: number };
+  utilities: readonly InvoiceLine[];
   charges: readonly { description: string; amount: number }[];
   /** Unpaid invoices of the contract. */
   debts: readonly { period: string; amount: number }[];
@@ -144,10 +143,7 @@ export function settlementLines(input: {
   extraRefund: number;
   deposit: number;
 }): InvoiceLine[] {
-  const lines = [electricityLine(input.reading)];
-  if (input.water.months > 0) {
-    lines.push(waterLine(input.water));
-  }
+  const lines = [...input.utilities];
   for (const { description, amount } of input.charges) {
     assertWholeNumber(amount, description);
     lines.push(line("other", description, 1, amount));
@@ -181,4 +177,17 @@ export function settlementSummary(
   const extraRefund = 0 - sum(["refund"]);
   const refund = 0 - invoiceTotal(lines);
   return { deposit, extraRefund, owed: deposit + extraRefund - refund, refund };
+}
+
+/** A receipt shows the settled amount. A transferred balance shows zero here. */
+export function invoiceDisplayAmount({
+  total,
+  due,
+  movedToSettlement,
+}: {
+  total: number;
+  due: number;
+  movedToSettlement: number;
+}) {
+  return Math.abs(due === 0 && movedToSettlement === 0 ? total : due);
 }

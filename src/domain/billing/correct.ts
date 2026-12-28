@@ -5,7 +5,12 @@ import { meterReadings, payments } from "@/db/schema";
 import { type Actor, recordAudit } from "@/domain/audit/log";
 import { BusinessRuleError } from "@/domain/errors";
 import { draftCorrection } from "./draft";
-import { activePayments, saveInvoice, voidInvoice } from "./invoices";
+import {
+  activePayments,
+  saveInvoice,
+  typicalUsageBefore,
+  voidInvoice,
+} from "./invoices";
 import { formatPeriod } from "./period";
 import {
   contractReadings,
@@ -13,7 +18,7 @@ import {
   lockContract,
   lockInvoice,
 } from "./queries";
-import { correctionSchema } from "./reading";
+import { assertUsageConfirmed, correctionSchema } from "./reading";
 
 const REASON = "Sửa hóa đơn";
 
@@ -58,21 +63,25 @@ export async function correctInvoice(
           .from(meterReadings)
           .where(eq(meterReadings.id, invoice.readingId))
       : [];
-    const { lines, reading, total } = draftCorrection(
-      { lines: invoice.lines, reading: oldReading ?? null },
+    const history = await contractReadings(tx, contractId);
+    const { lines, reading, total, unusual } = draftCorrection(
+      {
+        lines: invoice.lines,
+        reading: oldReading ?? null,
+        usualUsage: typicalUsageBefore(history, invoice.period),
+      },
       values,
     );
     if (reading && reading.currentIndex !== oldReading?.currentIndex) {
-      const next = (await contractReadings(tx, contractId)).find(
-        ({ period }) => period > invoice.period,
-      );
-      if (next && next.previousIndex !== reading.currentIndex) {
+      const next = history.find(({ period }) => period > invoice.period);
+      if (next) {
         throw new BusinessRuleError(
           `Hóa đơn tháng ${formatPeriod(next.period)} đã tính tiếp từ chỉ số cũ. Cần hủy hóa đơn đó trước`,
         );
       }
     }
 
+    assertUsageConfirmed(unusual, values.confirmedUsage);
     const kept = activePayments(invoice.payments);
     if (kept.length > 0) {
       await tx.insert(payments).values(

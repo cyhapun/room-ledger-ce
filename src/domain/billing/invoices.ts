@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "@/db/client";
 import {
@@ -36,7 +36,7 @@ import {
   lockContract,
   lockInvoice,
 } from "./queries";
-import { readingSchema, usualUsage } from "./reading";
+import { assertUsageConfirmed, readingSchema, usualUsage } from "./reading";
 
 export const monthlyInvoiceSchema = z.object({
   contractId: z.uuid(),
@@ -92,22 +92,63 @@ async function prepareMonthlyInvoice(
     reading: measured,
     unusual,
   } = draftMonthlyInvoice(month, reading);
-  if (unusual && input.confirmedUsage !== unusual.usage) {
-    throw new BusinessRuleError(
-      "Điện dùng cao bất thường. Hãy kiểm tra lại chỉ số và xác nhận trước khi lập hóa đơn.",
-    );
-  }
+  assertUsageConfirmed(unusual, input.confirmedUsage);
   return { lines, reading: measured };
+}
+
+export function typicalUsageBefore(
+  readings: Awaited<ReturnType<typeof contractReadings>>,
+  period: string,
+) {
+  return usualUsage(
+    readings
+      .filter(
+        (r) => r.kind === "monthly" && r.period < period && !r.needsReview,
+      )
+      .map(usageOf),
+  );
 }
 
 /** The index before the given month, and the reading after it if any. */
 async function neighbors(db: Database, contract: Contract, period: string) {
   const readings = await contractReadings(db, contract.id);
   const previous = readings.filter((other) => other.period < period).at(-1);
+  const next = readings.find((other) => other.period > period);
+  let boundary: { period: string; previousIndex: number } | undefined;
+  if (next) {
+    // A later bill can start at the new meter's initial index. Only the
+    // original bill remembers the boundary on the old meter, even at 0 kWh.
+    const [original] = await db
+      .select({ currentIndex: meterReadings.currentIndex })
+      .from(meterReadings)
+      .where(
+        and(
+          eq(meterReadings.contractId, contract.id),
+          eq(meterReadings.kind, "monthly"),
+          eq(meterReadings.period, period),
+          isNotNull(meterReadings.voidedAt),
+        ),
+      )
+      .orderBy(desc(meterReadings.voidedAt), desc(meterReadings.createdAt))
+      .limit(1);
+    const missing = addMonths(
+      previous?.period ?? periodOf(contract.startDate),
+      1,
+    );
+    if (!contract.legacyId && missing < period) {
+      throw new BusinessRuleError(
+        `Cần lập lại hóa đơn tháng ${formatPeriod(missing)} trước để nối đúng chỉ số điện.`,
+      );
+    }
+    boundary = {
+      period: next.period,
+      previousIndex: original?.currentIndex ?? next.previousIndex,
+    };
+  }
   return {
     readings,
     previousIndex: previous?.currentIndex ?? contract.startMeterIndex,
-    next: readings.find((other) => other.period > period),
+    next: boundary,
   };
 }
 
@@ -137,16 +178,10 @@ export async function describeMonth(
     utilities: {
       usedIn,
       previousIndex,
-      ...(next
-        ? { next: { previousIndex: next.previousIndex, period: next.period } }
-        : {}),
+      ...(next ? { next } : {}),
       electricityPrice,
       waterFee,
-      usualUsage: usualUsage(
-        readings
-          .filter((reading) => reading.period < period && !reading.needsReview)
-          .map(usageOf),
-      ),
+      usualUsage: typicalUsageBefore(readings, period),
     },
   };
 }

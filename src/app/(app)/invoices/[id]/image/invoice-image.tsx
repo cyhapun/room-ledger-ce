@@ -1,4 +1,5 @@
 import { renderSVG } from "uqr";
+import { invoiceDisplayAmount } from "@/domain/billing/calculate";
 import type { findInvoice } from "@/domain/billing/overview";
 import { formatPeriod } from "@/domain/billing/period";
 import { type BankAccount, vietQr } from "@/domain/billing/vietqr";
@@ -34,10 +35,19 @@ const BLUE = "#2563eb";
 const GRAY = "#526077";
 const BORDER = "#dbe2ec";
 
+function displayedReading(invoice: Invoice) {
+  return invoice.lines.filter((line) => line.kind === "electricity").length > 1
+    ? null
+    : invoice.reading;
+}
+
 /** The image format has a fixed height, so every part has a known one. */
 export function imageHeight(invoice: Invoice, hasBank: boolean): number {
   const lines = invoice.lines
-    .map((line) => LINE + (lineDetail(line, invoice.reading) ? DETAIL : 0))
+    .map(
+      (line) =>
+        LINE + (lineDetail(line, displayedReading(invoice)) ? DETAIL : 0),
+    )
     .reduce((sum, height) => sum + height, 0);
   return (
     HEADER +
@@ -75,6 +85,7 @@ function totalLabel(invoice: Invoice): string {
   if (invoice.movedToSettlement > 0) {
     return "Còn phải trả ở hóa đơn này";
   }
+  if (invoice.due === 0 && invoice.total < 0) return "Đã trả khách";
   return invoice.due === 0 ? "Đã thanh toán đủ" : "Cần thanh toán";
 }
 
@@ -97,7 +108,7 @@ export function InvoiceImage({
     ["Phòng", contract.roomNumber],
     ["Ngày lập", formatDate(vietnamDate(invoice.issuedAt))],
   ];
-  const amount = invoice.due === 0 ? invoice.total : Math.abs(invoice.due);
+  const amount = invoiceDisplayAmount(invoice);
 
   return (
     <div
@@ -148,7 +159,7 @@ export function InvoiceImage({
           ))}
         </div>
         {invoice.lines.map((line) => {
-          const detail = lineDetail(line, invoice.reading);
+          const detail = lineDetail(line, displayedReading(invoice));
           return (
             <div
               key={line.id}

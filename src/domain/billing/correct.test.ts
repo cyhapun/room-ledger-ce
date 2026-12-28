@@ -1,7 +1,13 @@
 import { and, eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Database } from "@/db/client";
-import { auditLog, contracts, meterReadings, tariffs } from "@/db/schema";
+import {
+  auditLog,
+  contracts,
+  invoiceLines,
+  meterReadings,
+  tariffs,
+} from "@/db/schema";
 import { createTestDatabase } from "@/db/testing";
 import { correctInvoice } from "./correct";
 import { issueMonthlyInvoice, voidInvoice } from "./invoices";
@@ -278,3 +284,53 @@ async function withReading(invoiceId: string) {
     .where(eq(meterReadings.id, invoice.readingId ?? ""));
   return { ...invoice, reading };
 }
+
+it("requires a fresh confirmation when a correction makes usage unusually high", async () => {
+  const { contractId } = await billedJune();
+  const issue = (period: string, currentIndex: number) =>
+    issueMonthlyInvoice(db, actor, {
+      contractId,
+      period,
+      reading: { currentIndex },
+    });
+  await issue("2027-07", 1200);
+  const august = await issue("2027-08", 1250);
+  const request = { invoiceId: august.id, currentIndex: 1510 };
+  await expect(correctInvoice(db, actor, request)).rejects.toThrow("xác nhận");
+  await expect(
+    correctInvoice(db, actor, { ...request, confirmedUsage: 300 }),
+  ).rejects.toThrow("xác nhận");
+  expect((await getInvoice(db, august.id)).voidedAt).toBeNull();
+  const fixed = await correctInvoice(db, actor, {
+    ...request,
+    confirmedUsage: 310,
+  });
+  expect((await getInvoice(db, fixed.id)).total).toBe(3_135_000);
+});
+
+it("never multiplies a lump sum from an old invoice as a kWh price", async () => {
+  const { id } = await billedJune();
+  await db
+    .update(invoiceLines)
+    .set({ quantity: 1, unitPrice: 350_000 })
+    .where(
+      and(eq(invoiceLines.invoiceId, id), eq(invoiceLines.kind, "electricity")),
+    );
+  await expect(correct(id, { currentIndex: 1090 })).rejects.toThrow("đơn giá");
+  expect((await getInvoice(db, id)).voidedAt).toBeNull();
+  const rentOnly = await correct(id, { rent: 1_950_000 });
+  expect((await getInvoice(db, rentOnly.id)).total).toBe(2_350_000);
+});
+
+it("does not let a correction erase the old meter before a replacement", async () => {
+  const { id, contractId } = await billedJune();
+  await issueMonthlyInvoice(db, actor, {
+    contractId,
+    period: "2027-07",
+    reading: {
+      currentIndex: 1050,
+      replacedMeter: { finalIndex: 1110, newStartIndex: 1000 },
+    },
+  });
+  await expect(correct(id, { currentIndex: 1000 })).rejects.toThrow("07/2027");
+});

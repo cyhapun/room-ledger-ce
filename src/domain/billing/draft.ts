@@ -89,6 +89,7 @@ export function draftMonthlyInvoice(
 export type InvoiceToCorrect = {
   lines: InvoiceLine[];
   reading: MeterReading | null;
+  usualUsage?: number | null;
 };
 
 /**
@@ -96,9 +97,9 @@ export type InvoiceToCorrect = {
  * then stay. Shared by the form and the server, like the draft above.
  */
 export function draftCorrection(
-  { lines, reading }: InvoiceToCorrect,
+  { lines, reading, usualUsage: usual }: InvoiceToCorrect,
   { rent, currentIndex }: CorrectionInput,
-): Pick<MonthlyDraft, "lines" | "total" | "reading"> {
+): MonthlyDraft {
   const corrected = reading && {
     previousIndex: reading.previousIndex,
     currentIndex: currentIndex ?? reading.currentIndex,
@@ -113,6 +114,19 @@ export function draftCorrection(
     );
   }
   const newIndex = corrected && corrected.currentIndex !== reading.currentIndex;
+  if (newIndex) {
+    // Some imported bills stored the whole electricity cost as one unit.
+    const electricity = lines.filter((line) => line.kind === "electricity");
+    if (
+      electricity.length !== 1 ||
+      electricity[0].quantity !== usageOf(reading) ||
+      electricity[0].unitPrice !== reading.unitPrice
+    ) {
+      throw new BusinessRuleError(
+        "Không xác định được đơn giá điện từ hóa đơn cũ. Hãy kiểm tra lại trước khi sửa chỉ số.",
+      );
+    }
+  }
   const changed = lines.map(
     ({ kind, description, quantity, unitPrice, amount }) => {
       const line = { kind, description, quantity, unitPrice, amount };
@@ -130,7 +144,12 @@ export function draftCorrection(
   ) {
     throw new BusinessRuleError("Chưa có gì thay đổi");
   }
+  const usage = corrected ? usageOf(corrected) : 0;
   return {
+    unusual:
+      newIndex && usual != null && isUnusual(usage, usual)
+        ? { usage, usual }
+        : undefined,
     lines: changed,
     total: invoiceTotal(changed),
     reading: corrected ?? undefined,

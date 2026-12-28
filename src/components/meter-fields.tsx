@@ -10,9 +10,13 @@ export function MeterFields({
   previousIndex,
   state,
   autoFocus,
+  replacementField,
+  label = "Chỉ số điện mới",
 }: {
   previousIndex: number;
   autoFocus?: boolean;
+  replacementField?: React.ReactNode;
+  label?: string;
   state: FormState;
 }) {
   const [replaced, setReplaced] = useState(false);
@@ -20,7 +24,7 @@ export function MeterFields({
     <div className="space-y-4">
       <TextField
         name="currentIndex"
-        label="Chỉ số điện mới"
+        label={label}
         hint={`Chỉ số cũ: ${formatNumber(previousIndex)}`}
         state={state}
         inputMode="numeric"
@@ -41,6 +45,7 @@ export function MeterFields({
       </label>
       {replaced && (
         <div className="grid gap-4 sm:grid-cols-2">
+          {replacementField}
           <TextField
             name="finalIndex"
             label="Số cuối của công tơ cũ"

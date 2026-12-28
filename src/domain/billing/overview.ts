@@ -9,6 +9,7 @@ import {
 } from "@/domain/contracts/queries";
 import { billableMonths } from "./invoices";
 import { type PaymentStatus, paymentStatus } from "./payment-status";
+import { hasSettlement } from "./payments";
 import { dueDate, periodOf } from "./period";
 import { loadInvoices, outstandingDebt } from "./queries";
 
@@ -32,7 +33,19 @@ export async function findInvoice(db: Database, id: string) {
         .where(eq(meterReadings.id, invoice.readingId))
     : [];
   const debt = await outstandingDebt(db, invoice.contractId, invoice.id);
-  return { ...invoice, contract, reading, otherDebt: debt.total };
+  const settled =
+    Boolean(contract.endedOn) &&
+    invoice.kind === "monthly" &&
+    !invoice.needsReview &&
+    (await hasSettlement(db, contract.id));
+  return {
+    ...invoice,
+    contract,
+    reading,
+    otherDebt: debt.total,
+    otherRefunds: debt.refunds,
+    settled,
+  };
 }
 
 export type InvoiceFilter = "open" | "month" | "all" | "void";

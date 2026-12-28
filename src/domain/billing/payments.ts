@@ -1,7 +1,7 @@
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "@/db/client";
-import { payments } from "@/db/schema";
+import { invoices, payments } from "@/db/schema";
 import { type Actor, recordAudit } from "@/domain/audit/log";
 import { BusinessRuleError } from "@/domain/errors";
 import { formatMoney } from "@/lib/format";
@@ -65,6 +65,14 @@ async function saveMovement(
           "Mã giao dịch đã được dùng cho giao dịch khác",
         );
       }
+      const [reversal] = await tx
+        .select({ id: payments.id })
+        .from(payments)
+        .where(eq(payments.reversesPaymentId, repeated.id));
+      if (reversal)
+        throw new BusinessRuleError(
+          "Giao dịch đã được hoàn tác. Hãy tải lại trang để kiểm tra.",
+        );
       return { id: repeated.id };
     }
 
@@ -122,7 +130,7 @@ export async function reversePayment(
     if (!original) {
       throw new BusinessRuleError("Không tìm thấy giao dịch");
     }
-    await lockInvoice(tx, original.invoiceId);
+    const invoice = await lockInvoice(tx, original.invoiceId);
     if (original.reversesPaymentId) {
       throw new BusinessRuleError("Không thể hoàn tác một giao dịch hoàn tác");
     }
@@ -139,6 +147,17 @@ export async function reversePayment(
       throw new BusinessRuleError("Giao dịch đã được hoàn tác trước đó");
     }
 
+    if (
+      invoice.kind === "monthly" &&
+      !invoice.needsReview &&
+      (original.amount > 0 ||
+        (await getInvoice(tx, invoice.id)).movedToSettlement !== 0) &&
+      (await hasSettlement(tx, invoice.contractId))
+    ) {
+      throw new BusinessRuleError(
+        "Hợp đồng đã thanh lý. Cần hủy thanh lý trước khi hoàn tác giao dịch này.",
+      );
+    }
     const [reversal] = await tx
       .insert(payments)
       .values({
@@ -157,4 +176,20 @@ export async function reversePayment(
     });
     return reversal;
   });
+}
+
+/** An old contract may have ended without a settlement in this ledger. */
+export async function hasSettlement(db: Database, contractId: string) {
+  const [bill] = await db
+    .select({ id: invoices.id })
+    .from(invoices)
+    .where(
+      and(
+        eq(invoices.contractId, contractId),
+        eq(invoices.kind, "settlement"),
+        isNull(invoices.voidedAt),
+      ),
+    )
+    .limit(1);
+  return Boolean(bill);
 }

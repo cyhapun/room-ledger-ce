@@ -3,27 +3,27 @@
 import Link from "next/link";
 import { useActionState, useState } from "react";
 import { InvoiceLines } from "@/app/(app)/invoices/lines";
+import { RefundReminder } from "@/app/(app)/invoices/refund-reminder";
 import { FormActions, FormError, LABEL, TextField } from "@/components/form";
 import { LinkButton } from "@/components/link-button";
-import { MeterFields } from "@/components/meter-fields";
 import { Button } from "@/components/ui/button";
 import { formatPeriod } from "@/domain/billing/period";
+import type { UtilityBasis } from "@/domain/billing/settlement-utilities";
 import { formatDate, formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { SettleState } from "./actions";
+import { UtilityFields } from "./utility-fields";
 
 export function SettleForm({
   action,
   contractId,
-  deposit,
-  previousIndex,
+  basis,
   day,
   maxCharges,
 }: {
   action: (state: SettleState, formData: FormData) => Promise<SettleState>;
   contractId: string;
-  deposit: number;
-  previousIndex: number;
+  basis: UtilityBasis;
   day: string;
   maxCharges: number;
 }) {
@@ -31,6 +31,7 @@ export function SettleForm({
     action,
     {},
   );
+  const [endedOn, setEndedOn] = useState(day);
   const [charges, setCharges] = useState<
     { row: number; addedAfter: SettleState }[]
   >([]);
@@ -54,7 +55,7 @@ export function SettleForm({
       className="space-y-4"
     >
       <p className="flex justify-between gap-4 rounded-[10px] bg-secondary px-3.5 py-2.5">
-        Tiền cọc lúc đầu <strong>{formatMoney(deposit)}</strong>
+        Tiền cọc lúc đầu <strong>{formatMoney(basis.deposit)}</strong>
       </p>
       <TextField
         name="endedOn"
@@ -62,16 +63,10 @@ export function SettleForm({
         type="date"
         state={state}
         defaultValue={day}
+        onChange={(event) => setEndedOn(event.target.value)}
         required
       />
-      <MeterFields previousIndex={previousIndex} state={state} />
-      <TextField
-        name="waterMonths"
-        label="Số tháng tiền nước còn phải trả"
-        hint="Để trống thì tính đủ các tháng chưa thu."
-        state={state}
-        inputMode="numeric"
-      />
+      <UtilityFields endedOn={endedOn} basis={basis} state={state} />
       <TextField
         name="extraRefund"
         label="Tiền hoàn thêm cho khách (đ)"
@@ -183,6 +178,14 @@ function Preview({
           </Link>
         </Warning>
       )}
+      {preview.missingElectricity.length > 0 && (
+        <Warning>
+          Chưa tính tiền điện tháng{" "}
+          {preview.missingElectricity.map(formatPeriod).join(", ")} do thiếu hóa
+          đơn giữa kỳ. Chỉ tiếp tục nếu đã kiểm tra khoản này.
+        </Warning>
+      )}
+      <RefundReminder refunds={preview.otherRefunds} />
       {preview.invoicesToReview > 0 && (
         <Warning>
           Có {preview.invoicesToReview} hóa đơn cũ cần kiểm tra và chưa được

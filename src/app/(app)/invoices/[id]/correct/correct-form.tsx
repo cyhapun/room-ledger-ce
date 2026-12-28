@@ -10,6 +10,7 @@ import {
 } from "@/components/form";
 import { LinkButton } from "@/components/link-button";
 import { Button } from "@/components/ui/button";
+import { UsageCheck } from "@/components/usage-check";
 import { invoiceBalance } from "@/domain/billing/calculate";
 import { draftCorrection, type InvoiceToCorrect } from "@/domain/billing/draft";
 import { formatMoney, formatNumber } from "@/lib/format";
@@ -70,6 +71,7 @@ export function CorrectForm({
           />
         )}
       </div>
+      {draft?.unusual && <UsageCheck {...draft.unusual} />}
       <section
         aria-label="Hóa đơn sau khi sửa"
         className="rounded-lg bg-muted p-3 sm:p-4"

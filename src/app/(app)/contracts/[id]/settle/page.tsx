@@ -3,7 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { PageHeader } from "@/components/page-header";
 import { Card, CardContent } from "@/components/ui/card";
 import { getDatabase } from "@/db/client";
-import { lastIndex } from "@/domain/billing/queries";
+import { utilityBasis } from "@/domain/billing/settlement";
 import { findContract } from "@/domain/contracts/service";
 import { canWrite, requireUser } from "@/lib/auth/session";
 import { today } from "@/lib/dates";
@@ -25,6 +25,7 @@ export default async function SettlePage({
   if (contract.endedOn) {
     redirect(`/contracts/${id}`);
   }
+  const basis = await utilityBasis(getDatabase(), contract);
   return (
     <div className="mx-auto max-w-2xl space-y-5">
       <PageHeader
@@ -36,10 +37,9 @@ export default async function SettlePage({
       <Card>
         <CardContent>
           <SettleForm
-            action={settle.bind(null, id)}
+            action={settle.bind(null, id, basis)}
             contractId={id}
-            deposit={contract.deposit}
-            previousIndex={await lastIndex(getDatabase(), contract)}
+            basis={basis}
             day={today()}
             maxCharges={MAX_CHARGES}
           />

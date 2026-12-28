@@ -18,6 +18,7 @@ export type ReadingInput = z.output<typeof readingSchema>;
 
 /** What can be corrected on an invoice. Left out: stays as it is. */
 export const correctionSchema = z.object({
+  confirmedUsage: z.int().nonnegative().optional(),
   rent: amount.optional(),
   currentIndex: meterIndex.optional(),
 });
@@ -73,6 +74,17 @@ export function assertNotBelow(index: number, previous: number, name: string) {
   if (index < previous) {
     throw new BusinessRuleError(
       `${name} (${index}) nhỏ hơn chỉ số trước đó (${previous})`,
+    );
+  }
+}
+
+export function assertUsageConfirmed(
+  unusual: { usage: number } | undefined,
+  confirmed?: number,
+) {
+  if (unusual && confirmed !== unusual.usage) {
+    throw new BusinessRuleError(
+      "Điện dùng cao bất thường. Hãy kiểm tra lại chỉ số và xác nhận trước khi lưu hóa đơn.",
     );
   }
 }
