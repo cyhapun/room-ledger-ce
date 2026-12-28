@@ -51,7 +51,9 @@ export default async function ContractPage({
     <>
       <PageHeader
         icon={FileSignature}
+        back={{ href: "/contracts", label: "Hợp đồng" }}
         title={`Hợp đồng phòng ${contract.roomNumber}`}
+        status={<ContractStatus contract={contract} day={today()} />}
       >
         {canWrite(user) && !contract.endedOn && (
           <>
@@ -73,7 +75,6 @@ export default async function ContractPage({
           </>
         )}
       </PageHeader>
-      <ContractStatus contract={contract} day={today()} />
       <div className="grid items-start gap-5 lg:grid-cols-[1fr_20rem]">
         <Card>
           <CardHeader>
@@ -87,7 +88,7 @@ export default async function ContractPage({
               {facts.map(({ label, value }) => (
                 <div
                   key={label}
-                  className="flex justify-between gap-4 border-b border-dashed py-2.5"
+                  className="flex justify-between gap-4 border-b border-dashed py-2.5 last:border-0 sm:nth-last-2:odd:border-0"
                 >
                   <dt className="text-muted-foreground">{label}</dt>
                   <dd className="text-right font-semibold">{value}</dd>
@@ -141,14 +142,14 @@ export default async function ContractPage({
                 <li key={invoice.id}>
                   <Link
                     href={`/invoices/${invoice.id}`}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg px-2 py-3 hover:bg-muted"
+                    className="flex items-center justify-between gap-3 rounded-lg py-3 hover:bg-muted sm:px-2"
                   >
-                    <PeriodLabel>{invoiceTitle(invoice)}</PeriodLabel>
-                    <span className="flex flex-wrap items-center gap-3">
+                    <span className="flex flex-1 flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between">
+                      <PeriodLabel>{invoiceTitle(invoice)}</PeriodLabel>
                       <InvoiceBadges invoice={invoice} />
-                      <span className="font-semibold tabular-nums">
-                        {formatMoney(invoice.total)}
-                      </span>
+                    </span>
+                    <span className="min-w-24 text-right font-semibold tabular-nums">
+                      {formatMoney(invoice.total)}
                     </span>
                   </Link>
                 </li>

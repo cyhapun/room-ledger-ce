@@ -26,13 +26,14 @@ export default async function SettlePage({
     redirect(`/contracts/${id}`);
   }
   return (
-    <>
+    <div className="mx-auto max-w-2xl space-y-5">
       <PageHeader
         icon={HandCoins}
+        back={{ href: `/contracts/${id}`, label: "Hợp đồng" }}
         title={`Thanh lý phòng ${contract.roomNumber}`}
         description={contract.tenants[0]?.fullName}
       />
-      <Card className="max-w-2xl">
+      <Card>
         <CardContent>
           <SettleForm
             action={settle.bind(null, id)}
@@ -44,6 +45,6 @@ export default async function SettlePage({
           />
         </CardContent>
       </Card>
-    </>
+    </div>
   );
 }

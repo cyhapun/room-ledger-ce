@@ -23,6 +23,7 @@ import {
 } from "@/components/list-parts";
 import { PageHeader } from "@/components/page-header";
 import { SearchBox } from "@/components/search-box";
+import { Badge } from "@/components/ui/badge";
 import { getDatabase } from "@/db/client";
 import { contractsToBill, debtByContract } from "@/domain/billing/overview";
 import { periodOf } from "@/domain/billing/period";
@@ -34,6 +35,7 @@ import { canWrite, requireUser } from "@/lib/auth/session";
 import { today } from "@/lib/dates";
 import { formatDate, formatMoney } from "@/lib/format";
 import { matches, searchText } from "@/lib/search";
+import { cn } from "@/lib/utils";
 import { ContractStatus } from "./status";
 
 const FILTERS = [
@@ -51,8 +53,11 @@ function columns(
   return [
     {
       header: "Khách thuê",
-      cell: ({ tenants }) => (
+      cell: ({ tenants, roomNumber }) => (
         <Person name={tenants[0]?.fullName ?? "Chưa rõ khách thuê"}>
+          <Badge variant="outline" className="mt-1 xl:hidden">
+            Phòng {roomNumber}
+          </Badge>
           {tenants.length > 1 && (
             <p className="whitespace-normal text-muted-foreground text-xs">
               Ở cùng:{" "}
@@ -68,6 +73,7 @@ function columns(
     {
       header: "Phòng",
       align: "center",
+      inCard: "hidden",
       cell: ({ roomNumber }) => <RoomTag number={roomNumber} />,
     },
     {
@@ -97,6 +103,7 @@ function columns(
     {
       header: "Tình trạng",
       align: "center",
+      inCard: "corner",
       cell: (contract) => <ContractStatus contract={contract} day={day} />,
     },
     {
@@ -148,6 +155,7 @@ function Actions({
             href={`${href}/bill`}
             icon={ReceiptText}
             label="Lập hóa đơn"
+            shortLabel="Hóa đơn"
             subject={subject}
             tone="green"
           />
@@ -184,18 +192,29 @@ async function Summary({ active }: { active: ContractSummary[] }) {
           title={`Có ${toBill.length} phòng cần lập hóa đơn`}
           tone="yellow"
         >
-          <ul className="list-inside list-disc">
+          <ul className="mt-1 space-y-1">
             {toBill.slice(0, NAMED_ROOMS).map(({ contract, dueOn }) => (
-              <li key={contract.id}>
-                Phòng {contract.roomNumber}, {contract.tenants[0]?.fullName}{" "}
-                <strong className={dueOn <= day ? "text-red-700" : undefined}>
-                  ({dueOn < day ? "đã tới hạn" : "tới hạn"} {formatDate(dueOn)})
+              <li key={contract.id} className="flex justify-between gap-3">
+                <span className="min-w-0">
+                  Phòng {contract.roomNumber}, {contract.tenants[0]?.fullName}
+                </span>
+                <strong
+                  className={cn(
+                    "shrink-0 tabular-nums",
+                    dueOn <= day && "text-red-700",
+                  )}
+                >
+                  {dueOn < day ? "Quá hạn" : "Tới hạn"}{" "}
+                  {formatDate(dueOn).slice(0, 5)}
                 </strong>
               </li>
             ))}
           </ul>
           {toBill.length > NAMED_ROOMS && (
-            <Link href="/invoices" className="font-semibold underline">
+            <Link
+              href="/invoices"
+              className="inline-block py-2 font-semibold underline"
+            >
               Xem tất cả
             </Link>
           )}

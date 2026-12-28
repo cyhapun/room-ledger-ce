@@ -18,13 +18,17 @@ export default async function NewContractPage({
   const { room, tenant } = await searchParams;
   const { rooms, tenants } = await contractOptions();
   return (
-    <>
-      <PageHeader icon={FileSignature} title="Tạo hợp đồng">
+    <div className="mx-auto max-w-2xl space-y-5">
+      <PageHeader
+        icon={FileSignature}
+        back={{ href: "/contracts", label: "Hợp đồng" }}
+        title="Tạo hợp đồng"
+      >
         <LinkButton href="/tenants/new" variant="outline">
           <UserPlus aria-hidden /> Thêm khách thuê
         </LinkButton>
       </PageHeader>
-      <Card className="max-w-2xl">
+      <Card>
         <CardContent>
           <ContractForm
             action={addContract}
@@ -40,6 +44,6 @@ export default async function NewContractPage({
           />
         </CardContent>
       </Card>
-    </>
+    </div>
   );
 }

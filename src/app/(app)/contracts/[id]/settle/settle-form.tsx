@@ -3,12 +3,13 @@
 import Link from "next/link";
 import { useActionState, useState } from "react";
 import { InvoiceLines } from "@/app/(app)/invoices/lines";
-import { FormError, TextField } from "@/components/form";
+import { FormActions, FormError, LABEL, TextField } from "@/components/form";
 import { LinkButton } from "@/components/link-button";
 import { MeterFields } from "@/components/meter-fields";
 import { Button } from "@/components/ui/button";
 import { formatPeriod } from "@/domain/billing/period";
 import { formatDate, formatMoney } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import type { SettleState } from "./actions";
 
 export function SettleForm({
@@ -41,8 +42,8 @@ export function SettleForm({
       onInput={() => setChangedState(state)}
       className="space-y-4"
     >
-      <p>
-        Tiền cọc lúc đầu: <strong>{formatMoney(deposit)}</strong>
+      <p className="flex justify-between gap-4 rounded-[10px] bg-secondary px-3.5 py-2.5">
+        Tiền cọc lúc đầu <strong>{formatMoney(deposit)}</strong>
       </p>
       <TextField
         name="endedOn"
@@ -70,9 +71,7 @@ export function SettleForm({
         required
       />
       <fieldset className="space-y-3">
-        <legend className="mb-2 font-medium text-sm">
-          Khoản khác khách phải trả
-        </legend>
+        <legend className={cn(LABEL, "mb-2")}>Khoản khác khách phải trả</legend>
         {Array.from({ length: charges }, (_, row) => (
           <div
             // biome-ignore lint/suspicious/noArrayIndexKey: rows are numbered
@@ -107,7 +106,7 @@ export function SettleForm({
 
       {preview && <Preview preview={preview} contractId={contractId} />}
       <FormError state={state} />
-      <div className="flex flex-wrap gap-2">
+      <FormActions>
         {/* First in the form, so that the Enter key only asks for a preview. */}
         <Button
           type="submit"
@@ -126,7 +125,7 @@ export function SettleForm({
         <LinkButton href={`/contracts/${contractId}`} variant="outline">
           Hủy
         </LinkButton>
-      </div>
+      </FormActions>
     </form>
   );
 }
@@ -163,7 +162,7 @@ function Preview({
           tính ở đây.
         </Warning>
       )}
-      <div className="rounded-lg bg-muted p-4">
+      <div className="rounded-lg bg-muted p-3 sm:p-4">
         <h2 className="font-semibold">Khách phải trả</h2>
         <InvoiceLines
           lines={preview.lines.filter(
@@ -178,10 +177,10 @@ function Preview({
           <dd className="text-right">{formatMoney(extraRefund)}</dd>
           <dt>Trừ khách phải trả</dt>
           <dd className="text-right">{formatMoney(owed)}</dd>
-          <dt className="font-bold text-lg">
+          <dt className="font-bold text-base sm:text-lg">
             {refund < 0 ? "Khách trả thêm" : "Trả lại khách"}
           </dt>
-          <dd className="text-right font-bold text-lg">
+          <dd className="text-right font-bold text-base sm:text-lg">
             {formatMoney(Math.abs(refund))}
           </dd>
         </dl>

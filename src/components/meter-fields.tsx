@@ -24,13 +24,13 @@ export function MeterFields({
         inputMode="numeric"
         required
       />
-      <label className="flex items-center gap-2 text-sm">
+      <label className="flex min-h-10 w-fit items-center gap-2.5 text-sm">
         <input
           // React resets the box after a preview, back to this default.
           key={String(replaced)}
           type="checkbox"
           name="meterReplaced"
-          className="size-5"
+          className="size-5 accent-primary"
           defaultChecked={replaced}
           onChange={(event) => setReplaced(event.target.checked)}
         />

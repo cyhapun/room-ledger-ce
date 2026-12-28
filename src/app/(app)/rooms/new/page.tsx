@@ -11,13 +11,17 @@ export default async function NewRoomPage() {
     redirect("/rooms");
   }
   return (
-    <>
-      <PageHeader icon={DoorOpen} title="Thêm phòng" />
-      <Card className="max-w-lg">
+    <div className="mx-auto max-w-2xl space-y-5">
+      <PageHeader
+        icon={DoorOpen}
+        back={{ href: "/rooms", label: "Phòng" }}
+        title="Thêm phòng"
+      />
+      <Card>
         <CardContent>
           <RoomForm action={saveRoom.bind(null, null)} />
         </CardContent>
       </Card>
-    </>
+    </div>
   );
 }

@@ -29,7 +29,7 @@ export function Person({
   children?: React.ReactNode;
 }) {
   return (
-    <div className="flex items-center gap-3 text-left">
+    <div className="flex min-w-0 items-center gap-3 text-left">
       <span
         aria-hidden
         className="flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-blue-100 font-bold text-primary shadow-sm"
@@ -60,17 +60,23 @@ const TONES = {
   red: "bg-red-100 text-red-700 hover:bg-red-200",
 };
 
-/** A coloured square with an icon, for what can be done with a row. */
+/**
+ * What can be done with a row: a square with an icon in a table, and a button
+ * with a label in a card.
+ */
 export function ActionLink({
   href,
   icon: Icon,
   label,
+  shortLabel = label,
   subject,
   tone = "blue",
 }: {
   href: string;
   icon: LucideIcon;
   label: string;
+  /** Shown beside the icon in a card, where there is little room. */
+  shortLabel?: string;
   /** What it is about, for screen readers: "phòng 101". */
   subject: string;
   tone?: keyof typeof TONES;
@@ -81,11 +87,14 @@ export function ActionLink({
       title={label}
       aria-label={`${label} ${subject}`}
       className={cn(
-        "flex size-10 items-center justify-center rounded-lg transition-transform hover:-translate-y-0.5 lg:size-9",
+        "flex size-10 items-center justify-center gap-1.5 rounded-lg transition-transform hover:-translate-y-0.5 in-data-[slot=table]:max-xl:h-auto in-data-[slot=table]:max-xl:min-h-10 in-data-[slot=table]:max-xl:w-auto in-data-[slot=table]:max-xl:flex-1 xl:size-9",
         TONES[tone],
       )}
     >
-      <Icon className="size-4.5" aria-hidden />
+      <Icon className="size-4.5 shrink-0" aria-hidden />
+      <span className="hidden font-semibold text-xs in-data-[slot=table]:max-xl:inline">
+        {shortLabel}
+      </span>
     </Link>
   );
 }
@@ -111,13 +120,13 @@ export function Notice({
   return (
     <div
       className={cn(
-        "flex gap-3 rounded-2xl border p-4 text-sm shadow-sm",
+        "grid grid-cols-[auto_1fr] content-start items-center gap-x-3 gap-y-1 rounded-2xl border p-4 text-sm shadow-sm",
         NOTICES[tone],
       )}
     >
       <Icon className="size-6 shrink-0" aria-hidden />
-      <div className="min-w-0">
-        <p className="font-bold text-base">{title}</p>
+      <p className="font-bold text-base">{title}</p>
+      <div className="col-span-2 min-w-0 md:col-span-1 md:col-start-2">
         {children}
       </div>
     </div>

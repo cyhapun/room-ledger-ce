@@ -58,6 +58,7 @@ const COLUMNS: Column<Tenant>[] = [
   {
     header: "Tình trạng",
     align: "center",
+    inCard: "corner",
     cell: (tenant) => (
       <span className="flex flex-wrap gap-1">
         {tenant.rooms.length > 0 ? (

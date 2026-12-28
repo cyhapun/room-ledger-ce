@@ -10,20 +10,32 @@ import { cn } from "@/lib/utils";
 
 const ALIGN = {
   left: "",
-  center: "lg:text-center lg:[&>*]:mx-auto lg:[&>*]:justify-center",
-  right: "lg:text-right",
+  center: "xl:text-center xl:[&>*]:mx-auto xl:[&>*]:justify-center",
+  right: "xl:text-right",
+};
+
+/** Where a column goes in the card that a row becomes on a phone. */
+const IN_CARD = {
+  /** A label above the value, two beside each other. */
+  half: "",
+  /** The same, over the whole width. */
+  full: "max-xl:col-span-2",
+  /** Top right, across from the title. */
+  corner: "max-xl:hidden",
+  hidden: "max-xl:hidden",
 };
 
 export type Column<Row> = {
   header: string;
   align?: keyof typeof ALIGN;
-  /** Nothing is shown on a phone when this gives null or false. */
+  inCard?: keyof typeof IN_CARD;
+  /** Left out of the card when this gives null or false. */
   cell: (row: Row) => React.ReactNode;
 };
 
 /**
- * A table on a computer and one card per row on a phone. The first column is
- * the title of the card.
+ * A table on a computer and one card per row on smaller screens. The first
+ * column is the title of the card.
  */
 export function DataTable<Row extends { id: string }>({
   rows,
@@ -44,10 +56,11 @@ export function DataTable<Row extends { id: string }>({
       </p>
     );
   }
+  const corner = columns.find(({ inCard }) => inCard === "corner");
   return (
-    <div className="lg:overflow-hidden lg:rounded-2xl lg:bg-card lg:shadow-panel">
-      <Table className="max-lg:block">
-        <TableHeader className="max-lg:hidden">
+    <div className="xl:overflow-hidden xl:rounded-2xl xl:bg-card xl:shadow-panel max-xl:*:data-[slot=table-container]:overflow-visible">
+      <Table className="max-xl:block">
+        <TableHeader className="max-xl:hidden">
           <TableRow className="bg-muted hover:bg-muted">
             {columns.map(({ header, align = "left" }) => (
               <TableHead key={header} className={ALIGN[align]}>
@@ -57,39 +70,55 @@ export function DataTable<Row extends { id: string }>({
             {actions && <TableHead className="text-center">Thao tác</TableHead>}
           </TableRow>
         </TableHeader>
-        <TableBody className="max-lg:grid max-lg:gap-3 max-lg:sm:grid-cols-2">
+        <TableBody className="max-xl:grid max-xl:gap-3 max-xl:sm:grid-cols-2 max-xl:lg:grid-cols-3 max-xl:[&_tr:last-child]:border">
           {rows.map((row) => (
             <TableRow
               key={row.id}
-              className="border-slate-100 max-lg:flex max-lg:flex-col max-lg:rounded-2xl max-lg:border max-lg:bg-card max-lg:p-4 max-lg:shadow-panel max-lg:last:border max-lg:hover:bg-card"
+              className="border-slate-100 max-xl:grid max-xl:grid-cols-2 max-xl:gap-x-3 max-xl:gap-y-2.5 max-xl:rounded-2xl max-xl:border max-xl:bg-card max-xl:p-3.5 max-xl:shadow-panel max-xl:hover:bg-card"
             >
-              {columns.map(({ header, align = "left", cell }, position) => {
-                const content = cell(row);
-                return (
-                  <TableCell
-                    key={header}
-                    className={cn(
-                      "max-lg:px-1 max-lg:py-1.5",
-                      position === 0
-                        ? "max-lg:mb-2 max-lg:border-b max-lg:border-dashed max-lg:pb-3"
-                        : "max-lg:flex max-lg:items-center max-lg:justify-between max-lg:gap-4 max-lg:text-right",
-                      (content === null || content === false) &&
-                        "max-lg:hidden",
-                      ALIGN[align],
-                    )}
-                  >
-                    {position > 0 && (
-                      <span className="font-medium text-muted-foreground lg:hidden">
+              {columns.map(
+                (
+                  { header, align = "left", inCard = "half", cell },
+                  position,
+                ) => {
+                  const content = cell(row);
+                  if (position === 0) {
+                    return (
+                      <TableCell
+                        key={header}
+                        className="max-xl:col-span-2 max-xl:flex max-xl:items-center max-xl:justify-between max-xl:gap-3 max-xl:border-b max-xl:border-dashed max-xl:p-0 max-xl:pb-3"
+                      >
+                        {content}
+                        {corner && (
+                          <div className="max-w-1/2 shrink-0 whitespace-normal xl:hidden [&>*]:justify-end">
+                            {corner.cell(row)}
+                          </div>
+                        )}
+                      </TableCell>
+                    );
+                  }
+                  return (
+                    <TableCell
+                      key={header}
+                      className={cn(
+                        "max-xl:min-w-0 max-xl:p-0",
+                        IN_CARD[inCard],
+                        (content === null || content === false) &&
+                          "max-xl:hidden",
+                        ALIGN[align],
+                      )}
+                    >
+                      <span className="mb-0.5 block font-medium text-muted-foreground text-xs xl:hidden">
                         {header}
                       </span>
-                    )}
-                    {content}
-                  </TableCell>
-                );
-              })}
+                      {content}
+                    </TableCell>
+                  );
+                },
+              )}
               {actions && (
-                <TableCell className="max-lg:mt-auto max-lg:px-1 max-lg:pt-2 max-lg:pb-0">
-                  <div className="flex justify-center gap-1.5 max-lg:border-t max-lg:border-dashed max-lg:pt-3">
+                <TableCell className="max-xl:col-span-2 max-xl:self-end max-xl:p-0 max-xl:pt-0.5">
+                  <div className="flex justify-center gap-1.5 max-xl:has-[>:nth-child(4)]:*:flex-col max-xl:has-[>:nth-child(4)]:*:gap-0.5 max-xl:has-[>:nth-child(4)]:*:py-1.5">
                     {actions(row)}
                   </div>
                 </TableCell>

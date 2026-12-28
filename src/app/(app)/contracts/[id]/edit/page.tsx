@@ -25,12 +25,13 @@ export default async function EditContractPage({
   }
   const { rooms, tenants } = await contractOptions();
   return (
-    <>
+    <div className="mx-auto max-w-2xl space-y-5">
       <PageHeader
         icon={FileSignature}
+        back={{ href: `/contracts/${id}`, label: "Hợp đồng" }}
         title={`Sửa hợp đồng phòng ${contract.roomNumber}`}
       />
-      <Card className="max-w-2xl">
+      <Card>
         <CardContent>
           <ContractForm
             action={changeContract.bind(null, id)}
@@ -42,6 +43,6 @@ export default async function EditContractPage({
           />
         </CardContent>
       </Card>
-    </>
+    </div>
   );
 }

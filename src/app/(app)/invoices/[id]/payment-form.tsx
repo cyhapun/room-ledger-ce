@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import {
   type FormAction,
+  FormActions,
   FormError,
   SelectField,
   TextField,
@@ -61,9 +62,11 @@ export function PaymentForm({
         <TextField name="note" label="Ghi chú (nếu có)" state={state} />
       </div>
       <FormError state={state} />
-      <Button type="submit" disabled={pending}>
-        {pending ? "Đang lưu…" : refund ? "Ghi trả tiền" : "Ghi thu tiền"}
-      </Button>
+      <FormActions>
+        <Button type="submit" disabled={pending}>
+          {pending ? "Đang lưu…" : refund ? "Ghi trả tiền" : "Ghi thu tiền"}
+        </Button>
+      </FormActions>
     </form>
   );
 }

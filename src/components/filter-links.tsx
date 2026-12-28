@@ -35,7 +35,7 @@ export function FilterLinks({
             href={query.size > 0 ? `${path}?${query}` : path}
             aria-current={value === current ? "true" : undefined}
             className={cn(
-              "flex h-9 flex-1 items-center justify-center whitespace-nowrap rounded-full px-2.5 font-semibold text-[13px] text-muted-foreground transition-colors hover:text-primary md:px-4",
+              "flex h-9 flex-1 items-center justify-center whitespace-nowrap rounded-full px-1.5 font-semibold text-xs min-[360px]:text-[13px] sm:px-2.5 text-muted-foreground transition-colors hover:text-primary md:px-4",
               value === current && "bg-card text-primary shadow-sm",
             )}
           >

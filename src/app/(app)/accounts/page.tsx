@@ -45,6 +45,7 @@ function columns(ownId: string): Column<Account>[] {
     {
       header: "Tình trạng",
       align: "center",
+      inCard: "corner",
       cell: ({ locked }) =>
         locked ? (
           <Badge variant="destructive">

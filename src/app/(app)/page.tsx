@@ -61,11 +61,11 @@ function Metric({
     <Link
       href={href}
       className={cn(
-        "grid grid-cols-[1fr_auto] content-center items-center gap-x-2 rounded-2xl border-l-[5px] bg-card p-3.5 shadow-panel transition-transform hover:-translate-y-0.5 md:p-4",
+        "grid grid-cols-[1fr_auto] content-start items-center gap-x-2 md:content-center rounded-2xl border-l-[5px] bg-card p-3 shadow-panel transition-transform hover:-translate-y-0.5 md:p-4",
         main ? "border-l-blue-500" : "border-l-slate-300",
       )}
     >
-      <span className="font-semibold text-muted-foreground text-xs">
+      <span className="font-semibold text-muted-foreground text-xs max-md:flex max-md:min-h-8 max-md:items-center">
         {label}
       </span>
       <span
@@ -134,10 +134,10 @@ export default async function DashboardPage() {
       />
       <nav
         aria-label="Lối tắt quản lý"
-        className="flex flex-col gap-3 rounded-2xl border-l-[5px] border-l-emerald-500 bg-card p-4 shadow-panel md:flex-row md:items-center md:justify-between"
+        className="flex flex-col gap-3 rounded-2xl border-l-[5px] border-l-emerald-500 bg-card p-4 shadow-panel lg:flex-row lg:items-center lg:justify-between"
       >
         <p className="font-bold">Lối tắt quản lý</p>
-        <div className="flex flex-wrap gap-2 max-md:*:flex-1">
+        <div className="flex flex-wrap gap-2 max-md:grid max-md:grid-cols-2 max-md:*:px-3 max-md:*:last:odd:col-span-2 md:max-lg:*:flex-1 md:max-lg:*:px-3">
           {editable && (
             <LinkButton href="/invoices/new">
               <Plus aria-hidden /> Tạo hóa đơn

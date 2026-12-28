@@ -1,6 +1,5 @@
 import { ImageDown } from "lucide-react";
 import { notFound } from "next/navigation";
-import { LinkButton } from "@/components/link-button";
 import { PageHeader } from "@/components/page-header";
 import { getDatabase } from "@/db/client";
 import { findInvoice } from "@/domain/billing/overview";
@@ -21,12 +20,13 @@ export default async function SendInvoicePage({
   const image = `/invoices/${invoice.id}/image`;
   return (
     <>
-      <div className="space-y-5 print:hidden">
-        <PageHeader icon={ImageDown} title="Gửi khách" description={title}>
-          <LinkButton href={`/invoices/${invoice.id}`} variant="outline">
-            Quay lại
-          </LinkButton>
-        </PageHeader>
+      <div className="mx-auto max-w-md space-y-4 print:hidden">
+        <PageHeader
+          icon={ImageDown}
+          back={{ href: `/invoices/${invoice.id}`, label: "Hóa đơn" }}
+          title="Gửi khách"
+          description={title}
+        />
         <SendButtons
           image={image}
           fileName={`hoa-don-${invoice.contract.roomNumber}-${invoice.period}.png`}
@@ -41,7 +41,7 @@ export default async function SendInvoicePage({
       <img
         src={image}
         alt={`Hóa đơn ${title}`}
-        className="w-full max-w-md rounded-2xl bg-white shadow-panel print:max-w-full print:border-0"
+        className="mx-auto w-full max-w-md rounded-2xl bg-white shadow-panel print:max-w-full print:border-0"
       />
     </>
   );

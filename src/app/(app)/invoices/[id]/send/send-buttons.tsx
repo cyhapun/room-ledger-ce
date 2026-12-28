@@ -1,5 +1,6 @@
 "use client";
 
+import { Download, Printer, Share2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
 
@@ -54,19 +55,23 @@ export function SendButtons({
 
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap gap-2">
-        {file && <Button onClick={share}>Chia sẻ</Button>}
+      <div className="flex gap-2 *:flex-1 *:px-3">
+        {file && (
+          <Button onClick={share}>
+            <Share2 aria-hidden /> Chia sẻ
+          </Button>
+        )}
         <a
           href={image}
           download={fileName}
           className={buttonVariants({
-            variant: file ? "secondary" : "default",
+            variant: file ? "outline" : "default",
           })}
         >
-          Lưu ảnh
+          <Download aria-hidden /> Lưu ảnh
         </a>
-        <Button variant="secondary" onClick={() => window.print()}>
-          In
+        <Button variant="outline" onClick={() => window.print()}>
+          <Printer aria-hidden /> In
         </Button>
       </div>
       {error && (

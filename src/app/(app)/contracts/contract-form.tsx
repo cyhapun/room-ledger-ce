@@ -3,7 +3,9 @@
 import { useActionState, useState } from "react";
 import {
   type FormAction,
+  FormActions,
   FormError,
+  LABEL,
   SelectField,
   TextField,
 } from "@/components/form";
@@ -134,14 +136,14 @@ export function ContractForm({
         )}
       </div>
       <FormError state={state} />
-      <div className="flex gap-2">
+      <FormActions>
         <Button type="submit" disabled={pending}>
           {pending ? "Đang lưu…" : "Lưu"}
         </Button>
         <LinkButton href={cancelHref} variant="outline">
           Hủy
         </LinkButton>
-      </div>
+      </FormActions>
     </form>
   );
 }
@@ -160,9 +162,9 @@ function TenantPicker({
     (tenant) => !chosen.some(({ id }) => id === tenant.id),
   );
   return (
-    <fieldset className="space-y-2">
-      <legend className="font-medium text-sm">Khách thuê</legend>
-      <ul className="space-y-2">
+    <fieldset className="space-y-1.5">
+      <legend className={LABEL}>Khách thuê</legend>
+      <ul className="space-y-2 empty:hidden">
         {chosen.map((tenant, position) => (
           <li
             key={tenant.id}

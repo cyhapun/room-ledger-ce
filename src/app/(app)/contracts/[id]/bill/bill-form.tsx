@@ -2,7 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { InvoiceLines } from "@/app/(app)/invoices/lines";
-import { FormError } from "@/components/form";
+import { FormActions, FormError } from "@/components/form";
 import { LinkButton } from "@/components/link-button";
 import { MeterFields } from "@/components/meter-fields";
 import { Button } from "@/components/ui/button";
@@ -45,7 +45,10 @@ export function BillForm({
         <MeterFields previousIndex={month.previousIndex} state={state} />
       )}
       {preview && (
-        <section aria-label="Xem trước" className="rounded-lg bg-muted p-4">
+        <section
+          aria-label="Xem trước"
+          className="rounded-lg bg-muted p-3 sm:p-4"
+        >
           <InvoiceLines lines={preview.lines} reading={preview.reading} />
           <p className="flex justify-between gap-4 border-t pt-3 font-bold text-lg">
             Tổng cộng <span>{formatMoney(preview.total)}</span>
@@ -53,7 +56,7 @@ export function BillForm({
         </section>
       )}
       <FormError state={state} />
-      <div className="flex gap-2">
+      <FormActions>
         {/* First in the form, so that the Enter key only asks for a preview. */}
         <Button
           type="submit"
@@ -72,7 +75,7 @@ export function BillForm({
         <LinkButton href={cancelHref} variant="outline">
           Hủy
         </LinkButton>
-      </div>
+      </FormActions>
     </form>
   );
 }

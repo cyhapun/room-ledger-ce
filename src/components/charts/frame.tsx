@@ -69,7 +69,7 @@ export function ChartFrame({
   return (
     <div>
       {series.length > 1 && (
-        <ul className="mb-5 flex flex-wrap justify-center gap-x-4 gap-y-1 text-muted-foreground text-xs">
+        <ul className="mb-7 flex flex-wrap justify-center gap-x-4 gap-y-1 text-muted-foreground text-xs">
           {series.map(({ name, color }) => (
             <li key={name} className="flex items-center gap-1.5">
               <span
@@ -192,11 +192,11 @@ export function ChartFrame({
           </div>
         </div>
       </div>
-      <details className="mt-3 text-xs">
-        <summary className="w-fit cursor-pointer text-muted-foreground hover:text-primary">
+      <details className="mt-2 text-xs">
+        <summary className="w-fit cursor-pointer py-1.5 text-muted-foreground hover:text-primary">
           Xem bảng số liệu
         </summary>
-        <div className="mt-2 max-h-56 overflow-y-auto rounded-lg border">
+        <div className="mt-2 max-h-56 overflow-auto rounded-lg border">
           <table className="w-full tabular-nums">
             <thead className="sticky top-0 bg-muted text-left">
               <tr>

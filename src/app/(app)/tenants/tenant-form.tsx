@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import {
   type FormAction,
+  FormActions,
   FormError,
   SelectField,
   TextField,
@@ -74,14 +75,14 @@ export function TenantForm({
         />
       </div>
       <FormError state={state} />
-      <div className="flex gap-2">
+      <FormActions>
         <Button type="submit" disabled={pending}>
           {pending ? "Đang lưu…" : "Lưu"}
         </Button>
         <LinkButton href="/tenants" variant="outline">
           Hủy
         </LinkButton>
-      </div>
+      </FormActions>
     </form>
   );
 }

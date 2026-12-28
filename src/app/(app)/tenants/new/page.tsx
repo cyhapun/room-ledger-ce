@@ -11,13 +11,17 @@ export default async function NewTenantPage() {
     redirect("/tenants");
   }
   return (
-    <>
-      <PageHeader icon={UserPlus} title="Thêm khách thuê" />
-      <Card className="max-w-2xl">
+    <div className="mx-auto max-w-2xl space-y-5">
+      <PageHeader
+        icon={UserPlus}
+        back={{ href: "/tenants", label: "Khách thuê" }}
+        title="Thêm khách thuê"
+      />
+      <Card>
         <CardContent>
           <TenantForm action={saveTenant.bind(null, null)} />
         </CardContent>
       </Card>
-    </>
+    </div>
   );
 }

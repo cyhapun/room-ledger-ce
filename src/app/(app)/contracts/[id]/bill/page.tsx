@@ -40,9 +40,10 @@ export default async function BillPage({
   const month = await describeMonth(db, contract, period);
 
   return (
-    <>
+    <div className="mx-auto max-w-2xl space-y-5">
       <PageHeader
         icon={ReceiptText}
+        back={{ href: `/contracts/${id}`, label: "Hợp đồng" }}
         title={`Lập hóa đơn phòng ${contract.roomNumber}`}
         description={contract.tenants[0]?.fullName}
       />
@@ -61,7 +62,7 @@ export default async function BillPage({
           ))}
         </nav>
       )}
-      <Card className="max-w-2xl">
+      <Card>
         <CardContent>
           <BillForm
             key={period}
@@ -72,6 +73,6 @@ export default async function BillPage({
           />
         </CardContent>
       </Card>
-    </>
+    </div>
   );
 }
