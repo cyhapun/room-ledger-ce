@@ -5,6 +5,7 @@ import {
   account,
   contracts,
   legacyDocuments,
+  legacyIssues,
   meterReadings,
   payments,
   rooms,
@@ -13,7 +14,7 @@ import {
   user,
 } from "@/db/schema";
 import { createTestDatabase } from "@/db/testing";
-import { issueMonthlyInvoice } from "@/domain/billing/invoices";
+import { issueMonthlyInvoice, voidInvoice } from "@/domain/billing/invoices";
 import { getInvoice, loadInvoices } from "@/domain/billing/queries";
 import { previewSettlement } from "@/domain/billing/settlement";
 import { actor } from "@/domain/billing/testing";
@@ -46,7 +47,7 @@ beforeAll(async () => {
 // Building a database for every test would take most of the time in CI.
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE rooms, tenants, users, tariffs, legacy_documents CASCADE`,
+    sql`TRUNCATE rooms, tenants, users, tariffs, legacy_documents, legacy_issues CASCADE`,
   );
 });
 
@@ -286,6 +287,34 @@ describe("invoices", () => {
     expect(result.saved).toBe(true);
     expect(await invoiceOf("bill1")).toMatchObject({ needsReview: true });
     expect(await invoiceOf("bill2")).toMatchObject({ needsReview: true });
+    const saved = await db.select().from(legacyIssues);
+    expect(saved).toHaveLength(result.issues.length);
+    expect(saved).toContainEqual(
+      expect.objectContaining({
+        code: "duplicate_invoice",
+        collection: "bills",
+        legacyId: hex("bill1"),
+        room: "101",
+        period: "2026-01",
+        resolvedAt: null,
+      }),
+    );
+  });
+
+  it("keeps the reading of the other invoice when one of two is voided", async () => {
+    await run({
+      bills: [
+        bill("bill2", { month: "2026-02" }),
+        bill("copy", { month: "2026-02" }),
+      ],
+    });
+    const copy = await invoiceOf("copy");
+    await voidInvoice(db, actor, {
+      invoiceId: copy?.id ?? "",
+      reason: "Trùng",
+    });
+    const [saved] = await db.select().from(meterReadings);
+    expect(saved).toMatchObject({ currentIndex: 1100, voidedAt: null });
   });
 
   it("reads old field names and adds the water the old app showed", async () => {

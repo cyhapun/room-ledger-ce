@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "@/db/client";
 import {
@@ -303,10 +303,20 @@ export async function voidInvoice(
       .set({ voidedAt, voidReason: reason })
       .where(eq(invoices.id, invoiceId));
     if (invoice.readingId) {
-      await tx
-        .update(meterReadings)
-        .set({ voidedAt })
-        .where(eq(meterReadings.id, invoice.readingId));
+      // Imported duplicates can share one reading.
+      const others = await tx.$count(
+        invoices,
+        and(
+          eq(invoices.readingId, invoice.readingId),
+          isNull(invoices.voidedAt),
+        ),
+      );
+      if (others === 0) {
+        await tx
+          .update(meterReadings)
+          .set({ voidedAt })
+          .where(eq(meterReadings.id, invoice.readingId));
+      }
     }
     if (invoice.kind === "settlement") {
       await reopenDebts(tx, invoiceId, reason);
