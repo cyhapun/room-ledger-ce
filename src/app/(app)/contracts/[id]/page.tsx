@@ -1,6 +1,7 @@
 import {
   FileSignature,
   HandCoins,
+  History,
   Pencil,
   ReceiptText,
   Users,
@@ -14,10 +15,11 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getDatabase } from "@/db/client";
 import { paymentStatuses } from "@/domain/billing/overview";
 import { contractInvoices } from "@/domain/billing/queries";
+import { listRenewals } from "@/domain/contracts/queries";
 import { findContract } from "@/domain/contracts/service";
 import { renewedEnd } from "@/domain/contracts/terms";
 import { canWrite, requireUser } from "@/lib/auth/session";
-import { today } from "@/lib/dates";
+import { today, vietnamDate } from "@/lib/dates";
 import { formatDate, formatMoney, formatNumber } from "@/lib/format";
 import { InvoiceList } from "../../invoices/invoice-list";
 import { RenewButton } from "../renew-button";
@@ -32,6 +34,7 @@ export default async function ContractPage({
     notFound();
   }
   const invoices = await contractInvoices(getDatabase(), contract.id);
+  const renewals = await listRenewals(getDatabase(), contract.id);
   const day = today();
   const status = (await paymentStatuses(getDatabase(), [contract], day)).get(
     contract.id,
@@ -143,17 +146,70 @@ export default async function ContractPage({
           </CardContent>
         </Card>
       </div>
-      <Card>
-        <CardHeader>
-          <CardTitle>
-            <ReceiptText aria-hidden />
-            <h2>Hóa đơn</h2>
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <InvoiceList invoices={invoices.toReversed()} />
-        </CardContent>
-      </Card>
+      <div className="grid items-start gap-5 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle>
+              <ReceiptText aria-hidden />
+              <h2>Hóa đơn</h2>
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <InvoiceList invoices={invoices.toReversed()} />
+          </CardContent>
+        </Card>
+        <TermHistory contract={contract} renewals={renewals} />
+      </div>
     </>
+  );
+}
+
+/** The first term and every renewal, newest first. */
+function TermHistory({
+  contract,
+  renewals,
+}: {
+  contract: { startDate: string; plannedEndDate: string | null };
+  renewals: Awaited<ReturnType<typeof listRenewals>>;
+}) {
+  const untilDate = (end: string | null) =>
+    end ? `tới ${formatDate(end)}` : "không hẹn ngày";
+  const firstEnd = renewals[0]
+    ? renewals[0].previousEndDate
+    : contract.plannedEndDate;
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>
+          <History aria-hidden />
+          <h2>Lịch sử gia hạn</h2>
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        <ul className="divide-y">
+          {renewals.toReversed().map((renewal) => (
+            <li
+              key={renewal.id}
+              className="flex flex-wrap justify-between gap-x-4 py-2.5"
+            >
+              <span className="font-semibold">
+                Gia hạn {untilDate(renewal.newEndDate)}
+              </span>
+              <span className="text-muted-foreground">
+                Ghi ngày {formatDate(vietnamDate(renewal.createdAt))}
+              </span>
+            </li>
+          ))}
+          <li className="flex flex-wrap justify-between gap-x-4 py-2.5">
+            <span className="font-semibold">
+              Hợp đồng đầu {untilDate(firstEnd)}
+            </span>
+            <span className="text-muted-foreground">
+              Từ {formatDate(contract.startDate)}
+            </span>
+          </li>
+        </ul>
+      </CardContent>
+    </Card>
   );
 }

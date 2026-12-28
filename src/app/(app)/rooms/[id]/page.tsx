@@ -17,7 +17,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getDatabase } from "@/db/client";
 import { paymentStatuses, roomHistory } from "@/domain/billing/overview";
 import type { PaymentStatus } from "@/domain/billing/payment-status";
-import { isPastEnd, renewedEnd } from "@/domain/contracts/terms";
+import { isExpiring, isPastEnd, renewedEnd } from "@/domain/contracts/terms";
 import { listRooms } from "@/domain/rooms/service";
 import { canWrite, requireUser } from "@/lib/auth/session";
 import { today } from "@/lib/dates";
@@ -121,13 +121,14 @@ function CurrentContract({
           <LinkButton href={`/contracts/${id}`} variant="outline">
             <FileSignature aria-hidden /> Xem hợp đồng
           </LinkButton>
-          {editable && isPastEnd(contract, day) && (
-            <RenewButton
-              contractId={id}
-              roomNumber={contract.roomNumber}
-              suggestedEnd={renewedEnd(plannedEndDate, day)}
-            />
-          )}
+          {editable &&
+            (isPastEnd(contract, day) || isExpiring(contract, day)) && (
+              <RenewButton
+                contractId={id}
+                roomNumber={contract.roomNumber}
+                suggestedEnd={renewedEnd(plannedEndDate, day)}
+              />
+            )}
           {editable && (
             <LinkButton href={`/contracts/${id}/bill`}>
               <ReceiptText aria-hidden /> Lập hóa đơn

@@ -8,7 +8,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import type { PaymentStatus } from "@/domain/billing/payment-status";
 import type { ContractSummary } from "@/domain/contracts/queries";
-import { isPastEnd } from "@/domain/contracts/terms";
+import { isExpiring, isPastEnd } from "@/domain/contracts/terms";
 import { formatDate } from "@/lib/format";
 
 const PAYMENT = {
@@ -59,6 +59,9 @@ export function TermBadges({
     <>
       {!endedOn && startDate > day && (
         <Badge variant="secondary">Vào ở {formatDate(startDate)}</Badge>
+      )}
+      {isExpiring(contract, day) && (
+        <Badge variant="warning">Sắp hết hạn</Badge>
       )}
       {isPastEnd(contract, day) && (
         <Badge variant="destructive">Đã hết hạn</Badge>

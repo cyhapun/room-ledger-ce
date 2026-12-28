@@ -171,6 +171,25 @@ export const contractTenants = pgTable(
   ],
 );
 
+/** Each time a later end was agreed on. The contract holds the current end. */
+export const contractRenewals = pgTable(
+  "contract_renewals",
+  {
+    id: id(),
+    contractId: uuid()
+      .notNull()
+      .references(() => contracts.id),
+    /** Null when no end had been agreed on. */
+    previousEndDate: date(),
+    /** Null when the end was left open. */
+    newEndDate: date(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    index("contract_renewals_contract_id_index").on(table.contractId),
+  ],
+);
+
 export const meterReadings = pgTable(
   "meter_readings",
   {

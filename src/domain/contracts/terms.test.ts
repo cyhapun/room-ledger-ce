@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isPastEnd, renewedEnd, usualEnd } from "./terms";
+import { contractsToRenew, isPastEnd, renewedEnd, usualEnd } from "./terms";
 
 describe("usualEnd", () => {
   it.each([
@@ -32,5 +32,32 @@ describe("isPastEnd", () => {
     ["2026-12-01", "2026-11-01", false],
   ])("ended %s, planned %s: %s", (endedOn, plannedEndDate, expected) => {
     expect(isPastEnd({ endedOn, plannedEndDate }, "2026-12-28")).toBe(expected);
+  });
+});
+
+describe("contractsToRenew", () => {
+  it("starts with the next to expire, then the latest expired", () => {
+    const ending = (plannedEndDate: string | null, endedOn = null) => ({
+      plannedEndDate,
+      endedOn,
+    });
+    const found = contractsToRenew(
+      [
+        ending("2024-05-13"),
+        ending("2027-01-28"),
+        ending(null),
+        ending("2027-01-27"),
+        ending("2026-10-24"),
+        ending("2026-12-28"),
+        { plannedEndDate: "2026-12-01", endedOn: "2026-12-01" },
+      ],
+      "2026-12-28",
+    );
+    expect(found.map(({ plannedEndDate }) => plannedEndDate)).toEqual([
+      "2026-12-28",
+      "2027-01-27",
+      "2026-10-24",
+      "2024-05-13",
+    ]);
   });
 });

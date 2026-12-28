@@ -9,6 +9,7 @@ import {
   sumByMonth,
 } from "@/domain/billing/statistics";
 import { loadContracts } from "@/domain/contracts/queries";
+import { contractsToRenew } from "@/domain/contracts/terms";
 import { listRooms } from "@/domain/rooms/service";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -73,6 +74,7 @@ export async function loadDashboard(db: Database, day: string) {
       rented: rooms.filter(({ id }) => rentedRooms.has(id)).length,
     },
     toBill,
+    toRenew: contractsToRenew(contracts, day),
     /** Invoices that are not fully paid, oldest first. */
     unpaid: unpaid.reverse(),
     debt: unpaid.reduce((sum, { due }) => sum + due, 0),

@@ -16,6 +16,7 @@ import { canWrite, requireUser } from "@/lib/auth/session";
 import { today } from "@/lib/dates";
 import { formatDate, formatMoney, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { ContractsToRenew } from "./contracts/contracts-to-renew";
 import {
   ElectricityPanel,
   IncomePanel,
@@ -144,7 +145,7 @@ export default async function DashboardPage() {
   const editable = canWrite(await requireUser());
   const day = today();
   const shown = await loadDashboard(getDatabase(), day);
-  const { rooms, toBill, unpaid, debt, income } = shown;
+  const { rooms, toBill, toRenew, unpaid, debt, income } = shown;
 
   return (
     <>
@@ -185,6 +186,7 @@ export default async function DashboardPage() {
         />
         <RoomsInDebt unpaid={unpaid} editable={editable} />
       </div>
+      <ContractsToRenew contracts={toRenew} day={day} editable={editable} />
       <div className="grid gap-5 xl:grid-cols-2">
         <IncomePanel income={income} />
         <MovesPanel moves={shown.moves} />
