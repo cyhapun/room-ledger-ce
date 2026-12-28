@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { Database } from "@/db/client";
 import { contracts } from "@/db/schema";
 import { createTestDatabase } from "@/db/testing";
+import { listContracts } from "@/domain/contracts/queries";
 import { draftMonthlyInvoice } from "./draft";
 import {
   billableMonths,
@@ -12,9 +13,9 @@ import {
 } from "./invoices";
 import {
   contractsToBill,
-  debtByContract,
   findInvoice,
   listInvoices,
+  paymentStatuses,
   roomHistory,
 } from "./overview";
 import { recordPayment } from "./payments";
@@ -172,6 +173,25 @@ describe("listInvoices", () => {
       due: 2_085_000,
     });
     expect(await findInvoice(db, "abc")).toBeUndefined();
-    expect(await debtByContract(db)).toEqual(new Map([[id, 4_085_000]]));
+  });
+});
+
+describe("paymentStatuses", () => {
+  it("follows a contract from the due day to the payment", async () => {
+    const contract = await addContract(db);
+    const on = async (day: string) => {
+      const active = await listContracts(db, { ended: false });
+      return (await paymentStatuses(db, active, day)).get(contract.id);
+    };
+    expect(await on("2027-05-10")).toBe("not_due");
+    expect(await on("2027-05-18")).toBe("due_soon");
+    expect(await on("2027-05-20")).toBe("due_today");
+    expect(await on("2027-05-21")).toBe("overdue");
+    const { id } = await issue(contract.id, "2027-05");
+    expect(await on("2027-05-21")).toBe("unpaid");
+    expect(await on("2027-06-01")).toBe("previous_unpaid");
+    await recordPayment(db, actor, payment(id, 2_000_000));
+    expect(await on("2027-05-21")).toBe("paid");
+    expect(await on("2027-06-01")).toBe("not_due");
   });
 });

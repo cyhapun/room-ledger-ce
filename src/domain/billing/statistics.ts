@@ -4,6 +4,7 @@ import { invoices, meterReadings, rooms } from "@/db/schema";
 import { listContracts } from "@/domain/contracts/queries";
 import { vietnamDate } from "@/lib/dates";
 import { invoiceTotal, usageOf } from "./calculate";
+import { daysBetween, SOON_DAYS } from "./payment-status";
 import { addMonths, dueDate, monthsBetween, periodOf } from "./period";
 import { loadInvoices } from "./queries";
 
@@ -117,9 +118,6 @@ export async function electricityByMonth(db: Database) {
   };
 }
 
-const SOON_DAYS = 3;
-const DAY_MS = 24 * 60 * 60 * 1000;
-
 export type ScheduleStatus = "invoiced" | "overdue" | "soon" | "later";
 
 /** When rent falls due this month in each rented room. */
@@ -144,7 +142,7 @@ export async function monthSchedule(db: Database, day: string) {
     .filter(({ startDate }) => periodOf(startDate) <= period)
     .map((contract) => {
       const dueOn = dueDate(contract.startDate, period);
-      const daysLeft = (Date.parse(dueOn) - Date.parse(day)) / DAY_MS;
+      const daysLeft = daysBetween(day, dueOn);
       const status: ScheduleStatus = billed.has(contract.id)
         ? "invoiced"
         : daysLeft < 0

@@ -16,7 +16,8 @@ import { PageHeader } from "@/components/page-header";
 import { SearchBox } from "@/components/search-box";
 import { Badge } from "@/components/ui/badge";
 import { getDatabase } from "@/db/client";
-import { debtByContract } from "@/domain/billing/overview";
+import { paymentStatuses } from "@/domain/billing/overview";
+import type { PaymentStatus } from "@/domain/billing/payment-status";
 import {
   type ContractSummary,
   listContracts,
@@ -27,16 +28,16 @@ import { today } from "@/lib/dates";
 import { formatDate, formatMoney } from "@/lib/format";
 import { matches, searchText } from "@/lib/search";
 import { RenewButton } from "./renew-button";
-import { ContractStatus } from "./status";
+import { PaymentBadge, TermBadges } from "./status";
 
 const FILTERS = [
-  { value: "active", label: "Còn hiệu lực" },
+  { value: "active", label: "Đang thuê" },
   { value: "ended", label: "Đã kết thúc" },
 ] as const;
 
 function columns(
   day: string,
-  debts: Map<string, number>,
+  statuses: Map<string, PaymentStatus>,
 ): Column<ContractSummary>[] {
   return [
     {
@@ -79,24 +80,18 @@ function columns(
       ),
     },
     {
-      header: "Còn nợ",
-      align: "right",
-      cell: ({ id }) =>
-        debts.has(id) && (
-          <span className="font-bold text-red-700 tabular-nums">
-            {formatMoney(debts.get(id) ?? 0)}
-          </span>
-        ),
-    },
-    {
       header: "Tình trạng",
       align: "center",
       inCard: "corner",
-      cell: (contract) => <ContractStatus contract={contract} day={day} />,
+      cell: ({ id }) => {
+        const status = statuses.get(id);
+        return status && <PaymentBadge status={status} />;
+      },
     },
     {
       header: "Thời hạn",
-      cell: ({ startDate, endedOn, plannedEndDate }) => {
+      cell: (contract) => {
+        const { startDate, endedOn, plannedEndDate } = contract;
         const end = endedOn ?? plannedEndDate;
         return (
           <span className="space-y-1 font-semibold text-xs tabular-nums">
@@ -112,6 +107,7 @@ function columns(
                 {formatDate(end)}
               </span>
             )}
+            <TermBadges contract={contract} day={day} />
           </span>
         );
       },
@@ -179,10 +175,10 @@ export default async function ContractsPage({
   const search = searchText(q);
   const day = today();
   const filter = status === "ended" ? "ended" : "active";
-  const [contracts, debts] = await Promise.all([
-    listContracts(getDatabase(), { ended: filter === "ended" }),
-    debtByContract(getDatabase()),
-  ]);
+  const contracts = await listContracts(getDatabase(), {
+    ended: filter === "ended",
+  });
+  const statuses = await paymentStatuses(getDatabase(), contracts, day);
   const shown = contracts.filter(({ roomNumber, tenants }) =>
     matches(search, roomNumber, ...tenants.map(({ fullName }) => fullName)),
   );
@@ -211,7 +207,7 @@ export default async function ContractsPage({
       </Toolbar>
       <DataTable
         rows={shown}
-        columns={columns(day, debts)}
+        columns={columns(day, statuses)}
         empty="Không có hợp đồng nào."
         actions={(contract) => (
           <Actions contract={contract} day={day} editable={editable} />
