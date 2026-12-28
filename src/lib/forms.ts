@@ -40,23 +40,27 @@ export function optional<T extends z.ZodType<unknown, string>>(schema: T) {
     .pipe(schema.nullable());
 }
 
+export function typedValues(formData: FormData): Record<string, string> {
+  return Object.fromEntries(
+    [...formData].filter(
+      (entry): entry is [string, string] =>
+        typeof entry[1] === "string" && !entry[0].startsWith("$ACTION"),
+    ),
+  );
+}
+
 /**
  * Runs a form action. Expected failures are returned to the form; anything
  * else, including the redirect after a success, is thrown.
  */
-export async function submitForm(
+export async function submitForm<T extends FormState = never>(
   formData: FormData,
-  action: () => Promise<never>,
-): Promise<FormState> {
+  action: () => Promise<T>,
+): Promise<T | FormState> {
   try {
     return await action();
   } catch (error) {
-    const values = Object.fromEntries(
-      [...formData].filter(
-        (entry): entry is [string, string] =>
-          typeof entry[1] === "string" && !entry[0].startsWith("$ACTION"),
-      ),
-    );
+    const values = typedValues(formData);
     if (error instanceof z.ZodError) {
       const fieldErrors: Record<string, string> = {};
       for (const issue of error.issues) {

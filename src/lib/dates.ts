@@ -5,7 +5,11 @@ const dateInVietnam = new Intl.DateTimeFormat("en-CA", {
   day: "2-digit",
 });
 
-/** Today in Vietnam, YYYY-MM-DD, wherever the server runs. */
-export function today(now = new Date()): string {
-  return dateInVietnam.format(now);
+/** The date in Vietnam, YYYY-MM-DD, wherever the server runs. */
+export function vietnamDate(time: Date): string {
+  return dateInVietnam.format(time);
+}
+
+export function today(): string {
+  return vietnamDate(new Date());
 }
