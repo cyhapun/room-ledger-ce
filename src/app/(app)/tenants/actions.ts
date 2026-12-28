@@ -11,8 +11,8 @@ import {
   updateTenant,
 } from "@/domain/tenants/service";
 import { requirePermission } from "@/lib/auth/session";
-import { today } from "@/lib/dates";
 import {
+  birthYear,
   type FormState,
   optional,
   requiredText,
@@ -24,16 +24,7 @@ import { getVault } from "@/lib/vault";
 const tenantForm = z.object({
   fullName: requiredText(100),
   gender: optional(z.string().max(20)),
-  birthYear: optional(
-    z.coerce
-      .number<string>("Cần nhập năm sinh, ví dụ 1995")
-      .int("Cần nhập năm sinh, ví dụ 1995")
-      .min(1900, "Cần nhập năm sinh, ví dụ 1995")
-      .refine(
-        (year) => year <= Number(today().slice(0, 4)),
-        "Năm sinh ở tương lai",
-      ),
-  ),
+  birthYear: optional(birthYear),
   nationalId: optional(nationalIdSchema),
   phone: optional(phoneSchema),
 });

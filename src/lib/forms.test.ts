@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { BusinessRuleError } from "@/domain/errors";
-import { optional, submitForm, wholeNumber } from "./forms";
+import { birthYear, optional, submitForm, wholeNumber } from "./forms";
 
 describe("wholeNumber", () => {
   it.each([
@@ -61,5 +61,14 @@ describe("optional", () => {
     expect(schema.parse("  ")).toBeNull();
     expect(schema.parse("12")).toBe("12");
     expect(schema.safeParse("x").success).toBe(false);
+  });
+});
+
+describe("birthYear", () => {
+  it("accepts only four digits for a year", () => {
+    expect(birthYear.parse("2000")).toBe(2000);
+    for (const value of ["2e3", "0x7d0", "2000.0", "+2000", "1899", "9999"]) {
+      expect(birthYear.safeParse(value).success).toBe(false);
+    }
   });
 });

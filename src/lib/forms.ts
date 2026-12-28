@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { BusinessRuleError } from "@/domain/errors";
 import { ForbiddenError } from "./auth/session";
+import { today } from "./dates";
 import { parseWholeNumber } from "./numbers";
 
 /** What a form action returns when nothing was saved. */
@@ -24,6 +25,17 @@ export function wholeNumber(max = 1_000_000_000) {
     })
     .refine((value) => value <= max, "Số quá lớn");
 }
+
+const yearError = "Cần nhập năm sinh gồm 4 chữ số, ví dụ 1995";
+export const birthYear = z
+  .string()
+  .regex(/^\d{4}$/, yearError)
+  .transform(Number)
+  .refine((year) => year >= 1900, "Năm sinh phải từ 1900")
+  .refine(
+    (year) => year <= Number(today().slice(0, 4)),
+    "Năm sinh ở tương lai",
+  );
 
 export function requiredText(max: number) {
   return z

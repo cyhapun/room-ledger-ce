@@ -1,7 +1,7 @@
 "use client";
 
 import { UserPlus } from "lucide-react";
-import { useActionState, useState } from "react";
+import { useActionState, useRef, useState } from "react";
 import {
   type FormAction,
   FormActions,
@@ -173,6 +173,7 @@ function TenantPicker({
   state: FormState;
 }) {
   const error = state.fieldErrors?.tenantIds;
+  const nextRow = useRef(1);
   const [newRows, setNewRows] = useState<number[]>([]);
   const [chosen, setChosen] = useState(initial);
   const others = tenants.filter(
@@ -289,7 +290,10 @@ function TenantPicker({
         type="button"
         variant="outline"
         size="sm"
-        onClick={() => setNewRows([...newRows, (newRows.at(-1) ?? 0) + 1])}
+        onClick={() => {
+          // A removed row can still have submitted values in the last error.
+          setNewRows([...newRows, nextRow.current++]);
+        }}
       >
         <UserPlus aria-hidden /> Khách mới
       </Button>
