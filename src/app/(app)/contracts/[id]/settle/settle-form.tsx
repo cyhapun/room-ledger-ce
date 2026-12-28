@@ -151,7 +151,10 @@ function Preview({
           Chưa lập hóa đơn tiền phòng tháng{" "}
           {unbilledRentPeriods.map(formatPeriod).join(", ")}. Khoản này chưa
           được tính ở đây.{" "}
-          <Link href={`/contracts/${contractId}/bill`} className="underline">
+          <Link
+            href={`/contracts/${contractId}/bill?period=${unbilledRentPeriods[0]}`}
+            className="underline"
+          >
             Lập hóa đơn trước
           </Link>
         </Warning>

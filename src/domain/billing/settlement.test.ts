@@ -163,6 +163,29 @@ describe("settleContract", () => {
     expect(await waterMonths("2027-06-21")).toBe(1);
   });
 
+  it("warns about a voided month even if a later month is billed", async () => {
+    const { contractId } = await addPaidContract();
+    const june = await issueMonthlyInvoice(db, actor, {
+      contractId,
+      period: "2027-06",
+      reading: { currentIndex: 1030 },
+    });
+    await issueMonthlyInvoice(db, actor, {
+      contractId,
+      period: "2027-07",
+      reading: { currentIndex: 1060 },
+    });
+    await voidInvoice(db, actor, { invoiceId: june.id, reason: "Nhầm" });
+    const preview = await previewSettlement(
+      db,
+      leave(contractId, "2027-07-31"),
+    );
+    expect(preview.unbilledRentPeriods).toEqual(["2027-06"]);
+    expect(preview.lines.filter((line) => line.kind === "debt")).toHaveLength(
+      1,
+    );
+  });
+
   it("reports an early end and months without a rent invoice", async () => {
     const { contractId } = await addPaidContract({
       plannedEndDate: "2027-07-31",
