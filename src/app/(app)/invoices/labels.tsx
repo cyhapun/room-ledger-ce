@@ -1,3 +1,4 @@
+import { CircleCheck, Clock, Undo2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import type { InvoiceStatus } from "@/domain/billing/calculate";
 import { formatPeriod } from "@/domain/billing/period";
@@ -12,10 +13,10 @@ export function invoiceTitle(invoice: {
 }
 
 const STATUS = {
-  unpaid: { label: "Chưa thu", variant: "destructive" },
-  partial: { label: "Thu một phần", variant: "secondary" },
-  paid: { label: "Đã thu đủ", variant: "outline" },
-  refund_due: { label: "Phải trả khách", variant: "secondary" },
+  unpaid: { label: "Chưa đóng", variant: "destructive", icon: Clock },
+  partial: { label: "Chưa đóng đủ", variant: "warning", icon: Clock },
+  paid: { label: "Đã đóng", variant: "success", icon: CircleCheck },
+  refund_due: { label: "Phải trả khách", variant: "secondary", icon: Undo2 },
 } as const;
 
 export function InvoiceBadges({
@@ -29,15 +30,16 @@ export function InvoiceBadges({
     total: number;
   };
 }) {
-  const { label, variant } = STATUS[invoice.status];
+  const { label, variant, icon: Icon } = STATUS[invoice.status];
   return (
     <span className="flex flex-wrap gap-1">
       {invoice.voidedAt ? (
-        <Badge variant="outline">Đã hủy</Badge>
+        <Badge variant="muted">Đã hủy</Badge>
       ) : invoice.movedToSettlement > 0 ? (
-        <Badge variant="outline">Đã chuyển sang thanh lý</Badge>
+        <Badge variant="muted">Đã chuyển sang thanh lý</Badge>
       ) : (
         <Badge variant={variant}>
+          <Icon aria-hidden />
           {invoice.status === "paid" && invoice.total < 0
             ? "Đã trả khách"
             : label}

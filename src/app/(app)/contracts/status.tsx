@@ -14,11 +14,11 @@ export function ContractStatus({
   return (
     <span className="flex flex-wrap gap-1">
       {endedOn ? (
-        <Badge variant="outline">Kết thúc {formatDate(endedOn)}</Badge>
+        <Badge variant="muted">Đã kết thúc</Badge>
       ) : startDate > day ? (
         <Badge variant="secondary">Từ {formatDate(startDate)}</Badge>
       ) : (
-        <Badge>Còn hiệu lực</Badge>
+        <Badge variant="success">Còn hiệu lực</Badge>
       )}
       {!endedOn && plannedEndDate && plannedEndDate < day && (
         <Badge variant="destructive">

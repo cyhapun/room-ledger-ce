@@ -1,17 +1,31 @@
+import {
+  BellRing,
+  CalendarPlus,
+  CalendarX,
+  Eye,
+  FileSignature,
+  FileText,
+  HandCoins,
+  Pencil,
+  Plus,
+  ReceiptText,
+} from "lucide-react";
+import Link from "next/link";
+import { type Column, DataTable } from "@/components/data-table";
 import { FilterLinks } from "@/components/filter-links";
 import { LinkButton } from "@/components/link-button";
-import { PageHeader } from "@/components/page-header";
-import { Card } from "@/components/ui/card";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+  ActionLink,
+  Notice,
+  Person,
+  RoomTag,
+  Toolbar,
+} from "@/components/list-parts";
+import { PageHeader } from "@/components/page-header";
+import { SearchBox } from "@/components/search-box";
 import { getDatabase } from "@/db/client";
-import { debtByContract } from "@/domain/billing/overview";
+import { contractsToBill, debtByContract } from "@/domain/billing/overview";
+import { periodOf } from "@/domain/billing/period";
 import {
   type ContractSummary,
   listContracts,
@@ -19,6 +33,7 @@ import {
 import { canWrite, requireUser } from "@/lib/auth/session";
 import { today } from "@/lib/dates";
 import { formatDate, formatMoney } from "@/lib/format";
+import { matches, searchText } from "@/lib/search";
 import { ContractStatus } from "./status";
 
 const FILTERS = [
@@ -26,122 +41,216 @@ const FILTERS = [
   { value: "ended", label: "Đã kết thúc" },
 ] as const;
 
-function names(contract: ContractSummary) {
-  return contract.tenants.map(({ fullName }) => fullName).join(", ");
+/** How many rooms the reminder names before it only counts them. */
+const NAMED_ROOMS = 3;
+
+function columns(
+  day: string,
+  debts: Map<string, number>,
+): Column<ContractSummary>[] {
+  return [
+    {
+      header: "Khách thuê",
+      cell: ({ tenants }) => (
+        <Person name={tenants[0]?.fullName ?? "Chưa rõ khách thuê"}>
+          {tenants.length > 1 && (
+            <p className="whitespace-normal text-muted-foreground text-xs">
+              Ở cùng:{" "}
+              {tenants
+                .slice(1)
+                .map(({ fullName }) => fullName)
+                .join(", ")}
+            </p>
+          )}
+        </Person>
+      ),
+    },
+    {
+      header: "Phòng",
+      align: "center",
+      cell: ({ roomNumber }) => <RoomTag number={roomNumber} />,
+    },
+    {
+      header: "Tiền thuê",
+      align: "right",
+      cell: ({ rent }) => (
+        <span className="font-semibold tabular-nums">{formatMoney(rent)}</span>
+      ),
+    },
+    {
+      header: "Tiền cọc",
+      align: "right",
+      cell: ({ deposit }) => (
+        <span className="tabular-nums">{formatMoney(deposit)}</span>
+      ),
+    },
+    {
+      header: "Còn nợ",
+      align: "right",
+      cell: ({ id }) =>
+        debts.has(id) && (
+          <span className="font-bold text-red-700 tabular-nums">
+            {formatMoney(debts.get(id) ?? 0)}
+          </span>
+        ),
+    },
+    {
+      header: "Tình trạng",
+      align: "center",
+      cell: (contract) => <ContractStatus contract={contract} day={day} />,
+    },
+    {
+      header: "Thời hạn",
+      cell: ({ startDate, endedOn, plannedEndDate }) => {
+        const end = endedOn ?? plannedEndDate;
+        return (
+          <span className="space-y-1 font-semibold text-xs tabular-nums">
+            <span className="flex items-center gap-1.5 text-emerald-700">
+              <CalendarPlus className="size-3.5" aria-hidden />
+              <span className="sr-only">Bắt đầu </span>
+              {formatDate(startDate)}
+            </span>
+            {end && (
+              <span className="flex items-center gap-1.5 text-red-700">
+                <CalendarX className="size-3.5" aria-hidden />
+                <span className="sr-only">Kết thúc </span>
+                {formatDate(end)}
+              </span>
+            )}
+          </span>
+        );
+      },
+    },
+  ];
 }
 
-function Debt({ amount }: { amount?: number }) {
+function Actions({
+  contract,
+  editable,
+}: {
+  contract: ContractSummary;
+  editable: boolean;
+}) {
+  const href = `/contracts/${contract.id}`;
+  const subject = `hợp đồng phòng ${contract.roomNumber}`;
   return (
-    amount !== undefined && (
-      <p className="font-semibold">Còn nợ {formatMoney(amount)}</p>
-    )
+    <>
+      <ActionLink href={href} icon={Eye} label="Xem" subject={subject} />
+      {editable && !contract.endedOn && (
+        <>
+          <ActionLink
+            href={`${href}/edit`}
+            icon={Pencil}
+            label="Sửa"
+            subject={subject}
+          />
+          <ActionLink
+            href={`${href}/bill`}
+            icon={ReceiptText}
+            label="Lập hóa đơn"
+            subject={subject}
+            tone="green"
+          />
+          <ActionLink
+            href={`${href}/settle`}
+            icon={HandCoins}
+            label="Thanh lý"
+            subject={subject}
+            tone="yellow"
+          />
+        </>
+      )}
+    </>
   );
 }
 
-function OpenLink({ contract }: { contract: ContractSummary }) {
+async function Summary({ active }: { active: ContractSummary[] }) {
+  const day = today();
+  const toBill = await contractsToBill(getDatabase(), periodOf(day));
+  const people = new Set(
+    active.flatMap(({ tenants }) => tenants.map(({ id }) => id)),
+  );
   return (
-    <LinkButton
-      href={`/contracts/${contract.id}`}
-      aria-label={`Xem hợp đồng phòng ${contract.roomNumber}`}
-      variant="outline"
-      size="sm"
-    >
-      Xem
-    </LinkButton>
+    <div className="grid gap-3 md:grid-cols-2">
+      <Notice icon={FileText} title="Tổng quan hiện tại" tone="blue">
+        <p>
+          Đang có hợp đồng: <strong>{active.length}</strong> phòng,{" "}
+          <strong>{people.size}</strong> người thuê.
+        </p>
+      </Notice>
+      {toBill.length > 0 && (
+        <Notice
+          icon={BellRing}
+          title={`Có ${toBill.length} phòng cần lập hóa đơn`}
+          tone="yellow"
+        >
+          <ul className="list-inside list-disc">
+            {toBill.slice(0, NAMED_ROOMS).map(({ contract, dueOn }) => (
+              <li key={contract.id}>
+                Phòng {contract.roomNumber}, {contract.tenants[0]?.fullName}{" "}
+                <strong className={dueOn <= day ? "text-red-700" : undefined}>
+                  ({dueOn < day ? "đã tới hạn" : "tới hạn"} {formatDate(dueOn)})
+                </strong>
+              </li>
+            ))}
+          </ul>
+          {toBill.length > NAMED_ROOMS && (
+            <Link href="/invoices" className="font-semibold underline">
+              Xem tất cả
+            </Link>
+          )}
+        </Notice>
+      )}
+    </div>
   );
 }
 
 export default async function ContractsPage({
   searchParams,
 }: PageProps<"/contracts">) {
-  const user = await requireUser();
-  const { status } = await searchParams;
+  const editable = canWrite(await requireUser());
+  const { status, q } = await searchParams;
+  const search = searchText(q);
   const filter = status === "ended" ? "ended" : "active";
   const [contracts, debts] = await Promise.all([
     listContracts(getDatabase(), { ended: filter === "ended" }),
     debtByContract(getDatabase()),
   ]);
-  const day = today();
+  const shown = contracts.filter(({ roomNumber, tenants }) =>
+    matches(search, roomNumber, ...tenants.map(({ fullName }) => fullName)),
+  );
 
   return (
     <>
-      <PageHeader title="Hợp đồng">
-        {canWrite(user) && (
-          <LinkButton href="/contracts/new">Hợp đồng mới</LinkButton>
+      <PageHeader
+        icon={FileSignature}
+        title="Quản lý hợp đồng"
+        description="Theo dõi thời hạn và các thông tin thỏa thuận thuê phòng"
+      >
+        {editable && (
+          <LinkButton href="/contracts/new">
+            <Plus aria-hidden /> Tạo hợp đồng
+          </LinkButton>
         )}
       </PageHeader>
-      <FilterLinks path="/contracts" filters={FILTERS} current={filter} />
-      {contracts.length === 0 ? (
-        <p className="text-muted-foreground">Không có hợp đồng nào.</p>
-      ) : (
-        <>
-          <ul className="space-y-3 md:hidden">
-            {contracts.map((contract) => (
-              <li key={contract.id}>
-                <Card className="gap-2 px-4">
-                  <h2 className="font-semibold text-lg">
-                    Phòng {contract.roomNumber}
-                  </h2>
-                  <ContractStatus contract={contract} day={day} />
-                  <p>{names(contract)}</p>
-                  <Debt amount={debts.get(contract.id)} />
-                  <div className="flex items-end justify-between gap-2">
-                    <p className="text-muted-foreground text-sm">
-                      Tiền thuê {formatMoney(contract.rent)}
-                      <br />
-                      Bắt đầu {formatDate(contract.startDate)}
-                    </p>
-                    <OpenLink contract={contract} />
-                  </div>
-                </Card>
-              </li>
-            ))}
-          </ul>
-          <Card className="hidden py-0 md:block">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Phòng</TableHead>
-                  <TableHead>Khách thuê</TableHead>
-                  <TableHead>Tình trạng</TableHead>
-                  <TableHead>Bắt đầu</TableHead>
-                  <TableHead className="text-right">Tiền thuê</TableHead>
-                  <TableHead className="text-right">Còn nợ</TableHead>
-                  <TableHead>
-                    <span className="sr-only">Thao tác</span>
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {contracts.map((contract) => (
-                  <TableRow key={contract.id}>
-                    <TableCell className="font-semibold">
-                      {contract.roomNumber}
-                    </TableCell>
-                    <TableCell className="whitespace-normal">
-                      {names(contract)}
-                    </TableCell>
-                    <TableCell>
-                      <ContractStatus contract={contract} day={day} />
-                    </TableCell>
-                    <TableCell>{formatDate(contract.startDate)}</TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {formatMoney(contract.rent)}
-                    </TableCell>
-                    <TableCell className="text-right font-semibold tabular-nums">
-                      {debts.has(contract.id) &&
-                        formatMoney(debts.get(contract.id) ?? 0)}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <OpenLink contract={contract} />
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </Card>
-        </>
-      )}
+      {filter === "active" && <Summary active={contracts} />}
+      <Toolbar>
+        <FilterLinks
+          path="/contracts"
+          filters={FILTERS}
+          current={filter}
+          keep={search ? { q: search } : {}}
+        />
+        <SearchBox placeholder="Tìm khách thuê, phòng..." />
+      </Toolbar>
+      <DataTable
+        rows={shown}
+        columns={columns(today(), debts)}
+        empty="Không có hợp đồng nào."
+        actions={(contract) => (
+          <Actions contract={contract} editable={editable} />
+        )}
+      />
     </>
   );
 }

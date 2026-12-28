@@ -1,20 +1,16 @@
+import { DoorOpen, KeyRound, Pencil, Plus, UserCheck, Zap } from "lucide-react";
+import { type Column, DataTable } from "@/components/data-table";
 import { FilterLinks } from "@/components/filter-links";
 import { LinkButton } from "@/components/link-button";
+import { ActionLink, RoomTag, Toolbar } from "@/components/list-parts";
 import { PageHeader } from "@/components/page-header";
+import { SearchBox } from "@/components/search-box";
 import { Badge } from "@/components/ui/badge";
-import { Card } from "@/components/ui/card";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { getDatabase } from "@/db/client";
 import { listRooms } from "@/domain/rooms/service";
 import { canWrite, requireUser } from "@/lib/auth/session";
 import { formatMoney, formatNumber } from "@/lib/format";
+import { matches, searchText } from "@/lib/search";
 
 const FILTERS = [
   { value: "all", label: "Tất cả" },
@@ -26,152 +22,140 @@ const FILTERS = [
 type Room = Awaited<ReturnType<typeof listRooms>>[number];
 
 const STATUS = {
-  rented: { label: "Đang thuê", variant: "default" },
-  reserved: { label: "Sắp có khách", variant: "secondary" },
-  empty: { label: "Trống", variant: "outline" },
+  rented: { label: "Đang thuê", variant: "warning", icon: UserCheck },
+  reserved: { label: "Sắp có khách", variant: "secondary", icon: KeyRound },
+  empty: { label: "Trống", variant: "success", icon: DoorOpen },
 } as const;
 
 function Status({ room }: { room: Room }) {
-  const { label, variant } = STATUS[room.status];
-  return <Badge variant={variant}>{label}</Badge>;
+  const { label, variant, icon: Icon } = STATUS[room.status];
+  return (
+    <Badge variant={variant}>
+      <Icon aria-hidden />
+      {label}
+    </Badge>
+  );
 }
 
 function Price({ room }: { room: Room }) {
   return (
-    <>
+    <span className="font-semibold tabular-nums">
       {formatMoney(room.rent ?? room.listPrice)}
       {room.rent !== null && room.rent !== room.listPrice && (
-        <span className="block text-muted-foreground text-sm">
+        <span className="block font-normal text-muted-foreground text-xs">
           Giá cho khách mới: {formatMoney(room.listPrice)}
         </span>
       )}
-    </>
+    </span>
   );
 }
 
+const COLUMNS: Column<Room>[] = [
+  {
+    header: "Phòng",
+    cell: (room) => (
+      <>
+        <span className="mr-2 font-bold text-base lg:hidden">Phòng</span>
+        <RoomTag number={room.number} />
+      </>
+    ),
+  },
+  {
+    header: "Khách thuê",
+    cell: (room) =>
+      room.tenantName && (
+        <span className="whitespace-normal font-semibold">
+          {room.tenantName}
+        </span>
+      ),
+  },
+  { header: "Giá thuê", cell: (room) => <Price room={room} /> },
+  {
+    header: "Chỉ số điện",
+    cell: (room) =>
+      room.meterIndex !== null && (
+        <span className="inline-flex items-center gap-1 text-muted-foreground tabular-nums">
+          <Zap className="size-4 fill-amber-400 text-amber-500" aria-hidden />
+          {formatNumber(room.meterIndex)}
+        </span>
+      ),
+  },
+  {
+    header: "Trạng thái",
+    align: "center",
+    cell: (room) => <Status room={room} />,
+  },
+];
+
 export default async function RoomsPage({ searchParams }: PageProps<"/rooms">) {
   const user = await requireUser();
-  const { status } = await searchParams;
+  const { status, q } = await searchParams;
+  const search = searchText(q);
   const filter = FILTERS.find(({ value }) => value === status)?.value ?? "all";
-  const rooms = await listRooms(getDatabase(), {
-    archived: filter === "archived",
-  });
+  const archived = filter === "archived";
+  const rooms = await listRooms(getDatabase(), { archived });
   const shown = rooms.filter(
     (room) =>
-      filter === "all" ||
-      filter === "archived" ||
-      (filter === "rented") === (room.status === "rented"),
+      (filter === "all" ||
+        archived ||
+        (filter === "rented") === (room.status === "rented")) &&
+      matches(search, room.number, room.tenantName),
   );
   const editable = canWrite(user);
 
   return (
     <>
-      <PageHeader title="Phòng">
-        {editable && <LinkButton href="/rooms/new">Thêm phòng</LinkButton>}
-      </PageHeader>
-
-      <FilterLinks path="/rooms" filters={FILTERS} current={filter} />
-
-      {shown.length === 0 ? (
-        <p className="text-muted-foreground">Không có phòng nào.</p>
-      ) : (
-        <>
-          <ul className="space-y-3 md:hidden">
-            {shown.map((room) => (
-              <li key={room.id}>
-                <Card className="gap-2 px-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <h2 className="font-semibold text-lg">
-                      Phòng {room.number}
-                    </h2>
-                    <Status room={room} />
-                  </div>
-                  {room.tenantName && <p>{room.tenantName}</p>}
-                  <div>
-                    <Price room={room} />
-                  </div>
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-muted-foreground text-sm">
-                      {room.meterIndex !== null &&
-                        `Số điện: ${formatNumber(room.meterIndex)}`}
-                    </p>
-                    {editable && (
-                      <Actions room={room} archived={filter === "archived"} />
-                    )}
-                  </div>
-                </Card>
-              </li>
-            ))}
-          </ul>
-          <Card className="hidden py-0 md:block">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Phòng</TableHead>
-                  <TableHead>Trạng thái</TableHead>
-                  <TableHead>Khách thuê</TableHead>
-                  <TableHead className="text-right">Giá thuê</TableHead>
-                  <TableHead className="text-right">Số điện</TableHead>
-                  {editable && (
-                    <TableHead>
-                      <span className="sr-only">Thao tác</span>
-                    </TableHead>
-                  )}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {shown.map((room) => (
-                  <TableRow key={room.id}>
-                    <TableCell className="font-semibold">
-                      {room.number}
-                    </TableCell>
-                    <TableCell>
-                      <Status room={room} />
-                    </TableCell>
-                    <TableCell>{room.tenantName}</TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      <Price room={room} />
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {room.meterIndex !== null &&
-                        formatNumber(room.meterIndex)}
-                    </TableCell>
-                    {editable && (
-                      <TableCell>
-                        <Actions room={room} archived={filter === "archived"} />
-                      </TableCell>
-                    )}
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </Card>
-        </>
-      )}
-    </>
-  );
-}
-
-function Actions({ room, archived }: { room: Room; archived: boolean }) {
-  return (
-    <div className="flex justify-end gap-2">
-      {room.status === "empty" && !archived && (
-        <LinkButton
-          href={`/contracts/new?room=${room.id}`}
-          aria-label={`Cho thuê phòng ${room.number}`}
-          size="sm"
-        >
-          Cho thuê
-        </LinkButton>
-      )}
-      <LinkButton
-        href={`/rooms/${room.id}`}
-        aria-label={`Sửa phòng ${room.number}`}
-        variant="outline"
-        size="sm"
+      <PageHeader
+        icon={DoorOpen}
+        title="Quản lý phòng"
+        description="Thêm phòng, cập nhật giá thuê và cho thuê phòng trống"
       >
-        Sửa
-      </LinkButton>
-    </div>
+        {editable && (
+          <LinkButton href="/rooms/new">
+            <Plus aria-hidden /> Thêm phòng
+          </LinkButton>
+        )}
+      </PageHeader>
+      <Toolbar>
+        <FilterLinks
+          path="/rooms"
+          filters={FILTERS}
+          current={filter}
+          keep={search ? { q: search } : {}}
+        />
+        <SearchBox placeholder="Tìm phòng, khách thuê..." />
+      </Toolbar>
+      <DataTable
+        rows={shown}
+        columns={COLUMNS}
+        empty="Không có phòng nào."
+        actions={
+          editable
+            ? (room) => {
+                const subject = `phòng ${room.number}`;
+                return (
+                  <>
+                    {room.status === "empty" && !archived && (
+                      <ActionLink
+                        href={`/contracts/new?room=${room.id}`}
+                        icon={KeyRound}
+                        label="Cho thuê"
+                        subject={subject}
+                        tone="green"
+                      />
+                    )}
+                    <ActionLink
+                      href={`/rooms/${room.id}`}
+                      icon={Pencil}
+                      label="Sửa"
+                      subject={subject}
+                    />
+                  </>
+                );
+              }
+            : undefined
+        }
+      />
+    </>
   );
 }
