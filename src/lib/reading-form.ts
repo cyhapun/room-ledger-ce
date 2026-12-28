@@ -1,7 +1,8 @@
 import { z } from "zod";
+import { MAX_METER_INDEX } from "@/domain/billing/reading";
 import { wholeNumber } from "./forms";
 
-const index = wholeNumber(99_999_999);
+const index = wholeNumber(MAX_METER_INDEX);
 
 /** Reads the fields of the MeterFields component. */
 export function readReading(formData: FormData) {

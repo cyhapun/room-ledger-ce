@@ -2,7 +2,8 @@ import { z } from "zod";
 import { BusinessRuleError } from "@/domain/errors";
 import type { MeterReading } from "./calculate";
 
-const meterIndex = z.int().min(0).max(99_999_999);
+export const MAX_METER_INDEX = 99_999_999;
+export const meterIndex = z.int().min(0).max(MAX_METER_INDEX);
 export const amount = z.int().min(0).max(1_000_000_000);
 
 export const readingSchema = z.object({

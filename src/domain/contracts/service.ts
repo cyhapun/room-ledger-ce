@@ -12,6 +12,7 @@ import {
 } from "@/db/schema";
 import { type Actor, recordAudit } from "@/domain/audit/log";
 import { lockContract } from "@/domain/billing/queries";
+import { meterIndex } from "@/domain/billing/reading";
 import { BusinessRuleError } from "@/domain/errors";
 import { formatDate } from "@/lib/format";
 import { listRenewals, loadContracts } from "./queries";
@@ -25,14 +26,17 @@ const terms = z.object({
   deposit: amount,
   plannedEndDate: z.iso.date().nullable(),
   /** The first one is named on invoices. */
-  tenantIds: z.array(z.uuid()).min(1).max(MAX_PEOPLE),
+  tenantIds: z
+    .array(z.uuid())
+    .min(1)
+    .max(MAX_PEOPLE, `Tối đa ${MAX_PEOPLE} người một phòng`),
 });
 
 /** What invoices are calculated from. Fixed once there is an invoice. */
 const start = z.object({
   roomId: z.uuid(),
   startDate: z.iso.date(),
-  startMeterIndex: z.int().min(0).max(1_000_000_000),
+  startMeterIndex: meterIndex,
 });
 
 export const newContractSchema = terms.extend(start.shape);

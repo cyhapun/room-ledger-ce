@@ -10,6 +10,7 @@ import {
   recordRefund,
   reversePayment,
 } from "@/domain/billing/payments";
+import { MAX_METER_INDEX } from "@/domain/billing/reading";
 import { requirePermission } from "@/lib/auth/session";
 import { today } from "@/lib/dates";
 import { formatMoney } from "@/lib/format";
@@ -37,7 +38,7 @@ const paymentForm = z.object({
   note: z
     .string()
     .trim()
-    .max(500)
+    .max(500, "Tối đa 500 ký tự")
     .transform((text) => text || undefined),
   idempotencyKey: z.uuid(),
 });
@@ -112,7 +113,7 @@ export async function undoPayment(
 
 const correctionForm = z.object({
   rent: wholeNumber().optional(),
-  currentIndex: wholeNumber(99_999_999).optional(),
+  currentIndex: wholeNumber(MAX_METER_INDEX).optional(),
 });
 
 export async function saveCorrection(
