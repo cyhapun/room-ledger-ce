@@ -191,6 +191,7 @@ export default async function InvoicePage({
                         </span>
                       </div>
                       {editable &&
+                        !invoice.settled &&
                         payment.method !== "settlement" &&
                         !payment.reversesPaymentId &&
                         !reversed.has(payment.id) && (
@@ -213,7 +214,13 @@ export default async function InvoicePage({
               )}
             </CardContent>
           </Card>
-          {editable && (
+          {editable && invoice.settled && (
+            <p className="text-muted-foreground text-sm">
+              Hợp đồng đã thanh lý. Cần hủy thanh lý trước khi sửa hóa đơn hoặc
+              hoàn tác giao dịch.
+            </p>
+          )}
+          {editable && !invoice.settled && (
             <ConfirmButton
               action={cancelInvoice.bind(null, invoice.id)}
               label={
