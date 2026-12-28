@@ -9,6 +9,7 @@ import {
   NativeSelectOption,
 } from "@/components/ui/native-select";
 import type { FormState } from "@/lib/forms";
+import { groupDigits } from "@/lib/numbers";
 import { cn } from "@/lib/utils";
 
 export type FormAction = (
@@ -74,8 +75,11 @@ function FieldFrame({
 
 export function TextField({
   defaultValue,
+  money = false,
   ...props
 }: FieldProps & {
+  /** Adds the dots while an amount is typed. */
+  money?: boolean;
   defaultValue?: string;
   type?: "text" | "date";
   inputMode?: "numeric" | "tel";
@@ -89,12 +93,25 @@ export function TextField({
     <FieldFrame id={control.id} label={label} hint={hint} error={error}>
       <Input
         autoComplete="off"
+        onInput={money ? showDots : undefined}
+        inputMode={money ? "numeric" : undefined}
         {...input}
         {...control}
         defaultValue={state.values?.[name] ?? defaultValue}
       />
     </FieldFrame>
   );
+}
+
+function showDots({ currentTarget: input }: React.FormEvent<HTMLInputElement>) {
+  const grouped = groupDigits(
+    input.value,
+    input.selectionEnd ?? input.value.length,
+  );
+  if (grouped && grouped.text !== input.value) {
+    input.value = grouped.text;
+    input.setSelectionRange(grouped.cursor, grouped.cursor);
+  }
 }
 
 /** For a new password, with a button that shows it. */

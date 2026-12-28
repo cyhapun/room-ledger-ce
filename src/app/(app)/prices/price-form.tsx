@@ -44,14 +44,14 @@ export function PriceForm({
           name="electricityPrice"
           label="Giá điện (đ/kWh)"
           state={state}
-          inputMode="numeric"
+          money
           required
         />
         <TextField
           name="waterFee"
           label="Tiền nước mỗi phòng một tháng (đ)"
           state={state}
-          inputMode="numeric"
+          money
           required
         />
       </div>

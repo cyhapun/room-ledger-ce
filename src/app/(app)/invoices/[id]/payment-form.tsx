@@ -36,7 +36,7 @@ export function PaymentForm({
           label={refund ? "Số tiền trả khách (đ)" : "Số tiền thu (đ)"}
           state={state}
           defaultValue={formatNumber(amount)}
-          inputMode="numeric"
+          money
           required
         />
         <SelectField

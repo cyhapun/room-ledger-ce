@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { BusinessRuleError } from "@/domain/errors";
 import { ForbiddenError } from "./auth/session";
+import { parseWholeNumber } from "./numbers";
 
 /** What a form action returns when nothing was saved. */
 export type FormState = {
@@ -10,16 +11,17 @@ export type FormState = {
   values?: Record<string, string>;
 };
 
-const WHOLE_NUMBER = /^(\d+|\d{1,3}([.,\s]\d{3})+)$/;
-
 /** Accepts "2000000" and "2.000.000", but not "1,5". */
 export function wholeNumber(max = 1_000_000_000) {
   return z
     .string()
     .trim()
     .min(1, "Cần nhập ô này")
-    .regex(WHOLE_NUMBER, "Cần nhập số nguyên, không âm")
-    .transform((text) => Number(text.replace(/\D/g, "")))
+    .transform((text) => parseWholeNumber(text) ?? Number.NaN)
+    .refine((value) => !Number.isNaN(value), {
+      error: "Cần nhập số nguyên, không âm",
+      abort: true,
+    })
     .refine((value) => value <= max, "Số quá lớn");
 }
 
