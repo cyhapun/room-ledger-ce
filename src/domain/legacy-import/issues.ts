@@ -19,6 +19,8 @@ export const ISSUES = {
   reading_differs: "Chỉ số trên hóa đơn khác lần ghi điện của tháng đó",
   price_of_room:
     "Giá điện lần ghi cuối của phòng khác giá chung, đã tạo giá riêng cho phòng",
+  status_of_room:
+    "Trạng thái phòng ở app cũ không khớp với hợp đồng. App mới tính theo hợp đồng",
   meter_differs:
     "Chỉ số hiện tại của phòng ở app cũ khác lần ghi cuối cùng của hợp đồng",
   invalid_period: "Tháng của hóa đơn hoặc chỉ số điện không hợp lệ",
@@ -59,7 +61,10 @@ export type Issue = {
  */
 export const EXPLAINED_FIELDS: Partial<Record<Issue["code"], string[]>> = {
   duplicate_room: ["number"],
-  invalid_dates: ["startDate", "endedOn"],
+  invalid_dates: ["startDate", "endedOn", "plannedEndDate", "active"],
+  // The legacy app shows the contract of a deleted room as ended.
+  unknown_room: ["active"],
+  overlapping_contract: ["active"],
   invalid_reading: ["previousIndex", "currentIndex", "usage"],
   invalid_period: ["period"],
   payments_differ: ["paid", "remaining", "status"],

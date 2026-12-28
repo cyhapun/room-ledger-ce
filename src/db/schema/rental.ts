@@ -134,6 +134,8 @@ export const contracts = pgTable(
     /** Last day of the contract. Null while it is active. */
     endedOn: date(),
     startMeterIndex: integer().notNull(),
+    /** Imported free text, such as "6 tháng". Shown and never used in rules. */
+    legacyTerm: text(),
     needsReview: needsReview(),
     legacyId: legacyId(),
     createdAt: createdAt(),

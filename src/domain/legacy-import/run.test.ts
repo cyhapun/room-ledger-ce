@@ -268,6 +268,7 @@ describe("invoices", () => {
     expect(codes(result)).toEqual([
       "settlement_overwrote_rent",
       "status_differs",
+      "status_of_room",
     ]);
     expect(await invoiceOf("bill1")).toMatchObject({
       kind: "settlement",
@@ -383,7 +384,11 @@ describe("rooms, contracts and tenants", () => {
       ],
     });
     expect(result.saved).toBe(true);
-    expect(codes(result)).toEqual(["duplicate_national_id", "duplicate_room"]);
+    expect(codes(result)).toEqual([
+      "duplicate_national_id",
+      "duplicate_room",
+      "status_of_room",
+    ]);
     const numbers = (await db.select().from(rooms)).map((row) => row.number);
     expect(numbers.sort()).toEqual(["101", "101 (2)"]);
   });

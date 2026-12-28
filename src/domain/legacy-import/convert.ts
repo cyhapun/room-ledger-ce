@@ -73,6 +73,8 @@ export function convert(
   flagReadings(readings, billing.invoices, roomIndex, issues);
   setStartIndexes(data, contractIndex.rows, readings, roomIndex, issues);
 
+  reportRoomStatuses(data, roomIndex, contractIndex.rows, issues);
+
   const converted = {
     rooms: roomIndex.rows,
     tenants: tenantIndex.rows,
@@ -314,6 +316,7 @@ function convertContracts(
       plannedEndDate: terminated ? null : toDate(document.end_date),
       endedOn: terminated && (endedOn ?? "") < start ? start : endedOn,
       startMeterIndex: 0,
+      legacyTerm: toText(document.contract_type) || null,
       needsReview: !datesAreValid || !room,
       legacyId,
       createdAt: createdAt(document),
@@ -419,6 +422,30 @@ function reportTenantStatuses(
         collection: "tenants",
         legacyId: toText(document._id),
         detail: status,
+      });
+    }
+  }
+}
+
+function reportRoomStatuses(
+  data: LegacyData,
+  roomIndex: RoomIndex,
+  rows: ConvertedData["contracts"],
+  issues: Issue[],
+) {
+  const occupied = new Set(
+    rows.filter((row) => !row.endedOn).map((row) => row.roomId),
+  );
+  for (const document of data.rooms) {
+    const room = roomIndex.find(document._id);
+    const status = toText(document.status);
+    if (room && status && (status === "occupied") !== occupied.has(room.id)) {
+      issues.push({
+        code: "status_of_room",
+        collection: "rooms",
+        legacyId: toText(document._id),
+        room: room.number,
+        detail: status === "occupied" ? "đang thuê" : "trống",
       });
     }
   }

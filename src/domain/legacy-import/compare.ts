@@ -9,6 +9,7 @@ import {
   tenants,
 } from "@/db/schema";
 import { loadInvoices } from "@/domain/billing/queries";
+import { today } from "@/lib/dates";
 import type { Vault } from "@/lib/vault";
 import { decryptFernet, isFernetToken } from "./fernet";
 import { EXPLAINED_FIELDS, type Issue } from "./issues";
@@ -16,6 +17,7 @@ import { legacyInvoiceView } from "./legacy-view";
 import {
   type LegacyData,
   type LegacyDocument,
+  storedAmount,
   toDate,
   toInteger,
   toText,
@@ -35,6 +37,10 @@ export type Difference = {
 
 type Fields = Record<string, unknown>;
 const HIDDEN = "(ẩn)";
+const METHOD_LABELS: Record<string, string> = {
+  transfer: "Chuyển khoản",
+  cash: "Tiền mặt",
+};
 
 /** Reads the saved rows back and compares them with the legacy app. */
 export async function compare(
@@ -86,7 +92,7 @@ export async function compare(
   const roomIds = new Map(roomRows.map((room) => [room.id, room.legacyId]));
   check("rooms", byLegacyId(roomRows), (document) => ({
     number: toText(document.room_number),
-    listPrice: toInteger(document.price) ?? 0,
+    listPrice: storedAmount(document.price),
   }));
 
   const plain = (value: unknown) => {
@@ -126,8 +132,11 @@ export async function compare(
     .from(contracts)
     .leftJoin(contractTenants, eq(contractTenants.contractId, contracts.id))
     .leftJoin(tenants, eq(tenants.id, contractTenants.tenantId));
+  const day = today();
+  const isActive = (endedOn: string | null) => !endedOn || endedOn > day;
   const contractFields = contractRows.map(({ contract, tenant }) => ({
     ...contract,
+    active: isActive(contract.endedOn),
     room: roomIds.get(contract.roomId),
     tenant,
   }));
@@ -139,12 +148,20 @@ export async function compare(
       ...(tenant && { tenant: toText(tenant._id) }),
     };
   };
-  check("contracts", byLegacyId(contractFields), (document) => ({
-    ...people(document),
-    startDate: toDate(document.start_date),
-    endedOn: toDate(document.termination_date),
-    deposit: toInteger(document.deposit) ?? 0,
-  }));
+  const shownAsActive = activeLegacyContracts(data, isActive);
+  check("contracts", byLegacyId(contractFields), (document) => {
+    const endedOn = toDate(document.termination_date);
+    return {
+      ...people(document),
+      startDate: toDate(document.start_date),
+      endedOn,
+      // Ending a contract overwrote its agreed end.
+      ...(!endedOn && { plannedEndDate: toDate(document.end_date) }),
+      active: shownAsActive.has(document),
+      deposit: storedAmount(document.deposit),
+      legacyTerm: toText(document.contract_type) || null,
+    };
+  });
 
   const readingRows = await db.select().from(meterReadings);
   check(
@@ -165,7 +182,7 @@ export async function compare(
         previousIndex: toInteger(document.old_index ?? 0),
         currentIndex: toInteger(document.new_index),
         ...(usage !== null && { usage }),
-        unitPrice: toInteger(document.price_per_kwh) ?? 0,
+        unitPrice: storedAmount(document.price_per_kwh),
       };
     },
   );
@@ -185,6 +202,7 @@ export async function compare(
       tenant: contract?.tenant,
       period: invoice.period,
       kind: invoice.kind,
+      issuedAt: invoice.issuedAt.toISOString(),
       rent: sum("rent"),
       electricity: sum("electricity"),
       water: sum("water"),
@@ -205,10 +223,12 @@ export async function compare(
       paymentsByBill.get(toText(document._id)) ?? [],
       options.waterFee,
     );
+    const issuedAt = toTimestamp(document.created_at);
     return {
       ...people(legacyContracts.get(toText(document.contract_id))),
       period: toText(document.month),
       kind: document.type === "liquidation" ? "settlement" : "monthly",
+      ...(issuedAt && { issuedAt: issuedAt.toISOString() }),
       ...shown,
       // The legacy app only tells paid invoices from the others.
       status: shown.status === "paid" ? "paid" : "unpaid",
@@ -226,6 +246,7 @@ export async function compare(
         ...payment,
         bill: invoiceLegacyIds.get(payment.invoiceId),
         paidAt: payment.paidAt.toISOString(),
+        method: METHOD_LABELS[payment.method] ?? payment.note ?? "",
       })),
     ),
     (document) => {
@@ -233,11 +254,44 @@ export async function compare(
       return {
         bill: toText(document.bill_id),
         amount: toInteger(document.amount),
+        method: toText(document.method),
         ...(paidAt && { paidAt: paidAt.toISOString() }),
       };
     },
   );
   return differences;
+}
+
+/**
+ * The legacy app shows one contract of a room as active: of those without a
+ * termination date in the past, the one that started last.
+ */
+function activeLegacyContracts(
+  data: LegacyData,
+  isActive: (endedOn: string | null) => boolean,
+) {
+  const rooms = new Map(
+    [...data.rooms]
+      .reverse()
+      .flatMap((room) => [
+        [toText(room.room_number), room] as const,
+        [toText(room._id), room] as const,
+      ]),
+  );
+  const order = (document: LegacyDocument) =>
+    `${toDate(document.start_date) ?? ""} ${toText(document._id)}`;
+  const latest = new Map<LegacyDocument, LegacyDocument>();
+  for (const document of data.contracts) {
+    const room = rooms.get(toText(document.room_id));
+    if (!room || !isActive(toDate(document.termination_date))) {
+      continue;
+    }
+    const other = latest.get(room);
+    if (!other || order(document) > order(other)) {
+      latest.set(room, document);
+    }
+  }
+  return new Set(latest.values());
 }
 
 function byLegacyId<Row extends { legacyId: string | null }>(
