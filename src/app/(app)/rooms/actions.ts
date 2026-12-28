@@ -54,7 +54,7 @@ export async function archiveRoom(
       archived,
     );
     return finish(
-      "/rooms",
+      archived ? "/rooms" : `/rooms/${id}`,
       archived ? "Đã ngừng dùng phòng" : "Phòng đã được dùng lại",
     );
   });
