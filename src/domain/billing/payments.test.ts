@@ -22,6 +22,21 @@ async function addInvoice() {
 }
 
 describe("payments", () => {
+  it("does not report success for a retry with different payment details", async () => {
+    const input = payment(await addInvoice(), 500000);
+    await recordPayment(db, actor, input);
+    for (const change of [
+      { method: "transfer" as const },
+      { paidAt: new Date("2027-06-21") },
+      { note: "Khác" },
+    ]) {
+      await expect(
+        recordPayment(db, actor, { ...input, ...change }),
+      ).rejects.toThrow("Mã giao dịch");
+    }
+    expect((await getInvoice(db, input.invoiceId)).payments).toHaveLength(1);
+  });
+
   it("adds up partial payments", async () => {
     const id = await addInvoice();
     await recordPayment(db, actor, payment(id, 500_000));

@@ -51,7 +51,13 @@ async function saveMovement(
       .from(payments)
       .where(eq(payments.idempotencyKey, idempotencyKey));
     if (repeated) {
-      if (repeated.invoiceId !== invoiceId || repeated.amount !== amount) {
+      if (
+        repeated.invoiceId !== invoiceId ||
+        repeated.amount !== amount ||
+        repeated.method !== input.method ||
+        repeated.paidAt.getTime() !== input.paidAt.getTime() ||
+        (repeated.note ?? "") !== (input.note ?? "")
+      ) {
         throw new BusinessRuleError(
           "Mã giao dịch đã được dùng cho giao dịch khác",
         );
