@@ -36,6 +36,11 @@ export async function requireUser(): Promise<CurrentUser> {
   return (await getCurrentUser()) ?? redirect("/login");
 }
 
+/** Whether to show buttons that change data. The server checks again. */
+export function canWrite(user: CurrentUser): boolean {
+  return hasPermission(user.role, "records:write");
+}
+
 export class ForbiddenError extends Error {
   constructor(permission: Permission) {
     super(`Missing permission: ${permission}`);
