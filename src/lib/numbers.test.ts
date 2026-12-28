@@ -26,7 +26,7 @@ describe("groupDigits", () => {
     // The dot itself removed: the next backspace takes the digit before it.
     ["1|000", "1|.000"],
     ["0|5", "|5"],
-  ])("turns %s into %s", (typed, expected, previous) => {
+  ])("turns %s into %s", (typed, expected, previous = "") => {
     expect(type(typed, previous)).toBe(expected);
   });
 
