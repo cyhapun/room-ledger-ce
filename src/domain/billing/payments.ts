@@ -1,0 +1,143 @@
+import { eq } from "drizzle-orm";
+import { z } from "zod";
+import type { Database } from "@/db/client";
+import { payments } from "@/db/schema";
+import { type Actor, recordAudit } from "@/domain/audit/log";
+import { BillingError } from "./errors";
+import { getInvoice, lockInvoice } from "./queries";
+
+export const paymentSchema = z.object({
+  invoiceId: z.uuid(),
+  amount: z.int().min(1).max(1_000_000_000),
+  method: z.enum(["cash", "transfer", "other"]),
+  paidAt: z.date(),
+  note: z.string().trim().max(500).optional(),
+  /** Created with the form, so that sending it twice records it once. */
+  idempotencyKey: z.uuid(),
+});
+
+/** Records money received from the tenant. */
+export async function recordPayment(
+  db: Database,
+  actor: Actor,
+  input: z.input<typeof paymentSchema>,
+): Promise<{ id: string }> {
+  return saveMovement(db, actor, paymentSchema.parse(input), 1);
+}
+
+/** Records money given back to the tenant after a settlement. */
+export async function recordRefund(
+  db: Database,
+  actor: Actor,
+  input: z.input<typeof paymentSchema>,
+): Promise<{ id: string }> {
+  return saveMovement(db, actor, paymentSchema.parse(input), -1);
+}
+
+async function saveMovement(
+  db: Database,
+  actor: Actor,
+  input: z.output<typeof paymentSchema>,
+  direction: 1 | -1,
+): Promise<{ id: string }> {
+  const { invoiceId, idempotencyKey } = input;
+  const amount = input.amount * direction;
+
+  return db.transaction(async (tx) => {
+    await lockInvoice(tx, invoiceId);
+    const [repeated] = await tx
+      .select()
+      .from(payments)
+      .where(eq(payments.idempotencyKey, idempotencyKey));
+    if (repeated) {
+      if (repeated.invoiceId !== invoiceId || repeated.amount !== amount) {
+        throw new BillingError("Mã giao dịch đã được dùng cho giao dịch khác");
+      }
+      return { id: repeated.id };
+    }
+
+    const invoice = await getInvoice(tx, invoiceId);
+    if (invoice.voidedAt) {
+      throw new BillingError("Hóa đơn đã bị hủy");
+    }
+    const open = Math.max(invoice.due * direction, 0);
+    if (input.amount > open) {
+      throw new BillingError(
+        direction === 1
+          ? `Số tiền thu vượt quá số còn nợ (${open})`
+          : `Số tiền hoàn vượt quá số phải trả khách (${open})`,
+      );
+    }
+
+    const [payment] = await tx
+      .insert(payments)
+      .values({ ...input, amount })
+      .returning({ id: payments.id });
+    await recordAudit(
+      tx,
+      actor,
+      direction === 1 ? "payment.recorded" : "refund.recorded",
+      payment.id,
+      { invoiceId, amount, method: input.method },
+    );
+    return payment;
+  });
+}
+
+export const reversalSchema = z.object({
+  paymentId: z.uuid(),
+  reason: z.string().trim().min(1).max(500),
+});
+
+/** Cancels a payment or refund entered by mistake. Both records remain. */
+export async function reversePayment(
+  db: Database,
+  actor: Actor,
+  input: z.input<typeof reversalSchema>,
+): Promise<{ id: string }> {
+  const { paymentId, reason } = reversalSchema.parse(input);
+
+  return db.transaction(async (tx) => {
+    const [original] = await tx
+      .select()
+      .from(payments)
+      .where(eq(payments.id, paymentId));
+    if (!original) {
+      throw new BillingError("Không tìm thấy giao dịch");
+    }
+    await lockInvoice(tx, original.invoiceId);
+    if (original.reversesPaymentId) {
+      throw new BillingError("Không thể hoàn tác một giao dịch hoàn tác");
+    }
+    if (original.settlementInvoiceId) {
+      throw new BillingError(
+        "Khoản này do thanh lý tạo ra. Cần hủy thanh lý để hoàn tác",
+      );
+    }
+    const [reversed] = await tx
+      .select({ id: payments.id })
+      .from(payments)
+      .where(eq(payments.reversesPaymentId, paymentId));
+    if (reversed) {
+      throw new BillingError("Giao dịch đã được hoàn tác trước đó");
+    }
+
+    const [reversal] = await tx
+      .insert(payments)
+      .values({
+        invoiceId: original.invoiceId,
+        amount: -original.amount,
+        method: original.method,
+        paidAt: new Date(),
+        note: reason,
+        reversesPaymentId: paymentId,
+      })
+      .returning({ id: payments.id });
+    await recordAudit(tx, actor, "payment.reversed", paymentId, {
+      invoiceId: original.invoiceId,
+      amount: original.amount,
+      reason,
+    });
+    return reversal;
+  });
+}
