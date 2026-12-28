@@ -1,4 +1,11 @@
-import { pgTable, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
+import {
+  index,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uuid,
+} from "drizzle-orm/pg-core";
 
 /** A verbatim copy of every imported MongoDB document. */
 export const legacyDocuments = pgTable(
@@ -12,4 +19,22 @@ export const legacyDocuments = pgTable(
     importedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [primaryKey({ columns: [table.collection, table.legacyId] })],
+);
+
+/** Mistakes the import found in the legacy data, for the owner to check. */
+export const legacyIssues = pgTable(
+  "legacy_issues",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    /** A key of `ISSUES` in the import. */
+    code: text().notNull(),
+    collection: text().notNull(),
+    legacyId: text().notNull(),
+    room: text(),
+    period: text(),
+    /** Never holds personal data. */
+    detail: text(),
+    resolvedAt: timestamp({ withTimezone: true }),
+  },
+  (table) => [index().on(table.collection, table.legacyId)],
 );

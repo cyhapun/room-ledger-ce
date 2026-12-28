@@ -7,6 +7,7 @@ import {
   invoiceLines,
   invoices,
   legacyDocuments,
+  legacyIssues,
   meterReadings,
   payments,
   rooms,
@@ -91,6 +92,7 @@ export async function importLegacy(
       await insertAll(tx, tariffs, converted.tariffs);
 
       const issues = [...converted.issues, ...accounts.issues];
+      await insertAll(tx, legacyIssues, issues);
       const differences = await compare(tx, data, issues, {
         vault,
         legacyKey,

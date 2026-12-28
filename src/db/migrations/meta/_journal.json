@@ -43,6 +43,13 @@
       "when": 1798432092568,
       "tag": "0005_contract_term",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798432239306,
+      "tag": "0006_legacy_issues",
+      "breakpoints": true
     }
   ]
 }
