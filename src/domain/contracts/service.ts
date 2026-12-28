@@ -1,0 +1,214 @@
+import { and, eq, gt, inArray, isNull, ne, or } from "drizzle-orm";
+import { z } from "zod";
+import type { Database } from "@/db/client";
+import {
+  contracts,
+  contractTenants,
+  invoices,
+  meterReadings,
+  rooms,
+  tenants,
+} from "@/db/schema";
+import { type Actor, recordAudit } from "@/domain/audit/log";
+import { lockContract } from "@/domain/billing/queries";
+import { BusinessRuleError } from "@/domain/errors";
+import { formatDate } from "@/lib/format";
+import { loadContracts } from "./queries";
+
+const amount = z.int().min(0).max(1_000_000_000);
+
+/** What can change at any time. A new rent applies to later invoices. */
+const terms = z.object({
+  rent: amount,
+  deposit: amount,
+  plannedEndDate: z.iso.date().nullable(),
+  /** The first one is named on invoices. */
+  tenantIds: z.array(z.uuid()).min(1).max(20),
+});
+
+/** What invoices are calculated from. Fixed once there is an invoice. */
+const start = z.object({
+  roomId: z.uuid(),
+  startDate: z.iso.date(),
+  startMeterIndex: z.int().min(0).max(1_000_000_000),
+});
+
+export const newContractSchema = terms.extend(start.shape);
+export const contractChangeSchema = terms.extend(start.partial().shape);
+
+export async function findContract(db: Database, id: string) {
+  if (!z.uuid().safeParse(id).success) {
+    return undefined;
+  }
+  const [contract] = await loadContracts(db, eq(contracts.id, id));
+  return contract && { ...contract, billed: await isBilled(db, id) };
+}
+
+/** Void invoices count: their readings and numbers remain on record. */
+async function isBilled(db: Database, contractId: string): Promise<boolean> {
+  const [invoice] = await db
+    .select({ id: invoices.id })
+    .from(invoices)
+    .where(eq(invoices.contractId, contractId))
+    .limit(1);
+  const [reading] = await db
+    .select({ id: meterReadings.id })
+    .from(meterReadings)
+    .where(eq(meterReadings.contractId, contractId))
+    .limit(1);
+  return invoice !== undefined || reading !== undefined;
+}
+
+export async function createContract(
+  db: Database,
+  actor: Actor,
+  input: z.input<typeof newContractSchema>,
+): Promise<{ id: string }> {
+  const { tenantIds, ...values } = newContractSchema.parse(input);
+  assertDates(values);
+  return db.transaction(async (tx) => {
+    await assertRoomIsFree(tx, values);
+    await assertTenantsExist(tx, tenantIds);
+    const [contract] = await tx
+      .insert(contracts)
+      .values(values)
+      .returning({ id: contracts.id });
+    await saveTenants(tx, contract.id, tenantIds);
+    await recordAudit(tx, actor, "contract.created", contract.id, {
+      ...values,
+      tenantIds,
+    });
+    return contract;
+  });
+}
+
+export async function updateContract(
+  db: Database,
+  actor: Actor,
+  id: string,
+  input: z.input<typeof contractChangeSchema>,
+): Promise<void> {
+  const { tenantIds, ...changes } = contractChangeSchema.parse(input);
+  await db.transaction(async (tx) => {
+    const before = await lockContract(tx, id);
+    if (before.endedOn) {
+      throw new BusinessRuleError("Hợp đồng đã kết thúc nên không sửa được");
+    }
+    const after = {
+      roomId: changes.roomId ?? before.roomId,
+      startDate: changes.startDate ?? before.startDate,
+      startMeterIndex: changes.startMeterIndex ?? before.startMeterIndex,
+      rent: changes.rent,
+      deposit: changes.deposit,
+      plannedEndDate: changes.plannedEndDate,
+    };
+    assertDates(after);
+    const moved =
+      after.roomId !== before.roomId || after.startDate !== before.startDate;
+    if (
+      (moved || after.startMeterIndex !== before.startMeterIndex) &&
+      (await isBilled(tx, id))
+    ) {
+      throw new BusinessRuleError(
+        "Hợp đồng đã có hóa đơn nên không đổi được phòng, ngày bắt đầu và chỉ số điện đầu",
+      );
+    }
+    if (moved) {
+      await assertRoomIsFree(tx, after, id);
+    }
+    const current = await tx
+      .select({ tenantId: contractTenants.tenantId })
+      .from(contractTenants)
+      .where(eq(contractTenants.contractId, id));
+    const currentIds = current.map(({ tenantId }) => tenantId);
+    await assertTenantsExist(
+      tx,
+      tenantIds.filter((tenantId) => !currentIds.includes(tenantId)),
+    );
+    await tx.update(contracts).set(after).where(eq(contracts.id, id));
+    await saveTenants(tx, id, tenantIds);
+    await recordAudit(tx, actor, "contract.updated", id, {
+      before: {
+        roomId: before.roomId,
+        startDate: before.startDate,
+        startMeterIndex: before.startMeterIndex,
+        rent: before.rent,
+        deposit: before.deposit,
+        plannedEndDate: before.plannedEndDate,
+        tenantIds: currentIds,
+      },
+      after: { ...after, tenantIds },
+    });
+  });
+}
+
+function assertDates(values: {
+  startDate: string;
+  plannedEndDate: string | null;
+}) {
+  if (values.plannedEndDate && values.plannedEndDate <= values.startDate) {
+    throw new BusinessRuleError("Ngày kết thúc phải sau ngày bắt đầu");
+  }
+}
+
+/** Locks the room, so that two requests cannot rent it at the same time. */
+async function assertRoomIsFree(
+  tx: Database,
+  { roomId, startDate }: { roomId: string; startDate: string },
+  ownId?: string,
+) {
+  const [room] = await tx
+    .select()
+    .from(rooms)
+    .where(eq(rooms.id, roomId))
+    .for("update");
+  if (!room || room.archivedAt) {
+    throw new BusinessRuleError("Phòng không còn được dùng");
+  }
+  const [other] = await tx
+    .select({ endedOn: contracts.endedOn })
+    .from(contracts)
+    .where(
+      and(
+        eq(contracts.roomId, roomId),
+        // A tenant may move in on the day the previous one leaves.
+        or(isNull(contracts.endedOn), gt(contracts.endedOn, startDate)),
+        ownId ? ne(contracts.id, ownId) : undefined,
+      ),
+    )
+    .limit(1);
+  if (other) {
+    throw new BusinessRuleError(
+      other.endedOn
+        ? `Phòng ${room.number} có khách tới ngày ${formatDate(other.endedOn)}`
+        : `Phòng ${room.number} đang có hợp đồng. Cần thanh lý hợp đồng đó trước`,
+    );
+  }
+}
+
+async function assertTenantsExist(tx: Database, tenantIds: string[]) {
+  const found = await tx
+    .select({ id: tenants.id })
+    .from(tenants)
+    .where(and(inArray(tenants.id, tenantIds), isNull(tenants.archivedAt)));
+  if (found.length !== new Set(tenantIds).size) {
+    throw new BusinessRuleError("Có khách thuê không còn trong danh sách");
+  }
+}
+
+async function saveTenants(
+  tx: Database,
+  contractId: string,
+  tenantIds: string[],
+) {
+  await tx
+    .delete(contractTenants)
+    .where(eq(contractTenants.contractId, contractId));
+  await tx.insert(contractTenants).values(
+    [...new Set(tenantIds)].map((tenantId, position) => ({
+      contractId,
+      tenantId,
+      isPrimary: position === 0,
+    })),
+  );
+}
