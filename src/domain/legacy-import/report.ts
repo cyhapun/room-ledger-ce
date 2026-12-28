@@ -1,0 +1,81 @@
+import { ISSUES } from "./issues";
+import type { ImportResult } from "./run";
+
+/** Markdown for the owner. It holds no names, national IDs or phone numbers. */
+export function formatReport(result: ImportResult): string {
+  const { counts, issues, differences, lastPrices } = result;
+  const unexplained = differences.filter(({ explained }) => !explained);
+  const out = [
+    "# Báo cáo chuyển dữ liệu",
+    "",
+    result.saved
+      ? "**Kết quả: đã lưu.**"
+      : unexplained.length > 0
+        ? "**Kết quả: không lưu, vì có khác biệt chưa giải thích được.**"
+        : "**Kết quả: chạy thử, chưa lưu gì.**",
+    "",
+    "| Dữ liệu cũ | Số bản ghi |",
+    "| --- | --- |",
+    ...counts.map((row) => `| ${row.collection} | ${row.documents} |`),
+    "",
+    `Giá gần nhất: điện ${lastPrices.electricity ?? "không rõ"} đ/kWh, nước ${lastPrices.water ?? "không rõ"} đ/phòng.`,
+    "",
+    `## Khác biệt chưa giải thích được (${unexplained.length})`,
+    "",
+    ...(unexplained.length > 0 ? differenceTable(unexplained) : ["Không có."]),
+    "",
+    `## Cần xem lại (${issues.length})`,
+  ];
+  const groups = Object.entries(Object.groupBy(issues, ({ code }) => code));
+  for (const [code, group = []] of groups) {
+    out.push(
+      "",
+      `### ${ISSUES[code as keyof typeof ISSUES]} (${group.length})`,
+      "",
+      "| Loại | Phòng | Tháng | Chi tiết | Mã cũ |",
+      "| --- | --- | --- | --- | --- |",
+      ...group.map((issue) =>
+        tableRow([
+          issue.collection,
+          issue.room,
+          issue.period,
+          issue.detail,
+          issue.legacyId,
+        ]),
+      ),
+    );
+  }
+  const explained = differences.filter((difference) => difference.explained);
+  if (explained.length > 0) {
+    out.push(
+      "",
+      `## Khác biệt đã giải thích (${explained.length})`,
+      "",
+      ...differenceTable(explained),
+    );
+  }
+  return `${out.join("\n")}\n`;
+}
+
+function differenceTable(differences: ImportResult["differences"]) {
+  return [
+    "| Loại | Mã cũ | Cột | App cũ | App mới |",
+    "| --- | --- | --- | --- | --- |",
+    ...differences.map((row) =>
+      tableRow([
+        row.collection,
+        row.legacyId,
+        row.field,
+        row.legacy,
+        row.current,
+      ]),
+    ),
+  ];
+}
+
+function tableRow(cells: (string | undefined)[]) {
+  const escaped = cells.map((cell) =>
+    (cell ?? "").replaceAll("|", "\\|").replaceAll("\n", " "),
+  );
+  return `| ${escaped.join(" | ")} |`;
+}
