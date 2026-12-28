@@ -75,6 +75,7 @@ export function TextField({
   defaultValue?: string;
   type?: "text" | "date";
   inputMode?: "numeric" | "tel";
+  max?: string;
   required?: boolean;
   autoComplete?: string;
 }) {
@@ -138,18 +139,21 @@ export function FormError({ state }: { state: FormState }) {
   );
 }
 
-/** A button that asks once more before it runs an action. */
+/** A button that asks once more, or for a reason, before it runs an action. */
 export function ConfirmButton({
   action,
   label,
   question,
   confirmLabel,
+  reasonLabel,
   size,
 }: {
   action: FormAction;
   label: string;
   question: string;
   confirmLabel: string;
+  /** Asks for a reason, sent as `reason`. */
+  reasonLabel?: string;
   size?: "sm";
 }) {
   const [asking, setAsking] = useState(false);
@@ -169,6 +173,9 @@ export function ConfirmButton({
   return (
     <form action={formAction} className="space-y-2">
       <p className="text-sm">{question}</p>
+      {reasonLabel && (
+        <TextField name="reason" label={reasonLabel} state={state} required />
+      )}
       <FormError state={state} />
       <div className="flex gap-2">
         <Button

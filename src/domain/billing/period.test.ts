@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addMonths, lastRentPeriod, monthsBetween } from "./period";
+import { addMonths, dueDate, lastRentPeriod, monthsBetween } from "./period";
 
 describe("periods", () => {
   it.each([
@@ -25,5 +25,14 @@ describe("lastRentPeriod", () => {
     ["2027-01-31", "2027-03-01", "2027-02"],
   ])("moved in %s, left %s", (startDate, endedOn, expected) => {
     expect(lastRentPeriod(startDate, endedOn)).toBe(expected);
+  });
+});
+
+describe("dueDate", () => {
+  it.each([
+    ["2027-05-20", "2027-06", "2027-06-20"],
+    ["2027-01-31", "2027-02", "2027-02-28"],
+  ])("moved in %s, month %s", (startDate, period, expected) => {
+    expect(dueDate(startDate, period)).toBe(expected);
   });
 });

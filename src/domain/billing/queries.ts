@@ -134,9 +134,13 @@ export async function contractInvoices(db: Database, contractId: string) {
 }
 
 /** Unpaid invoices, shown next to a new one instead of being added to it. */
-export async function outstandingDebt(db: Database, contractId: string) {
+export async function outstandingDebt(
+  db: Database,
+  contractId: string,
+  exceptInvoiceId?: string,
+) {
   const unpaid = (await contractInvoices(db, contractId)).filter(
-    (invoice) => invoice.due > 0,
+    (invoice) => invoice.due > 0 && invoice.id !== exceptInvoiceId,
   );
   return {
     total: unpaid.reduce((sum, invoice) => sum + invoice.due, 0),

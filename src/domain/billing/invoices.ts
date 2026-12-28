@@ -18,7 +18,13 @@ import {
   rentLine,
   waterLine,
 } from "./calculate";
-import { addMonths, formatPeriod, PERIOD_PATTERN, periodOf } from "./period";
+import {
+  addMonths,
+  formatPeriod,
+  monthsBetween,
+  PERIOD_PATTERN,
+  periodOf,
+} from "./period";
 import {
   contractInvoices,
   contractReadings,
@@ -37,79 +43,154 @@ export const monthlyInvoiceSchema = z.object({
   reading: readingSchema.optional(),
 });
 
+type Contract = typeof contracts.$inferSelect;
+
+/** What the invoice would hold, for the owner to check before issuing it. */
+export async function previewMonthlyInvoice(
+  db: Database,
+  input: z.input<typeof monthlyInvoiceSchema>,
+) {
+  const { contractId, ...request } = monthlyInvoiceSchema.parse(input);
+  const [contract] = await db
+    .select()
+    .from(contracts)
+    .where(eq(contracts.id, contractId));
+  if (!contract) {
+    throw new BusinessRuleError("Không tìm thấy hợp đồng");
+  }
+  const prepared = await prepareMonthlyInvoice(db, contract, request);
+  return { ...prepared, total: invoiceTotal(prepared.lines) };
+}
+
 /** Bills a month of rent and the utilities used in the month before. */
 export async function issueMonthlyInvoice(
   db: Database,
   actor: Actor,
   input: z.input<typeof monthlyInvoiceSchema>,
 ): Promise<{ id: string }> {
-  const { contractId, period, reading } = monthlyInvoiceSchema.parse(input);
+  const { contractId, ...request } = monthlyInvoiceSchema.parse(input);
 
   return db.transaction(async (tx) => {
     const contract = await lockContract(tx, contractId);
-    if (contract.endedOn) {
-      throw new BusinessRuleError("Hợp đồng đã kết thúc");
-    }
-    const startPeriod = periodOf(contract.startDate);
-    await assertCanIssue(tx, contract, period);
-
-    const lines = [rentLine(contract.rent, period)];
-    if (period === startPeriod) {
-      if (reading) {
-        throw new BusinessRuleError(
-          "Hóa đơn tháng đầu chỉ có tiền phòng. Điện nước được tính vào tháng sau",
-        );
-      }
-      return saveInvoice(tx, actor, {
-        contract,
-        period,
-        kind: "monthly",
-        lines,
-      });
-    }
-
-    if (!reading) {
-      throw new BusinessRuleError("Cần nhập chỉ số điện");
-    }
-    const usedIn = addMonths(period, -1);
-    const tariff = await findTariff(tx, contract.roomId, usedIn);
-    const readings = await contractReadings(tx, contractId);
-    const previous = readings.filter((other) => other.period < period).at(-1);
-    const next = readings.find((other) => other.period > period);
-    if (next && next.previousIndex !== reading.currentIndex) {
-      throw new BusinessRuleError(
-        `Chỉ số mới phải là ${next.previousIndex} để khớp với tháng ${formatPeriod(next.period)}`,
-      );
-    }
-    const measured = buildReading(
-      reading,
-      previous?.currentIndex ?? contract.startMeterIndex,
-      tariff.electricityPrice,
-    );
-    lines.push(
-      electricityLine(measured, usedIn),
-      waterLine({ months: 1, fee: tariff.waterFee }, usedIn),
-    );
     return saveInvoice(tx, actor, {
       contract,
-      period,
+      period: request.period,
       kind: "monthly",
-      lines,
-      reading: measured,
+      ...(await prepareMonthlyInvoice(tx, contract, request)),
     });
   });
 }
 
+async function prepareMonthlyInvoice(
+  db: Database,
+  contract: Contract,
+  input: Omit<z.output<typeof monthlyInvoiceSchema>, "contractId">,
+): Promise<{ lines: InvoiceLine[]; reading?: MeterReading }> {
+  const { period, reading } = input;
+  if (contract.endedOn) {
+    throw new BusinessRuleError("Hợp đồng đã kết thúc");
+  }
+  await assertCanIssue(db, contract, period);
+
+  const lines = [rentLine(contract.rent, period)];
+  if (period === periodOf(contract.startDate)) {
+    if (reading) {
+      throw new BusinessRuleError(
+        "Hóa đơn tháng đầu chỉ có tiền phòng. Điện nước được tính vào tháng sau",
+      );
+    }
+    return { lines };
+  }
+
+  if (!reading) {
+    throw new BusinessRuleError("Cần nhập chỉ số điện");
+  }
+  const usedIn = addMonths(period, -1);
+  const tariff = await findTariff(db, contract.roomId, usedIn);
+  const { previousIndex, next } = await neighbors(db, contract, period);
+  if (next && next.previousIndex !== reading.currentIndex) {
+    throw new BusinessRuleError(
+      `Chỉ số mới phải là ${next.previousIndex} để khớp với tháng ${formatPeriod(next.period)}`,
+    );
+  }
+  const measured = buildReading(
+    reading,
+    previousIndex,
+    tariff.electricityPrice,
+  );
+  lines.push(
+    electricityLine(measured, usedIn),
+    waterLine({ months: 1, fee: tariff.waterFee }, usedIn),
+  );
+  return { lines, reading: measured };
+}
+
+/** The index before the given month, and the reading after it if any. */
+async function neighbors(db: Database, contract: Contract, period: string) {
+  const readings = await contractReadings(db, contract.id);
+  const previous = readings.filter((other) => other.period < period).at(-1);
+  return {
+    previousIndex: previous?.currentIndex ?? contract.startMeterIndex,
+    next: readings.find((other) => other.period > period),
+  };
+}
+
+/** What the form for one month needs. */
+export async function describeMonth(
+  db: Database,
+  contract: Contract,
+  period: string,
+) {
+  const { previousIndex } = await neighbors(db, contract, period);
+  return {
+    /** Null for the first month, which has no utilities. */
+    usedIn:
+      period === periodOf(contract.startDate) ? null : addMonths(period, -1),
+    previousIndex,
+  };
+}
+
+/**
+ * The months that can be billed now: months left out, then the next one. An
+ * imported contract without invoices may start with any month up to `current`.
+ */
+export function billableMonths(
+  contract: Pick<Contract, "startDate" | "legacyId">,
+  billed: readonly string[],
+  current: string,
+): string[] {
+  const start = periodOf(contract.startDate);
+  const sorted = [...billed].sort();
+  const latest = sorted.at(-1);
+  if (!latest) {
+    return contract.legacyId && start < current
+      ? monthsFrom(start, current)
+      : [start];
+  }
+  // Months before the first imported invoice were never in the new app.
+  const first = contract.legacyId ? sorted[0] : start;
+  return [
+    ...monthsFrom(first, latest).filter((period) => !billed.includes(period)),
+    addMonths(latest, 1),
+  ];
+}
+
+function monthsFrom(first: string, last: string): string[] {
+  return Array.from({ length: monthsBetween(first, last) + 1 }, (_, index) =>
+    addMonths(first, index),
+  );
+}
+
 async function assertCanIssue(
-  tx: Database,
-  contract: typeof contracts.$inferSelect,
+  db: Database,
+  contract: Contract,
   period: string,
 ) {
   const startPeriod = periodOf(contract.startDate);
   if (period < startPeriod) {
     throw new BusinessRuleError("Tháng này trước khi hợp đồng bắt đầu");
   }
-  const periods = (await contractInvoices(tx, contract.id))
+  const periods = (await contractInvoices(db, contract.id))
     .filter((invoice) => invoice.kind === "monthly")
     .map((invoice) => invoice.period);
   if (periods.includes(period)) {
@@ -133,7 +214,7 @@ export async function saveInvoice(
   tx: Database,
   actor: Actor,
   input: {
-    contract: typeof contracts.$inferSelect;
+    contract: Contract;
     period: string;
     kind: "monthly" | "settlement";
     lines: InvoiceLine[];

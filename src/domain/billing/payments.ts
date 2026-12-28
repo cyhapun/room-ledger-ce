@@ -4,6 +4,7 @@ import type { Database } from "@/db/client";
 import { payments } from "@/db/schema";
 import { type Actor, recordAudit } from "@/domain/audit/log";
 import { BusinessRuleError } from "@/domain/errors";
+import { formatMoney } from "@/lib/format";
 import { getInvoice, lockInvoice } from "./queries";
 
 export const paymentSchema = z.object({
@@ -66,8 +67,8 @@ async function saveMovement(
     if (input.amount > open) {
       throw new BusinessRuleError(
         direction === 1
-          ? `Số tiền thu vượt quá số còn nợ (${open})`
-          : `Số tiền hoàn vượt quá số phải trả khách (${open})`,
+          ? `Số tiền thu vượt quá số còn nợ (${formatMoney(open)})`
+          : `Số tiền hoàn vượt quá số phải trả khách (${formatMoney(open)})`,
       );
     }
 
