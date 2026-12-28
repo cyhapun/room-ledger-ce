@@ -17,7 +17,7 @@ async function readHiddenLines(prompts: string[]): Promise<string[]> {
     const { value, done } = await lines.next();
     process.stderr.write("\n");
     if (done) {
-      throw new Error("No password was entered");
+      throw new Error("Chưa nhập mật khẩu");
     }
     answers.push(value);
   }
@@ -30,18 +30,18 @@ async function main() {
     throw new Error("Usage: npm run create-admin -- <username>");
   }
   const [password, repeated] = await readHiddenLines([
-    "Password (at least 10 characters): ",
-    "Repeat the password: ",
+    "Mật khẩu (từ 10 ký tự): ",
+    "Nhập lại mật khẩu: ",
   ]);
   if (password !== repeated) {
-    throw new Error("The passwords do not match");
+    throw new Error("Hai mật khẩu không khớp");
   }
   await createAccount(
     getDatabase(),
     { id: null, source: "cli" },
     { username, password, role: "admin" },
   );
-  console.log(`Administrator "${username}" created.`);
+  console.log(`Đã tạo tài khoản quản trị "${username}".`);
 }
 
 main().then(
