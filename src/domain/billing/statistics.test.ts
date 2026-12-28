@@ -8,9 +8,10 @@ import { recordPayment, recordRefund, reversePayment } from "./payments";
 import { settleContract } from "./settlement";
 import {
   electricityByMonth,
-  incomeByDay,
   listReadings,
+  loadIncome,
   monthSchedule,
+  sumByContract,
   sumByMonth,
 } from "./statistics";
 import { actor, addContract, payment } from "./testing";
@@ -27,9 +28,9 @@ const issue = (contractId: string, period: string, currentIndex?: number) =>
     reading: currentIndex === undefined ? undefined : { currentIndex },
   });
 const totalIncome = async () =>
-  (await incomeByDay(db)).reduce((sum, { amount }) => sum + amount, 0);
+  (await loadIncome(db)).reduce((sum, { amount }) => sum + amount, 0);
 
-describe("incomeByDay", () => {
+describe("loadIncome", () => {
   it("adds up payments by the day in Vietnam and takes off reversals", async () => {
     const { id } = await addContract(db);
     const may = await issue(id, "2027-05");
@@ -41,9 +42,9 @@ describe("incomeByDay", () => {
     await pay(500_000, "2027-05-31T10:00:00Z");
     // Already June 1 in Vietnam.
     await pay(700_000, "2027-05-31T18:00:00Z");
-    expect(await incomeByDay(db)).toEqual([
-      { date: "2027-05-31", amount: 500_000 },
-      { date: "2027-06-01", amount: 700_000 },
+    expect(await loadIncome(db)).toEqual([
+      { contractId: id, date: "2027-05-31", amount: 500_000 },
+      { contractId: id, date: "2027-06-01", amount: 700_000 },
     ]);
     const wrong = await pay(100_000, "2027-06-02T03:00:00Z");
     await reversePayment(db, actor, { paymentId: wrong.id, reason: "Nhầm" });
@@ -183,5 +184,21 @@ describe("monthSchedule", () => {
       ["2027-05-23", "soon"],
       ["2027-05-24", "later"],
     ]);
+  });
+});
+
+describe("sumByContract", () => {
+  it("adds up each contract from the given day on", () => {
+    const income = [
+      { contractId: "a", date: "2027-05-31", amount: 1 },
+      { contractId: "a", date: "2027-06-01", amount: 10 },
+      { contractId: "b", date: "2027-06-02", amount: 5 },
+      { contractId: "a", date: "2027-06-03", amount: -2 },
+    ];
+    expect([...sumByContract(income, "2027-06-01")]).toEqual([
+      ["a", 8],
+      ["b", 5],
+    ]);
+    expect(sumByContract(income, "").get("a")).toBe(9);
   });
 });

@@ -8,7 +8,7 @@ import { issueMonthlyInvoice } from "./invoices";
 import { recordPayment, recordRefund, reversePayment } from "./payments";
 import { contractInvoices, getInvoice } from "./queries";
 import { settleContract } from "./settlement";
-import { incomeByDay } from "./statistics";
+import { loadIncome } from "./statistics";
 import { actor, addContract, payment } from "./testing";
 
 let db: Database;
@@ -33,6 +33,14 @@ const correct = (
   values: { rent?: number; currentIndex?: number },
 ) => correctInvoice(db, actor, { invoiceId, ...values });
 
+async function incomeByDay() {
+  const days: Record<string, number> = {};
+  for (const { date, amount } of await loadIncome(db)) {
+    days[date] = (days[date] ?? 0) + amount;
+  }
+  return days;
+}
+
 describe("correctInvoice", () => {
   it("replaces the invoice and keeps the payments and their days", async () => {
     const { contractId, id } = await billedJune();
@@ -41,7 +49,7 @@ describe("correctInvoice", () => {
       method: "transfer",
       note: "Vietcombank",
     });
-    const income = await incomeByDay(db);
+    const income = await incomeByDay();
 
     const corrected = await correct(id, { currentIndex: 1040 });
 
@@ -63,7 +71,7 @@ describe("correctInvoice", () => {
         paidAt: new Date("2027-06-20T03:00:00Z"),
       },
     ]);
-    expect(await incomeByDay(db)).toEqual(income);
+    expect(await incomeByDay()).toEqual(income);
     const active = await contractInvoices(db, contractId);
     expect(active.map((invoice) => invoice.period)).toEqual([
       "2027-05",

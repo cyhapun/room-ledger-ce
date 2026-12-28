@@ -1,15 +1,20 @@
 import type { Database } from "@/db/client";
 import { contractsToBill, listInvoices } from "@/domain/billing/overview";
+import { daysBetween } from "@/domain/billing/payment-status";
 import { addMonths, periodOf } from "@/domain/billing/period";
 import {
   type DayAmount,
   electricityByMonth,
-  incomeByDay,
+  loadIncome,
   monthSchedule,
+  sumByContract,
   sumByMonth,
 } from "@/domain/billing/statistics";
-import { loadContracts } from "@/domain/contracts/queries";
-import { contractsToRenew } from "@/domain/contracts/terms";
+import {
+  type ContractSummary,
+  loadContracts,
+} from "@/domain/contracts/queries";
+import { contractsToRenew, stayLength } from "@/domain/contracts/terms";
 import { listRooms } from "@/domain/rooms/service";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -39,7 +44,7 @@ export async function loadDashboard(db: Database, day: string) {
       listRooms(db, { archived: false }),
       loadContracts(db),
       listInvoices(db, "all", period),
-      incomeByDay(db),
+      loadIncome(db),
       electricityByMonth(db),
       monthSchedule(db, day),
       contractsToBill(db, period),
@@ -59,6 +64,18 @@ export async function loadDashboard(db: Database, day: string) {
 
   const isRenting = ({ startDate, endedOn }: (typeof contracts)[number]) =>
     startDate <= day && (endedOn === null || endedOn > day);
+  /** The money each contract brought in from that day on, the most first. */
+  const incomeSince = (from: string) => {
+    const sums = sumByContract(income, from);
+    return contracts
+      .map((contract) => ({
+        ...labelOf(contract),
+        renting: isRenting(contract),
+        amount: sums.get(contract.id) ?? 0,
+      }))
+      .filter(({ renting, amount }) => renting || amount !== 0)
+      .sort((a, b) => b.amount - a.amount);
+  };
   const unpaid = invoices.filter(({ due }) => due > 0);
   const rentedRooms = new Set(
     contracts.filter(isRenting).map(({ roomId }) => roomId),
@@ -83,6 +100,23 @@ export async function loadDashboard(db: Database, day: string) {
       days: recentDays(income, day),
       months: incomeByMonth,
     },
+    /** For the same ranges as the income itself. */
+    incomeByContract: {
+      days: incomeSince(startsByDay[0].date),
+      6: incomeSince(`${addMonths(period, -5)}-01`),
+      12: incomeSince(`${addMonths(period, -11)}-01`),
+      all: incomeSince(""),
+    },
+    /** Who lives here now, the longest stay first. */
+    stays: contracts
+      .filter(isRenting)
+      .sort((a, b) => a.startDate.localeCompare(b.startDate))
+      .map((contract) => ({
+        ...labelOf(contract),
+        startDate: contract.startDate,
+        length: stayLength(contract.startDate, day),
+        totalDays: daysBetween(contract.startDate, day),
+      })),
     moves: {
       days: startsByDay.map(({ date, amount }, index) => ({
         date,
@@ -109,6 +143,15 @@ export async function loadDashboard(db: Database, day: string) {
 }
 
 export type Dashboard = Awaited<ReturnType<typeof loadDashboard>>;
+
+/** The room and who signed, to name a contract in a chart. */
+function labelOf(contract: ContractSummary) {
+  return {
+    contractId: contract.id,
+    roomNumber: contract.roomNumber,
+    tenantName: contract.tenants[0]?.fullName ?? null,
+  };
+}
 
 function once(date: string): DayAmount {
   return { date, amount: 1 };

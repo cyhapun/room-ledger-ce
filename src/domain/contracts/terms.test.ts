@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { contractsToRenew, isPastEnd, renewedEnd, usualEnd } from "./terms";
+import {
+  contractsToRenew,
+  isPastEnd,
+  renewedEnd,
+  stayLength,
+  usualEnd,
+} from "./terms";
 
 describe("usualEnd", () => {
   it.each([
@@ -59,5 +65,19 @@ describe("contractsToRenew", () => {
       "2026-10-24",
       "2024-05-13",
     ]);
+  });
+});
+
+describe("stayLength", () => {
+  it.each([
+    ["2026-12-28", "2026-12-28", 0, 0],
+    ["2026-12-01", "2026-12-28", 0, 27],
+    ["2026-11-28", "2026-12-28", 1, 0],
+    ["2026-11-29", "2026-12-28", 0, 29],
+    ["2024-05-19", "2026-12-28", 31, 9],
+    // A month without a 31st ends on its last day.
+    ["2027-01-31", "2027-02-28", 1, 0],
+  ])("from %s to %s is %i months and %i days", (start, day, months, days) => {
+    expect(stayLength(start, day)).toEqual({ months, days });
   });
 });

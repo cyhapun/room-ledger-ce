@@ -4,6 +4,8 @@ import {
   CalendarClock,
   CircleCheck,
   Clock,
+  HandCoins,
+  Hourglass,
   type LucideIcon,
   TrendingUp,
   TriangleAlert,
@@ -13,6 +15,7 @@ import {
 import Link from "next/link";
 import { useState } from "react";
 import { AreaChart } from "@/components/charts/area-chart";
+import { BarList } from "@/components/charts/bar-list";
 import { ColumnChart } from "@/components/charts/column-chart";
 import type { ChartPoint } from "@/components/charts/frame";
 import { RoomTag } from "@/components/list-parts";
@@ -141,6 +144,98 @@ export function IncomePanel({ income }: { income: Dashboard["income"] }) {
         series={[{ name: "Đã thu", color: GREEN }]}
         format={formatMoney}
         formatTick={formatShortMoney}
+      />
+    </Panel>
+  );
+}
+
+/** How many bars are shown until the rest is asked for. */
+const LISTED_BARS = 6;
+
+function barLabel({
+  contractId,
+  roomNumber,
+  tenantName,
+}: {
+  contractId: string;
+  roomNumber: string;
+  tenantName: string | null;
+}) {
+  return {
+    key: contractId,
+    href: `/contracts/${contractId}`,
+    label: `P.${roomNumber} · ${tenantName ?? "Chưa rõ khách thuê"}`,
+  };
+}
+
+export function IncomeByRoomPanel({
+  income,
+}: {
+  income: Dashboard["incomeByContract"];
+}) {
+  const [range, setRange] = useState<Range>("6");
+  return (
+    <Panel
+      icon={HandCoins}
+      title="Doanh thu theo phòng"
+      description="Tiền đã thu, theo người đứng tên hợp đồng"
+      ranges={ALL_RANGES}
+      range={range}
+      onRange={setRange}
+    >
+      {income[range].length === 0 && (
+        <p className="py-8 text-center text-muted-foreground">
+          Chưa có hợp đồng nào.
+        </p>
+      )}
+      <BarList
+        bars={income[range].map((contract) => ({
+          ...barLabel(contract),
+          note: contract.renting ? undefined : "đã trả phòng",
+          value: contract.amount,
+          text: formatMoney(contract.amount),
+        }))}
+        color={GREEN}
+        limit={LISTED_BARS}
+      />
+    </Panel>
+  );
+}
+
+function formatStay({ months, days }: { months: number; days: number }) {
+  if (months === 0) {
+    return `${days} ngày`;
+  }
+  const years = Math.floor(months / 12);
+  return [
+    years > 0 && `${years} năm`,
+    months % 12 > 0 && `${months % 12} tháng`,
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+export function StaysPanel({ stays }: { stays: Dashboard["stays"] }) {
+  return (
+    <Panel
+      icon={Hourglass}
+      title="Ở lâu nhất"
+      description="Khách đang thuê, tính từ ngày bắt đầu hợp đồng"
+    >
+      {stays.length === 0 && (
+        <p className="py-8 text-center text-muted-foreground">
+          Chưa có khách đang thuê.
+        </p>
+      )}
+      <BarList
+        bars={stays.map((stay) => ({
+          ...barLabel(stay),
+          note: `từ ${formatDate(stay.startDate)}`,
+          value: stay.totalDays,
+          text: formatStay(stay.length),
+        }))}
+        color={BLUE}
+        limit={LISTED_BARS}
       />
     </Panel>
   );
@@ -371,24 +466,15 @@ export function ElectricityPanel({
               Chưa có số điện.
             </p>
           ) : (
-            <ol className="space-y-3">
-              {top.map(({ roomId, roomNumber, usage }) => (
-                <li key={roomId}>
-                  <p className="flex justify-between gap-2">
-                    <span className="font-semibold">Phòng {roomNumber}</span>
-                    <span className="tabular-nums">{formatKwh(usage)}</span>
-                  </p>
-                  <span
-                    aria-hidden
-                    className="mt-1 block h-2 rounded-r"
-                    style={{
-                      width: `${(usage / Math.max(top[0].usage, 1)) * 100}%`,
-                      background: AMBER,
-                    }}
-                  />
-                </li>
-              ))}
-            </ol>
+            <BarList
+              bars={top.map(({ roomId, roomNumber, usage }) => ({
+                key: roomId,
+                label: `Phòng ${roomNumber}`,
+                value: usage,
+                text: formatKwh(usage),
+              }))}
+              color={AMBER}
+            />
           )}
         </div>
       </div>

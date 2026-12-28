@@ -63,6 +63,19 @@ describe("loadDashboard", () => {
       { period: "2027-05", starts: 1, ends: 0 },
       { period: "2027-06", starts: 0, ends: 1 },
     ]);
+    const label = { roomNumber: expect.any(String), tenantName: "An" };
+    expect(shown.incomeByContract.days).toEqual([
+      { ...label, contractId: current.id, renting: true, amount: 500_000 },
+    ]);
+    expect(shown.stays).toEqual([
+      {
+        ...label,
+        contractId: current.id,
+        startDate: "2027-05-20",
+        length: { months: 1, days: 0 },
+        totalDays: 31,
+      },
+    ]);
     expect(shown.moves.days.find(({ ends }) => ends > 0)?.date).toBe(
       "2027-06-10",
     );

@@ -19,9 +19,11 @@ import { cn } from "@/lib/utils";
 import { ContractsToRenew } from "./contracts/contracts-to-renew";
 import {
   ElectricityPanel,
+  IncomeByRoomPanel,
   IncomePanel,
   MovesPanel,
   SchedulePanel,
+  StaysPanel,
 } from "./dashboard-charts";
 import { CollectButton } from "./invoices/collect-button";
 import { invoiceTitle } from "./invoices/labels";
@@ -190,6 +192,8 @@ export default async function DashboardPage() {
       <div className="grid gap-5 xl:grid-cols-2">
         <IncomePanel income={income} />
         <MovesPanel moves={shown.moves} />
+        <IncomeByRoomPanel income={shown.incomeByContract} />
+        <StaysPanel stays={shown.stays} />
       </div>
       <ElectricityPanel electricity={shown.electricity} />
       <SchedulePanel
