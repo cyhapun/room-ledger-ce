@@ -1,4 +1,4 @@
-# Rental Management v2
+# Room Ledger
 
 A rewrite of `rental_management`, an app for running a rental house: rooms, tenants, contracts, meter readings, invoices and payments. The interface is in Vietnamese.
 
