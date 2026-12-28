@@ -22,8 +22,9 @@ export async function recordPayment(
   db: Database,
   actor: Actor,
   input: z.input<typeof paymentSchema>,
+  expectedDue?: number,
 ): Promise<{ id: string }> {
-  return saveMovement(db, actor, paymentSchema.parse(input), 1);
+  return saveMovement(db, actor, paymentSchema.parse(input), 1, expectedDue);
 }
 
 /** Records money given back to the tenant after a settlement. */
@@ -31,8 +32,9 @@ export async function recordRefund(
   db: Database,
   actor: Actor,
   input: z.input<typeof paymentSchema>,
+  expectedDue?: number,
 ): Promise<{ id: string }> {
-  return saveMovement(db, actor, paymentSchema.parse(input), -1);
+  return saveMovement(db, actor, paymentSchema.parse(input), -1, expectedDue);
 }
 
 async function saveMovement(
@@ -40,6 +42,7 @@ async function saveMovement(
   actor: Actor,
   input: z.output<typeof paymentSchema>,
   direction: 1 | -1,
+  expectedDue?: number,
 ): Promise<{ id: string }> {
   const { invoiceId, idempotencyKey } = input;
   const amount = input.amount * direction;
@@ -68,6 +71,11 @@ async function saveMovement(
     const invoice = await getInvoice(tx, invoiceId);
     if (invoice.voidedAt) {
       throw new BusinessRuleError("Hóa đơn đã bị hủy");
+    }
+    if (expectedDue !== undefined && invoice.due !== expectedDue) {
+      throw new BusinessRuleError(
+        "Số tiền còn lại đã thay đổi. Hãy tải lại trang và kiểm tra giao dịch trước khi ghi tiền.",
+      );
     }
     const open = Math.max(invoice.due * direction, 0);
     if (input.amount > open) {

@@ -45,10 +45,10 @@ const paymentForm = z.object({
 
 const reasonForm = z.object({ reason: requiredText(500) });
 
-/** Money in from the tenant, or back to them when `refund` is true. */
+/** The balance shown on the form determines the direction of payment. */
 export async function savePayment(
   invoiceId: string,
-  refund: boolean,
+  expectedDue: number,
   _state: FormState,
   formData: FormData,
 ): Promise<FormState> {
@@ -57,11 +57,13 @@ export async function savePayment(
     const { paidOn, ...values } = paymentForm.parse(
       Object.fromEntries(formData),
     );
+    const refund = expectedDue < 0;
     const record = refund ? recordRefund : recordPayment;
     await record(
       getDatabase(),
       { id: user.id, source: "ui" },
       { ...values, invoiceId, paidAt: noon(paidOn) },
+      expectedDue,
     );
     return finish(
       `/invoices/${invoiceId}`,
@@ -86,6 +88,7 @@ export async function collectAll(
         method: method.parse(formData.get("method")),
         paidAt: noon(today()),
       },
+      payment.amount,
     );
     await leaveNotice(`Đã thu ${formatMoney(payment.amount)}`);
     refresh();

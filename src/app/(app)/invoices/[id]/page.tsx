@@ -153,7 +153,7 @@ export default async function InvoicePage({
               <CardContent>
                 <PaymentForm
                   key={payments.length}
-                  action={savePayment.bind(null, invoice.id, invoice.due < 0)}
+                  action={savePayment.bind(null, invoice.id, invoice.due)}
                   amount={Math.abs(invoice.due)}
                   refund={invoice.due < 0}
                   day={today()}
