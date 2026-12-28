@@ -48,6 +48,20 @@ async function validInput() {
 }
 
 describe("createContract", () => {
+  it("only accepts an initial index that billing can read", async () => {
+    const input = await validInput();
+    await expect(
+      createContract(db, actor, { ...input, startMeterIndex: 100_000_000 }),
+    ).rejects.toThrow();
+    const { id } = await createContract(db, actor, {
+      ...input,
+      startMeterIndex: 99_999_999,
+    });
+    await expect(
+      updateContract(db, actor, id, { ...input, startMeterIndex: 100_000_000 }),
+    ).rejects.toThrow();
+  });
+
   it("names the first tenant on invoices", async () => {
     const input = await validInput();
     // Would come first by name.

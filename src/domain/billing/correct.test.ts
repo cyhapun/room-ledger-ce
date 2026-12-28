@@ -4,7 +4,7 @@ import type { Database } from "@/db/client";
 import { auditLog, contracts, meterReadings, tariffs } from "@/db/schema";
 import { createTestDatabase } from "@/db/testing";
 import { correctInvoice } from "./correct";
-import { issueMonthlyInvoice } from "./invoices";
+import { issueMonthlyInvoice, voidInvoice } from "./invoices";
 import { recordPayment, recordRefund, reversePayment } from "./payments";
 import { contractInvoices, getInvoice } from "./queries";
 import { settleContract } from "./settlement";
@@ -42,6 +42,35 @@ async function incomeByDay() {
 }
 
 describe("correctInvoice", () => {
+  it("does not replace an invoice when another tab collected money", async () => {
+    const { id } = await billedJune();
+    await recordPayment(db, actor, payment(id, 400000));
+    const change = { invoiceId: id, currentIndex: 1050 };
+    await expect(correctInvoice(db, actor, change, 0)).rejects.toThrow(
+      "đã thay đổi",
+    );
+    expect(await getInvoice(db, id)).toMatchObject({
+      paid: 400000,
+      voidedAt: null,
+    });
+    await correctInvoice(db, actor, change, 400000);
+  });
+
+  it("requires reversal of active payments even when a refund offsets the full amount", async () => {
+    const contract = await addContract(db);
+    const original = await issueMonthlyInvoice(db, actor, {
+      contractId: contract.id,
+      period: "2027-05",
+    });
+    await recordPayment(db, actor, payment(original.id, 2000000));
+    const { id } = await correct(original.id, { rent: 0 });
+    await recordRefund(db, actor, payment(id, 2000000));
+    await expect(
+      voidInvoice(db, actor, { invoiceId: id, reason: "Nhầm" }),
+    ).rejects.toThrow("hoàn tác");
+    expect((await getInvoice(db, id)).voidedAt).toBeNull();
+  });
+
   it("replaces the invoice and keeps the payments and their days", async () => {
     const { contractId, id } = await billedJune();
     await recordPayment(db, actor, {

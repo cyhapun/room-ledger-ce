@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "@/db/client";
@@ -62,13 +63,21 @@ async function prepareSettlement(
 
   const existing = await contractInvoices(db, contract.id);
   const lastPeriod = lastRentPeriod(contract.startDate, input.endedOn);
-  const lastBilled =
-    existing.filter((invoice) => invoice.kind === "monthly").at(-1)?.period ??
-    addMonths(periodOf(contract.startDate), -1);
+  const monthly = existing.filter((invoice) => invoice.kind === "monthly");
+  const start = periodOf(contract.startDate);
+  const lastBilled = monthly.at(-1)?.period ?? addMonths(start, -1);
+  // The legacy app did not record every month. Keep its historical gaps
+  // out of the warning, but report gaps left by voids in the new app.
+  const firstKnown = contract.legacyId
+    ? (monthly.findLast((invoice) => invoice.legacyId)?.period ??
+      monthly[0]?.period ??
+      start)
+    : start;
+  const billed = new Set(monthly.map((invoice) => invoice.period));
   const unbilledRentPeriods = Array.from(
-    { length: Math.max(monthsBetween(lastBilled, lastPeriod), 0) },
-    (_, index) => addMonths(lastBilled, index + 1),
-  );
+    { length: Math.max(monthsBetween(firstKnown, lastPeriod) + 1, 0) },
+    (_, index) => addMonths(firstKnown, index),
+  ).filter((period) => !billed.has(period));
   // An invoice holds the water of the month before, and the first one none.
   const firstMonthWithoutWater = [
     lastBilled,
@@ -113,11 +122,17 @@ async function prepareSettlement(
   };
 }
 
+export type SettlementPreview = Omit<
+  Awaited<ReturnType<typeof previewSettlement>>,
+  "debts"
+>;
+
 /** Ends a contract. No existing invoice is changed. */
 export async function settleContract(
   db: Database,
   actor: Actor,
   input: z.input<typeof settlementSchema>,
+  expectedPreview?: SettlementPreview,
 ): Promise<{ id: string }> {
   const parsed = settlementSchema.parse(input);
   const { contractId, endedOn, note } = parsed;
@@ -133,7 +148,16 @@ export async function settleContract(
       )
       .orderBy(asc(invoices.id))
       .for("update");
-    const settlement = await prepareSettlement(tx, contract, parsed);
+    const { debts, ...settlement } = await prepareSettlement(
+      tx,
+      contract,
+      parsed,
+    );
+    if (expectedPreview && !isDeepStrictEqual(expectedPreview, settlement)) {
+      throw new BusinessRuleError(
+        "Thông tin thanh lý đã thay đổi. Hãy xem trước lại trước khi xác nhận.",
+      );
+    }
 
     const invoice = await saveInvoice(tx, actor, {
       contract,
@@ -143,9 +167,9 @@ export async function settleContract(
       reading: settlement.reading,
       note,
     });
-    if (settlement.debts.length > 0) {
+    if (debts.length > 0) {
       await tx.insert(payments).values(
-        settlement.debts.map((debt) => ({
+        debts.map((debt) => ({
           invoiceId: debt.id,
           amount: debt.due,
           method: "settlement" as const,

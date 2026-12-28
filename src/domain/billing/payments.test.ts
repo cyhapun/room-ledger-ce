@@ -22,6 +22,34 @@ async function addInvoice() {
 }
 
 describe("payments", () => {
+  it("does not report success for a retry with different payment details", async () => {
+    const input = payment(await addInvoice(), 500000);
+    await recordPayment(db, actor, input);
+    for (const change of [
+      { method: "transfer" as const },
+      { paidAt: new Date("2027-06-21") },
+      { note: "Khác" },
+    ]) {
+      await expect(
+        recordPayment(db, actor, { ...input, ...change }),
+      ).rejects.toThrow("Mã giao dịch");
+    }
+    expect((await getInvoice(db, input.invoiceId)).payments).toHaveLength(1);
+  });
+
+  it("refuses a stale balance even if the new balance covers the request", async () => {
+    const invoiceId = await addInvoice();
+    const { id } = await recordPayment(db, actor, payment(invoiceId, 500_000));
+    const request = payment(invoiceId, 1_500_000);
+    await reversePayment(db, actor, { paymentId: id, reason: "Nhầm" });
+    await expect(recordPayment(db, actor, request, 1_500_000)).rejects.toThrow(
+      "đã thay đổi",
+    );
+    expect((await getInvoice(db, invoiceId)).due).toBe(2_000_000);
+    const saved = await recordPayment(db, actor, request, 2_000_000);
+    expect(await recordPayment(db, actor, request, 2_000_000)).toEqual(saved);
+  });
+
   it("adds up partial payments", async () => {
     const id = await addInvoice();
     await recordPayment(db, actor, payment(id, 500_000));

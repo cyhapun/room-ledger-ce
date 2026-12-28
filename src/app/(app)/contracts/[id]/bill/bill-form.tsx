@@ -13,44 +13,8 @@ import {
   type MonthToBill,
 } from "@/domain/billing/draft";
 import { formatPeriod } from "@/domain/billing/period";
-import { type ReadingInput, readingSchema } from "@/domain/billing/reading";
-import { BusinessRuleError } from "@/domain/errors";
 import { formatMoney, formatNumber } from "@/lib/format";
-import { parseWholeNumber } from "@/lib/numbers";
-
-/** Undefined until every index is typed. */
-function typedReading(formData: FormData): ReadingInput | undefined {
-  const read = (name: string) =>
-    parseWholeNumber(String(formData.get(name) ?? ""));
-  return readingSchema.safeParse({
-    currentIndex: read("currentIndex"),
-    replacedMeter: formData.has("meterReplaced")
-      ? { finalIndex: read("finalIndex"), newStartIndex: read("newStartIndex") }
-      : undefined,
-  }).data;
-}
-
-function draftOf(
-  month: MonthToBill,
-  formData?: FormData,
-): MonthlyDraft | undefined {
-  if (!month.utilities) {
-    return draftMonthlyInvoice(month);
-  }
-  const reading = formData && typedReading(formData);
-  if (!reading) {
-    return undefined;
-  }
-  try {
-    return draftMonthlyInvoice(month, reading);
-  } catch (error) {
-    // An index that is too low, or half typed. Saving it gives the reason.
-    if (error instanceof BusinessRuleError) {
-      return undefined;
-    }
-    throw error;
-  }
-}
+import { previewInvoice, readReading } from "@/lib/reading-form";
 
 export function BillForm({
   action,
@@ -62,15 +26,21 @@ export function BillForm({
   cancelHref: string;
 }) {
   const [state, formAction, pending] = useActionState(action, {});
-  const [draft, setDraft] = useState(() => draftOf(month));
   const { period, utilities } = month;
+  const [{ draft, error }, setPreview] = useState<{
+    draft?: MonthlyDraft;
+    error?: string;
+  }>(() => (utilities ? {} : previewInvoice(() => draftMonthlyInvoice(month))));
 
   return (
     <form
       action={formAction}
-      onInput={(event) =>
-        setDraft(draftOf(month, new FormData(event.currentTarget)))
-      }
+      onChange={(event) => {
+        const fields = new FormData(event.currentTarget);
+        setPreview(
+          previewInvoice(() => draftMonthlyInvoice(month, readReading(fields))),
+        );
+      }}
       className="space-y-4"
     >
       <p>
@@ -99,14 +69,21 @@ export function BillForm({
             </p>
           </>
         ) : (
-          <p className="text-muted-foreground text-sm">
-            Nhập chỉ số điện mới để xem tổng tiền.
+          <p
+            role="status"
+            className={
+              error
+                ? "text-destructive text-sm"
+                : "text-muted-foreground text-sm"
+            }
+          >
+            {error ?? "Nhập chỉ số điện mới để xem tổng tiền."}
           </p>
         )}
       </section>
       <FormError state={state} />
       <FormActions>
-        <Button type="submit" disabled={pending}>
+        <Button type="submit" disabled={pending || !draft}>
           {pending ? "Đang lưu…" : "Lập hóa đơn"}
         </Button>
         <LinkButton href={cancelHref} variant="outline">
@@ -135,6 +112,8 @@ function UsageCheck({ usage, usual }: { usage: number; usual: number }) {
         <input
           // Another index has to be checked again.
           key={usage}
+          name="confirmedUsage"
+          value={usage}
           type="checkbox"
           required
           className="size-5 accent-primary"

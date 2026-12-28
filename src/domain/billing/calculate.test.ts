@@ -17,6 +17,14 @@ const reading = {
 };
 
 describe("invoice lines", () => {
+  it("rejects a line larger than a database integer before showing it", () => {
+    expect(() =>
+      electricityLine({ ...reading, currentIndex: 99999999 }),
+    ).toThrow("quá lớn");
+    expect(() => waterLine({ months: 3, fee: 1000000000 })).toThrow("quá lớn");
+    expect(waterLine({ months: 2, fee: 1000000000 }).amount).toBe(2000000000);
+  });
+
   it("uses the price on the reading (legacy defect 3)", () => {
     expect(electricityLine(reading)).toMatchObject({
       quantity: 100,

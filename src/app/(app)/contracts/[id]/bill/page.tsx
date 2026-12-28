@@ -31,11 +31,20 @@ export default async function BillPage({
   if (contract.endedOn) {
     redirect(`/contracts/${id}`);
   }
-  const billed = (await contractInvoices(db, id))
-    .filter((invoice) => invoice.kind === "monthly")
-    .map((invoice) => invoice.period);
-  const months = billableMonths(contract, billed, periodOf(today()));
+  const billed = (await contractInvoices(db, id)).filter(
+    (invoice) => invoice.kind === "monthly",
+  );
+  const months = billableMonths(
+    contract,
+    billed.map((invoice) => invoice.period),
+    periodOf(today()),
+  );
   const { period: requested } = await searchParams;
+  // A link from a stale list must never silently switch to a later month.
+  const issued = billed.find((invoice) => invoice.period === requested);
+  if (issued) {
+    redirect(`/invoices/${issued.id}`);
+  }
   const period =
     months.find((month) => month === requested) ??
     months[contract.legacyId ? months.length - 1 : 0];
@@ -83,7 +92,7 @@ export default async function BillPage({
           ) : (
             <BillForm
               key={period}
-              action={billContract.bind(null, id, period)}
+              action={billContract.bind(null, id, month)}
               month={month}
               cancelHref={`/contracts/${id}`}
             />

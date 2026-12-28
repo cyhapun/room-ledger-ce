@@ -3,6 +3,7 @@
 import { refresh } from "next/cache";
 import { z } from "zod";
 import { getDatabase } from "@/db/client";
+import { MAX_METER_INDEX } from "@/domain/billing/reading";
 import { addPhoto, removePhoto } from "@/domain/contracts/photos";
 import {
   addOccupant,
@@ -53,7 +54,7 @@ const termsForm = z.object({
 const startForm = z.object({
   roomId: z.uuid("Cần chọn phòng"),
   startDate: z.iso.date(DATE_ERROR),
-  startMeterIndex: wholeNumber(),
+  startMeterIndex: wholeNumber(MAX_METER_INDEX),
 });
 
 /** Fields named `newTenants.<row>.<field>`, by row. */

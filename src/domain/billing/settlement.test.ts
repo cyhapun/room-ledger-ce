@@ -34,6 +34,26 @@ const leave = (contractId: string, endedOn = "2027-06-19") => ({
 });
 
 describe("settleContract", () => {
+  it("requires another preview if the debt changed before confirmation", async () => {
+    const { id: contractId } = await addContract(db);
+    const may = await issueMonthlyInvoice(db, actor, {
+      contractId,
+      period: "2027-05",
+    });
+    const input = leave(contractId);
+    const { debts: _, ...preview } = await previewSettlement(db, input);
+    await recordPayment(db, actor, payment(may.id, 400000));
+    await expect(settleContract(db, actor, input, preview)).rejects.toThrow(
+      "xem trước",
+    );
+    expect(await getInvoice(db, may.id)).toMatchObject({
+      due: 1600000,
+      movedToSettlement: 0,
+    });
+    const { debts: _updated, ...fresh } = await previewSettlement(db, input);
+    await settleContract(db, actor, input, fresh);
+  });
+
   it("leaves the paid invoice alone (legacy defect 1)", async () => {
     const { contractId, mayId } = await addPaidContract();
     const before = await getInvoice(db, mayId);
@@ -141,6 +161,29 @@ describe("settleContract", () => {
     });
     expect(await waterMonths("2027-06-20")).toBeUndefined();
     expect(await waterMonths("2027-06-21")).toBe(1);
+  });
+
+  it("warns about a voided month even if a later month is billed", async () => {
+    const { contractId } = await addPaidContract();
+    const june = await issueMonthlyInvoice(db, actor, {
+      contractId,
+      period: "2027-06",
+      reading: { currentIndex: 1030 },
+    });
+    await issueMonthlyInvoice(db, actor, {
+      contractId,
+      period: "2027-07",
+      reading: { currentIndex: 1060 },
+    });
+    await voidInvoice(db, actor, { invoiceId: june.id, reason: "Nhầm" });
+    const preview = await previewSettlement(
+      db,
+      leave(contractId, "2027-07-31"),
+    );
+    expect(preview.unbilledRentPeriods).toEqual(["2027-06"]);
+    expect(preview.lines.filter((line) => line.kind === "debt")).toHaveLength(
+      1,
+    );
   });
 
   it("reports an early end and months without a rent invoice", async () => {

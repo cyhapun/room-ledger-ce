@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "@/db/client";
@@ -40,6 +41,7 @@ export const monthlyInvoiceSchema = z.object({
   period: z.string().regex(PERIOD_PATTERN),
   /** Left out for the first month only: nothing has been used yet. */
   reading: readingSchema.optional(),
+  confirmedUsage: z.int().nonnegative().optional(),
 });
 
 type Contract = typeof contracts.$inferSelect;
@@ -49,6 +51,7 @@ export async function issueMonthlyInvoice(
   db: Database,
   actor: Actor,
   input: z.input<typeof monthlyInvoiceSchema>,
+  expectedMonth?: MonthToBill,
 ): Promise<{ id: string }> {
   const { contractId, ...request } = monthlyInvoiceSchema.parse(input);
 
@@ -58,7 +61,7 @@ export async function issueMonthlyInvoice(
       contract,
       period: request.period,
       kind: "monthly",
-      ...(await prepareMonthlyInvoice(tx, contract, request)),
+      ...(await prepareMonthlyInvoice(tx, contract, request, expectedMonth)),
     });
   });
 }
@@ -67,6 +70,7 @@ async function prepareMonthlyInvoice(
   db: Database,
   contract: Contract,
   input: Omit<z.output<typeof monthlyInvoiceSchema>, "contractId">,
+  expectedMonth?: MonthToBill,
 ): Promise<{ lines: InvoiceLine[]; reading?: MeterReading }> {
   const { period, reading } = input;
   if (contract.endedOn) {
@@ -75,11 +79,19 @@ async function prepareMonthlyInvoice(
   await assertCanIssue(db, contract, period);
 
   const month = await describeMonth(db, contract, period);
-  const { lines, reading: measured } = draftMonthlyInvoice(month, reading);
-  const { next } = await neighbors(db, contract, period);
-  if (measured && next && next.previousIndex !== measured.currentIndex) {
+  if (expectedMonth && !isDeepStrictEqual(expectedMonth, month)) {
     throw new BusinessRuleError(
-      `Chỉ số mới phải là ${next.previousIndex} để khớp với tháng ${formatPeriod(next.period)}`,
+      "Giá hoặc chỉ số điện đã thay đổi. Hãy tải lại trang và kiểm tra hóa đơn.",
+    );
+  }
+  const {
+    lines,
+    reading: measured,
+    unusual,
+  } = draftMonthlyInvoice(month, reading);
+  if (unusual && input.confirmedUsage !== unusual.usage) {
+    throw new BusinessRuleError(
+      "Điện dùng cao bất thường. Hãy kiểm tra lại chỉ số và xác nhận trước khi lập hóa đơn.",
     );
   }
   return { lines, reading: measured };
@@ -106,7 +118,11 @@ export async function describeMonth(
     return { rent: contract.rent, period, utilities: null };
   }
   const usedIn = addMonths(period, -1);
-  const { previousIndex, readings } = await neighbors(db, contract, period);
+  const { previousIndex, readings, next } = await neighbors(
+    db,
+    contract,
+    period,
+  );
   const { electricityPrice, waterFee } = await findTariff(
     db,
     contract.roomId,
@@ -118,6 +134,9 @@ export async function describeMonth(
     utilities: {
       usedIn,
       previousIndex,
+      ...(next
+        ? { next: { previousIndex: next.previousIndex, period: next.period } }
+        : {}),
       electricityPrice,
       waterFee,
       usualUsage: usualUsage(
@@ -236,6 +255,18 @@ export async function saveInvoice(
   return invoice;
 }
 
+/** A refund can offset an entire payment without reversing it. */
+export function activePayments<
+  T extends { id: string; reversesPaymentId: string | null },
+>(entries: T[]) {
+  const reversed = new Set(
+    entries.map(({ reversesPaymentId }) => reversesPaymentId),
+  );
+  return entries.filter(
+    ({ id, reversesPaymentId }) => !reversesPaymentId && !reversed.has(id),
+  );
+}
+
 export const voidInvoiceSchema = z.object({
   invoiceId: z.uuid(),
   reason: z.string().trim().min(1).max(500),
@@ -270,7 +301,7 @@ export async function voidInvoice(
         "Hợp đồng đã thanh lý. Cần hủy thanh lý trước",
       );
     }
-    if (invoice.paid !== 0 || invoice.movedToSettlement !== 0) {
+    if (activePayments(invoice.payments).length > 0) {
       throw new BusinessRuleError(
         "Hóa đơn đã có giao dịch tiền. Cần hoàn tác các giao dịch trước",
       );

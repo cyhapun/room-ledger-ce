@@ -20,6 +20,7 @@ import {
   wholeNumber,
 } from "@/lib/forms";
 import { finish, leaveNotice } from "@/lib/notice";
+import { readCorrection } from "@/lib/reading-form";
 
 const method = z.enum(["transfer", "cash", "other"]);
 
@@ -37,17 +38,17 @@ const paymentForm = z.object({
   note: z
     .string()
     .trim()
-    .max(500)
+    .max(500, "Tối đa 500 ký tự")
     .transform((text) => text || undefined),
   idempotencyKey: z.uuid(),
 });
 
 const reasonForm = z.object({ reason: requiredText(500) });
 
-/** Money in from the tenant, or back to them when `refund` is true. */
+/** The balance shown on the form determines the direction of payment. */
 export async function savePayment(
   invoiceId: string,
-  refund: boolean,
+  expectedDue: number,
   _state: FormState,
   formData: FormData,
 ): Promise<FormState> {
@@ -56,11 +57,13 @@ export async function savePayment(
     const { paidOn, ...values } = paymentForm.parse(
       Object.fromEntries(formData),
     );
+    const refund = expectedDue < 0;
     const record = refund ? recordRefund : recordPayment;
     await record(
       getDatabase(),
       { id: user.id, source: "ui" },
       { ...values, invoiceId, paidAt: noon(paidOn) },
+      expectedDue,
     );
     return finish(
       `/invoices/${invoiceId}`,
@@ -85,6 +88,7 @@ export async function collectAll(
         method: method.parse(formData.get("method")),
         paidAt: noon(today()),
       },
+      payment.amount,
     );
     await leaveNotice(`Đã thu ${formatMoney(payment.amount)}`);
     refresh();
@@ -110,13 +114,9 @@ export async function undoPayment(
   });
 }
 
-const correctionForm = z.object({
-  rent: wholeNumber().optional(),
-  currentIndex: wholeNumber(99_999_999).optional(),
-});
-
 export async function saveCorrection(
   invoiceId: string,
+  expectedPaid: number,
   _state: FormState,
   formData: FormData,
 ): Promise<FormState> {
@@ -125,7 +125,8 @@ export async function saveCorrection(
     const { id } = await correctInvoice(
       getDatabase(),
       { id: user.id, source: "ui" },
-      { ...correctionForm.parse(Object.fromEntries(formData)), invoiceId },
+      { ...readCorrection(formData), invoiceId },
+      expectedPaid,
     );
     return finish(`/invoices/${id}`, "Đã sửa hóa đơn");
   });
