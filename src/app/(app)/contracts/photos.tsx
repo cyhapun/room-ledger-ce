@@ -59,7 +59,7 @@ export function Photos({
           );
         })}
       </ul>
-      <AddPhotoButton contractId={contractId} />
+      <AddPhotoButton contractId={contractId} count={photos.length} />
     </div>
   );
 }

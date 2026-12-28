@@ -7,9 +7,10 @@ import { lockContract } from "@/domain/billing/queries";
 import { BusinessRuleError } from "@/domain/errors";
 import type { Vault } from "@/lib/vault";
 
-export const MAX_PHOTOS = 20;
-/** Less than what `next.config.ts` lets through. */
-const MAX_BYTES = 2_500_000;
+import { MAX_BYTES, MAX_PHOTOS } from "./photo-limits";
+
+export { MAX_PHOTOS } from "./photo-limits";
+
 const JPEG_START = Buffer.from([0xff, 0xd8, 0xff]);
 
 const shown = (contractId: string) =>
