@@ -11,6 +11,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { getDatabase } from "@/db/client";
+import { debtByContract } from "@/domain/billing/overview";
 import {
   type ContractSummary,
   listContracts,
@@ -27,6 +28,14 @@ const FILTERS = [
 
 function names(contract: ContractSummary) {
   return contract.tenants.map(({ fullName }) => fullName).join(", ");
+}
+
+function Debt({ amount }: { amount?: number }) {
+  return (
+    amount !== undefined && (
+      <p className="font-semibold">Còn nợ {formatMoney(amount)}</p>
+    )
+  );
 }
 
 function OpenLink({ contract }: { contract: ContractSummary }) {
@@ -48,9 +57,10 @@ export default async function ContractsPage({
   const user = await requireUser();
   const { status } = await searchParams;
   const filter = status === "ended" ? "ended" : "active";
-  const contracts = await listContracts(getDatabase(), {
-    ended: filter === "ended",
-  });
+  const [contracts, debts] = await Promise.all([
+    listContracts(getDatabase(), { ended: filter === "ended" }),
+    debtByContract(getDatabase()),
+  ]);
   const day = today();
 
   return (
@@ -74,6 +84,7 @@ export default async function ContractsPage({
                   </h2>
                   <ContractStatus contract={contract} day={day} />
                   <p>{names(contract)}</p>
+                  <Debt amount={debts.get(contract.id)} />
                   <div className="flex items-end justify-between gap-2">
                     <p className="text-muted-foreground text-sm">
                       Tiền thuê {formatMoney(contract.rent)}
@@ -95,6 +106,7 @@ export default async function ContractsPage({
                   <TableHead>Tình trạng</TableHead>
                   <TableHead>Bắt đầu</TableHead>
                   <TableHead className="text-right">Tiền thuê</TableHead>
+                  <TableHead className="text-right">Còn nợ</TableHead>
                   <TableHead>
                     <span className="sr-only">Thao tác</span>
                   </TableHead>
@@ -115,6 +127,10 @@ export default async function ContractsPage({
                     <TableCell>{formatDate(contract.startDate)}</TableCell>
                     <TableCell className="text-right tabular-nums">
                       {formatMoney(contract.rent)}
+                    </TableCell>
+                    <TableCell className="text-right font-semibold tabular-nums">
+                      {debts.has(contract.id) &&
+                        formatMoney(debts.get(contract.id) ?? 0)}
                     </TableCell>
                     <TableCell className="text-right">
                       <OpenLink contract={contract} />

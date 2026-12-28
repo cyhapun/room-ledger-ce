@@ -4,10 +4,12 @@ import { LinkButton } from "@/components/link-button";
 import { PageHeader } from "@/components/page-header";
 import { Card, CardContent } from "@/components/ui/card";
 import { getDatabase } from "@/db/client";
+import { contractInvoices } from "@/domain/billing/queries";
 import { findContract } from "@/domain/contracts/service";
 import { canWrite, requireUser } from "@/lib/auth/session";
 import { today } from "@/lib/dates";
 import { formatDate, formatMoney, formatNumber } from "@/lib/format";
+import { InvoiceBadges, invoiceTitle } from "../../invoices/labels";
 import { ContractStatus } from "../status";
 
 export default async function ContractPage({
@@ -18,6 +20,7 @@ export default async function ContractPage({
   if (!contract) {
     notFound();
   }
+  const invoices = await contractInvoices(getDatabase(), contract.id);
   const facts = [
     { label: "Tiền thuê", value: `${formatMoney(contract.rent)}/tháng` },
     { label: "Tiền cọc", value: formatMoney(contract.deposit) },
@@ -37,9 +40,17 @@ export default async function ContractPage({
     <>
       <PageHeader title={`Hợp đồng phòng ${contract.roomNumber}`}>
         {canWrite(user) && !contract.endedOn && (
-          <LinkButton href={`/contracts/${contract.id}/edit`} variant="outline">
-            Sửa
-          </LinkButton>
+          <>
+            <LinkButton
+              href={`/contracts/${contract.id}/edit`}
+              variant="outline"
+            >
+              Sửa
+            </LinkButton>
+            <LinkButton href={`/contracts/${contract.id}/bill`}>
+              Lập hóa đơn
+            </LinkButton>
+          </>
         )}
       </PageHeader>
       <ContractStatus contract={contract} day={today()} />
@@ -73,6 +84,29 @@ export default async function ContractPage({
           </div>
         </CardContent>
       </Card>
+      <h2 className="font-semibold text-lg">Hóa đơn</h2>
+      {invoices.length === 0 ? (
+        <p className="text-muted-foreground">Chưa có hóa đơn.</p>
+      ) : (
+        <ul className="divide-y rounded-xl border bg-card">
+          {invoices.toReversed().map((invoice) => (
+            <li key={invoice.id}>
+              <Link
+                href={`/invoices/${invoice.id}`}
+                className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 hover:bg-muted"
+              >
+                <span className="font-medium">{invoiceTitle(invoice)}</span>
+                <span className="flex flex-wrap items-center gap-3">
+                  <InvoiceBadges invoice={invoice} />
+                  <span className="tabular-nums">
+                    {formatMoney(invoice.total)}
+                  </span>
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
     </>
   );
 }
