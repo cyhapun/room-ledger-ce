@@ -10,6 +10,14 @@ A web app for running a rental house, on phones and computers. The interface is 
 
 The app is not deployed yet. An AI chatbot that prepares drafts for the owner to confirm is planned and not built.
 
+## Local preview on macOS
+
+With Node.js 26 and the project dependencies installed, double-click `Khoi-dong-Room-Ledger.command` in Finder. Keep it in the repository root. On first launch, enter a new password for `admin` twice in Terminal (10–128 characters). Input stays hidden. Open the file again to retry an interrupted setup or reopen the running app.
+
+The launcher opens the default browser at `http://127.0.0.1:3000`. Keep Terminal open and press Control+C there to stop. If another service uses port 3000, stop that service before retrying.
+
+Use synthetic records only. The launcher keeps its own database and encryption keys together under `.data/preview/`. It applies migrations to that database on startup. It does not use the development database described below. Keep the entire preview directory private and intact.
+
 ## Development
 
 Requires Node.js 26. The local database is PostgreSQL embedded in Node, so nothing else needs to be installed.
