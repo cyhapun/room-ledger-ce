@@ -16,7 +16,8 @@
     "db:dev": "pglite-server --db=./.data/postgres --port=5433 --extensions=btree_gist --max-connections=10",
     "create-admin": "tsx --env-file-if-exists=.env.local scripts/create-admin.ts",
     "backup-legacy": "tsx --env-file-if-exists=.env.local scripts/backup-legacy.ts",
-    "import-legacy": "tsx --env-file-if-exists=.env.local scripts/import-legacy.ts"
+    "import-legacy": "tsx --env-file-if-exists=.env.local scripts/import-legacy.ts",
+    "check-legacy": "tsx --env-file-if-exists=.env.local scripts/check-legacy.ts"
   },
   "dependencies": {
     "@base-ui/react": "1.10.0",
