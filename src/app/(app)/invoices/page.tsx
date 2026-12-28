@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
   BellRing,
   Eye,
@@ -28,6 +29,7 @@ import { today } from "@/lib/dates";
 import { formatDate, formatMoney } from "@/lib/format";
 import { matches, searchText } from "@/lib/search";
 import { cn } from "@/lib/utils";
+import { CollectButton } from "./collect-button";
 import { InvoiceBadges, invoiceTitle } from "./labels";
 
 const FILTERS = [
@@ -112,11 +114,22 @@ function Actions({
       <ActionLink href={href} icon={Eye} label="Xem" subject={subject} />
       {!invoice.voidedAt && (
         <>
-          {editable && invoice.due !== 0 && (
+          {editable && invoice.due > 0 && (
+            <CollectButton
+              payment={{
+                invoiceId: invoice.id,
+                amount: invoice.due,
+                idempotencyKey: randomUUID(),
+              }}
+              roomNumber={invoice.contract.roomNumber}
+              title={invoiceTitle(invoice)}
+            />
+          )}
+          {editable && invoice.due < 0 && (
             <ActionLink
               href={`${href}#payment`}
               icon={HandCoins}
-              label={invoice.due > 0 ? "Thu tiền" : "Trả tiền"}
+              label="Trả tiền"
               subject={subject}
               tone="yellow"
             />

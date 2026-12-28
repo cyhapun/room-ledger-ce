@@ -1,5 +1,6 @@
 "use server";
 
+import { refresh } from "next/cache";
 import { z } from "zod";
 import { getDatabase } from "@/db/client";
 import { voidInvoice } from "@/domain/billing/invoices";
@@ -17,11 +18,18 @@ import {
   submitForm,
   wholeNumber,
 } from "@/lib/forms";
-import { finish } from "@/lib/notice";
+import { finish, leaveNotice } from "@/lib/notice";
+
+const method = z.enum(["transfer", "cash", "other"]);
+
+/** Only the day is known, so the time is noon. */
+function noon(day: string) {
+  return new Date(`${day}T12:00:00+07:00`);
+}
 
 const paymentForm = z.object({
   amount: wholeNumber().refine((value) => value > 0, "Cần nhập số tiền"),
-  method: z.enum(["transfer", "cash", "other"]),
+  method,
   paidOn: z.iso
     .date("Cần chọn ngày")
     .refine((date) => date <= today(), "Ngày này chưa tới"),
@@ -51,12 +59,35 @@ export async function savePayment(
     await record(
       getDatabase(),
       { id: user.id, source: "ui" },
-      { ...values, invoiceId, paidAt: new Date(`${paidOn}T12:00:00+07:00`) },
+      { ...values, invoiceId, paidAt: noon(paidOn) },
     );
     return finish(
       `/invoices/${invoiceId}`,
       `${refund ? "Đã ghi trả khách" : "Đã thu"} ${formatMoney(values.amount)}`,
     );
+  });
+}
+
+/** Everything still owed, received today. The list stays where it is. */
+export async function collectAll(
+  payment: { invoiceId: string; amount: number; idempotencyKey: string },
+  _state: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  return submitForm(formData, async () => {
+    const user = await requirePermission("records:write");
+    await recordPayment(
+      getDatabase(),
+      { id: user.id, source: "ui" },
+      {
+        ...payment,
+        method: method.parse(formData.get("method")),
+        paidAt: noon(today()),
+      },
+    );
+    await leaveNotice(`Đã thu ${formatMoney(payment.amount)}`);
+    refresh();
+    return {};
   });
 }
 
