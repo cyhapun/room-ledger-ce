@@ -29,11 +29,19 @@ export async function loadIncome(db: Database): Promise<Income[]> {
       const owed = invoice.total + deposit;
       add(invoice.issuedAt, Math.max(Math.min(deposit, owed), 0));
     }
-    if (deposit > 0 && invoice.total < 0) {
-      continue;
-    }
-    for (const { method, paidAt, amount } of invoice.payments) {
-      if (method !== "settlement") {
+    // A refund can include unused rent in addition to the deposit. Only
+    // the part paid out beyond the deposit reduces income, even in installments.
+    let returned = 0;
+    for (const { method, paidAt, amount } of invoice.payments.toSorted(
+      (a, b) => a.paidAt.getTime() - b.paidAt.getTime(),
+    )) {
+      if (method === "settlement") continue;
+      if (deposit > 0 && invoice.total < 0) {
+        const before = Math.max(0, returned - deposit);
+        returned -= amount;
+        const change = before - Math.max(0, returned - deposit);
+        if (change !== 0) add(paidAt, change);
+      } else {
         add(paidAt, amount);
       }
     }
