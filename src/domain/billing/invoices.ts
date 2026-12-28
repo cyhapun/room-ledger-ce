@@ -11,13 +11,12 @@ import {
 import { type Actor, recordAudit } from "@/domain/audit/log";
 import { BusinessRuleError } from "@/domain/errors";
 import {
-  electricityLine,
   type InvoiceLine,
   invoiceTotal,
   type MeterReading,
-  rentLine,
-  waterLine,
+  usageOf,
 } from "./calculate";
+import { draftMonthlyInvoice, type MonthToBill } from "./draft";
 import {
   addMonths,
   formatPeriod,
@@ -33,7 +32,7 @@ import {
   lockContract,
   lockInvoice,
 } from "./queries";
-import { buildReading, readingSchema } from "./reading";
+import { readingSchema, usualUsage } from "./reading";
 
 export const monthlyInvoiceSchema = z.object({
   contractId: z.uuid(),
@@ -44,23 +43,6 @@ export const monthlyInvoiceSchema = z.object({
 });
 
 type Contract = typeof contracts.$inferSelect;
-
-/** What the invoice would hold, for the owner to check before issuing it. */
-export async function previewMonthlyInvoice(
-  db: Database,
-  input: z.input<typeof monthlyInvoiceSchema>,
-) {
-  const { contractId, ...request } = monthlyInvoiceSchema.parse(input);
-  const [contract] = await db
-    .select()
-    .from(contracts)
-    .where(eq(contracts.id, contractId));
-  if (!contract) {
-    throw new BusinessRuleError("Không tìm thấy hợp đồng");
-  }
-  const prepared = await prepareMonthlyInvoice(db, contract, request);
-  return { ...prepared, total: invoiceTotal(prepared.lines) };
-}
 
 /** Bills a month of rent and the utilities used in the month before. */
 export async function issueMonthlyInvoice(
@@ -92,36 +74,14 @@ async function prepareMonthlyInvoice(
   }
   await assertCanIssue(db, contract, period);
 
-  const lines = [rentLine(contract.rent, period)];
-  if (period === periodOf(contract.startDate)) {
-    if (reading) {
-      throw new BusinessRuleError(
-        "Hóa đơn tháng đầu chỉ có tiền phòng. Điện nước được tính vào tháng sau",
-      );
-    }
-    return { lines };
-  }
-
-  if (!reading) {
-    throw new BusinessRuleError("Cần nhập chỉ số điện");
-  }
-  const usedIn = addMonths(period, -1);
-  const tariff = await findTariff(db, contract.roomId, usedIn);
-  const { previousIndex, next } = await neighbors(db, contract, period);
-  if (next && next.previousIndex !== reading.currentIndex) {
+  const month = await describeMonth(db, contract, period);
+  const { lines, reading: measured } = draftMonthlyInvoice(month, reading);
+  const { next } = await neighbors(db, contract, period);
+  if (measured && next && next.previousIndex !== measured.currentIndex) {
     throw new BusinessRuleError(
       `Chỉ số mới phải là ${next.previousIndex} để khớp với tháng ${formatPeriod(next.period)}`,
     );
   }
-  const measured = buildReading(
-    reading,
-    previousIndex,
-    tariff.electricityPrice,
-  );
-  lines.push(
-    electricityLine(measured, usedIn),
-    waterLine({ months: 1, fee: tariff.waterFee }, usedIn),
-  );
   return { lines, reading: measured };
 }
 
@@ -130,23 +90,42 @@ async function neighbors(db: Database, contract: Contract, period: string) {
   const readings = await contractReadings(db, contract.id);
   const previous = readings.filter((other) => other.period < period).at(-1);
   return {
+    readings,
     previousIndex: previous?.currentIndex ?? contract.startMeterIndex,
     next: readings.find((other) => other.period > period),
   };
 }
 
-/** What the form for one month needs. */
+/** What the invoice of one month is calculated from. */
 export async function describeMonth(
   db: Database,
   contract: Contract,
   period: string,
-) {
-  const { previousIndex } = await neighbors(db, contract, period);
+): Promise<MonthToBill> {
+  if (period === periodOf(contract.startDate)) {
+    return { rent: contract.rent, period, utilities: null };
+  }
+  const usedIn = addMonths(period, -1);
+  const { previousIndex, readings } = await neighbors(db, contract, period);
+  const { electricityPrice, waterFee } = await findTariff(
+    db,
+    contract.roomId,
+    usedIn,
+  );
   return {
-    /** Null for the first month, which has no utilities. */
-    usedIn:
-      period === periodOf(contract.startDate) ? null : addMonths(period, -1),
-    previousIndex,
+    rent: contract.rent,
+    period,
+    utilities: {
+      usedIn,
+      previousIndex,
+      electricityPrice,
+      waterFee,
+      usualUsage: usualUsage(
+        readings
+          .filter((reading) => reading.period < period && !reading.needsReview)
+          .map(usageOf),
+      ),
+    },
   };
 }
 

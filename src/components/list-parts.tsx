@@ -60,13 +60,38 @@ const TONES = {
   red: "bg-red-100 text-red-700 hover:bg-red-200",
 };
 
+/** The look of an action of a row, for a link and for a button. */
+export function actionStyle(tone: keyof typeof TONES) {
+  return cn(
+    "flex size-10 items-center justify-center gap-1.5 rounded-lg transition-transform hover:-translate-y-0.5 in-data-[slot=table]:max-xl:h-auto in-data-[slot=table]:max-xl:min-h-10 in-data-[slot=table]:max-xl:w-auto in-data-[slot=table]:max-xl:flex-1 xl:size-9",
+    TONES[tone],
+  );
+}
+
+export function ActionContent({
+  icon: Icon,
+  label,
+}: {
+  icon: LucideIcon;
+  label: string;
+}) {
+  return (
+    <>
+      <Icon className="size-4.5 shrink-0" aria-hidden />
+      <span className="hidden font-semibold text-xs in-data-[slot=table]:max-xl:inline">
+        {label}
+      </span>
+    </>
+  );
+}
+
 /**
  * What can be done with a row: a square with an icon in a table, and a button
  * with a label in a card.
  */
 export function ActionLink({
   href,
-  icon: Icon,
+  icon,
   label,
   shortLabel = label,
   subject,
@@ -86,15 +111,9 @@ export function ActionLink({
       href={href}
       title={label}
       aria-label={`${label} ${subject}`}
-      className={cn(
-        "flex size-10 items-center justify-center gap-1.5 rounded-lg transition-transform hover:-translate-y-0.5 in-data-[slot=table]:max-xl:h-auto in-data-[slot=table]:max-xl:min-h-10 in-data-[slot=table]:max-xl:w-auto in-data-[slot=table]:max-xl:flex-1 xl:size-9",
-        TONES[tone],
-      )}
+      className={actionStyle(tone)}
     >
-      <Icon className="size-4.5 shrink-0" aria-hidden />
-      <span className="hidden font-semibold text-xs in-data-[slot=table]:max-xl:inline">
-        {shortLabel}
-      </span>
+      <ActionContent icon={icon} label={shortLabel} />
     </Link>
   );
 }

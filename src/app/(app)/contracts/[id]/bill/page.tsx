@@ -1,4 +1,5 @@
 import { ReceiptText } from "lucide-react";
+import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { LinkButton } from "@/components/link-button";
 import { PageHeader } from "@/components/page-header";
@@ -8,6 +9,7 @@ import { billableMonths, describeMonth } from "@/domain/billing/invoices";
 import { formatPeriod, periodOf } from "@/domain/billing/period";
 import { contractInvoices } from "@/domain/billing/queries";
 import { findContract } from "@/domain/contracts/service";
+import { BusinessRuleError } from "@/domain/errors";
 import { canWrite, requireUser } from "@/lib/auth/session";
 import { today } from "@/lib/dates";
 import { billContract } from "./actions";
@@ -37,7 +39,14 @@ export default async function BillPage({
   const period =
     months.find((month) => month === requested) ??
     months[contract.legacyId ? months.length - 1 : 0];
-  const month = await describeMonth(db, contract, period);
+  const month = await describeMonth(db, contract, period).catch(
+    (error: unknown) => {
+      if (error instanceof BusinessRuleError) {
+        return error.message;
+      }
+      throw error;
+    },
+  );
 
   return (
     <div className="mx-auto max-w-2xl space-y-5">
@@ -64,13 +73,21 @@ export default async function BillPage({
       )}
       <Card>
         <CardContent>
-          <BillForm
-            key={period}
-            action={billContract.bind(null, id, period)}
-            period={period}
-            month={month}
-            cancelHref={`/contracts/${id}`}
-          />
+          {typeof month === "string" ? (
+            <p>
+              {month}.{" "}
+              <Link href="/prices" className="text-primary underline">
+                Nhập giá điện nước
+              </Link>
+            </p>
+          ) : (
+            <BillForm
+              key={period}
+              action={billContract.bind(null, id, period)}
+              month={month}
+              cancelHref={`/contracts/${id}`}
+            />
+          )}
         </CardContent>
       </Card>
     </div>
