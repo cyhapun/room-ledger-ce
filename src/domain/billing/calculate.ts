@@ -135,8 +135,7 @@ export function invoiceBalance(
 }
 
 export function settlementLines(input: {
-  reading: MeterReading;
-  water: { months: number; fee: number };
+  utilities: readonly InvoiceLine[];
   charges: readonly { description: string; amount: number }[];
   /** Unpaid invoices of the contract. */
   debts: readonly { period: string; amount: number }[];
@@ -144,10 +143,7 @@ export function settlementLines(input: {
   extraRefund: number;
   deposit: number;
 }): InvoiceLine[] {
-  const lines = [electricityLine(input.reading)];
-  if (input.water.months > 0) {
-    lines.push(waterLine(input.water));
-  }
+  const lines = [...input.utilities];
   for (const { description, amount } of input.charges) {
     assertWholeNumber(amount, description);
     lines.push(line("other", description, 1, amount));

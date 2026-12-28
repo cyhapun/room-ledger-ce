@@ -5,7 +5,6 @@ import {
   eq,
   inArray,
   isNull,
-  lte,
   or,
   type SQL,
   sql,
@@ -21,7 +20,7 @@ import {
 } from "@/db/schema";
 import { BusinessRuleError } from "@/domain/errors";
 import { invoiceBalance, invoiceTotal } from "./calculate";
-import { firstDayOf, formatPeriod } from "./period";
+import { rateFor } from "./settlement-utilities";
 
 /** Locks the contract, so that its invoices change one request at a time. */
 export async function lockContract(tx: Database, contractId: string) {
@@ -50,23 +49,19 @@ export async function lockInvoice(tx: Database, invoiceId: string) {
 
 /** The prices on the first day of the month. A room price comes first. */
 export async function findTariff(db: Database, roomId: string, period: string) {
-  const [tariff] = await db
-    .select()
+  return rateFor(await roomRates(db, roomId), period);
+}
+
+export function roomRates(db: Database, roomId: string) {
+  return db
+    .select({
+      effectiveFrom: tariffs.effectiveFrom,
+      electricityPrice: tariffs.electricityPrice,
+      waterFee: tariffs.waterFee,
+    })
     .from(tariffs)
-    .where(
-      and(
-        or(eq(tariffs.roomId, roomId), isNull(tariffs.roomId)),
-        lte(tariffs.effectiveFrom, firstDayOf(period)),
-      ),
-    )
-    .orderBy(sql`${tariffs.roomId} IS NULL`, desc(tariffs.effectiveFrom))
-    .limit(1);
-  if (!tariff) {
-    throw new BusinessRuleError(
-      `Chưa có giá điện nước áp dụng từ ngày 01/${formatPeriod(period)}`,
-    );
-  }
-  return tariff;
+    .where(or(eq(tariffs.roomId, roomId), isNull(tariffs.roomId)))
+    .orderBy(sql`${tariffs.roomId} IS NULL`, desc(tariffs.effectiveFrom));
 }
 
 export async function contractReadings(db: Database, contractId: string) {
@@ -155,11 +150,27 @@ export async function outstandingDebt(
   contractId: string,
   exceptInvoiceId?: string,
 ) {
-  const unpaid = (await contractInvoices(db, contractId)).filter(
-    (invoice) => invoice.due > 0 && invoice.id !== exceptInvoiceId,
+  const others = (await contractInvoices(db, contractId)).filter(
+    (invoice) => invoice.id !== exceptInvoiceId,
   );
+  const unpaid = others.filter((invoice) => invoice.due > 0);
   return {
     total: unpaid.reduce((sum, invoice) => sum + invoice.due, 0),
     invoices: unpaid,
+    refunds: openRefunds(others),
   };
+}
+
+export function openRefunds(
+  bills: Awaited<ReturnType<typeof contractInvoices>>,
+) {
+  return bills
+    .filter(
+      (bill) => bill.kind === "monthly" && bill.due < 0 && !bill.needsReview,
+    )
+    .map((bill) => ({
+      invoiceId: bill.id,
+      period: bill.period,
+      amount: -bill.due,
+    }));
 }

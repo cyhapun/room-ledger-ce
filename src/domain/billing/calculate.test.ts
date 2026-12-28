@@ -89,8 +89,10 @@ describe("invoiceBalance", () => {
 
 describe("settlement", () => {
   const input = {
-    reading,
-    water: { months: 1, fee: 50_000 },
+    utilities: [
+      electricityLine(reading),
+      waterLine({ months: 1, fee: 50_000 }),
+    ],
     charges: [{ description: "Sửa khóa", amount: 100_000 }],
     debts: [{ period: "2027-05", amount: 200_000 }],
     extraRefund: 0,
@@ -130,8 +132,7 @@ describe("settlement", () => {
 
   it("leaves out empty lines", () => {
     const lines = settlementLines({
-      reading,
-      water: { months: 0, fee: 50_000 },
+      utilities: [electricityLine(reading)],
       charges: [],
       debts: [],
       extraRefund: 0,

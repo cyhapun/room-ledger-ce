@@ -150,6 +150,8 @@ export async function reversePayment(
     if (
       invoice.kind === "monthly" &&
       !invoice.needsReview &&
+      (original.amount > 0 ||
+        (await getInvoice(tx, invoice.id)).movedToSettlement !== 0) &&
       (await hasSettlement(tx, invoice.contractId))
     ) {
       throw new BusinessRuleError(

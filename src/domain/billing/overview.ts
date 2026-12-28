@@ -38,7 +38,14 @@ export async function findInvoice(db: Database, id: string) {
     invoice.kind === "monthly" &&
     !invoice.needsReview &&
     (await hasSettlement(db, contract.id));
-  return { ...invoice, contract, reading, otherDebt: debt.total, settled };
+  return {
+    ...invoice,
+    contract,
+    reading,
+    otherDebt: debt.total,
+    otherRefunds: debt.refunds,
+    settled,
+  };
 }
 
 export type InvoiceFilter = "open" | "month" | "all" | "void";

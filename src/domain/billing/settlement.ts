@@ -7,20 +7,28 @@ import { type Actor, recordAudit } from "@/domain/audit/log";
 import { BusinessRuleError } from "@/domain/errors";
 import { settlementLines, settlementSummary } from "./calculate";
 import { saveInvoice } from "./invoices";
-import { addMonths, lastRentPeriod, monthsBetween, periodOf } from "./period";
+import { PERIOD_PATTERN, periodOf } from "./period";
 import {
   contractInvoices,
-  findTariff,
-  lastIndex,
+  contractReadings,
   lockContract,
+  openRefunds,
+  roomRates,
 } from "./queries";
-import { amount, buildReading, readingSchema } from "./reading";
+import { amount, readingSchema } from "./reading";
+import {
+  electricityChoice,
+  settlementUtilities,
+  type UtilityBasis,
+} from "./settlement-utilities";
 
 export const settlementSchema = z.object({
   contractId: z.uuid(),
   /** The tenant's last day. */
   endedOn: z.iso.date(),
   reading: readingSchema,
+  electricity: electricityChoice.optional(),
+  waterPeriods: z.array(z.string().regex(PERIOD_PATTERN)).optional(),
   /** Months of water to charge. Left out: the months not billed yet. */
   waterMonths: z.int().min(0).max(120).optional(),
   /** What the tenant owes besides utilities and unpaid invoices. */
@@ -37,6 +45,7 @@ export const settlementSchema = z.object({
 export async function previewSettlement(
   db: Database,
   input: z.input<typeof settlementSchema>,
+  expectedBasis?: UtilityBasis,
 ) {
   const parsed = settlementSchema.parse(input);
   const [contract] = await db
@@ -46,13 +55,40 @@ export async function previewSettlement(
   if (!contract) {
     throw new BusinessRuleError("Không tìm thấy hợp đồng");
   }
-  return prepareSettlement(db, contract, parsed);
+  return prepareSettlement(db, contract, parsed, expectedBasis);
+}
+
+/** The client gets just periods, prices and the last reading. Always reload on save. */
+export async function utilityBasis(
+  db: Database,
+  contract: typeof contracts.$inferSelect,
+  existing?: Awaited<ReturnType<typeof contractInvoices>>,
+): Promise<UtilityBasis> {
+  const monthly = (
+    existing ?? (await contractInvoices(db, contract.id))
+  ).filter((b) => b.kind === "monthly");
+  const start = periodOf(contract.startDate);
+  const firstKnown = contract.legacyId
+    ? (monthly.findLast((b) => b.legacyId)?.period ??
+      monthly[0]?.period ??
+      start)
+    : start;
+  const last = (await contractReadings(db, contract.id)).at(-1);
+  return {
+    startDate: contract.startDate,
+    firstKnown,
+    billed: monthly.map((b) => b.period),
+    lastReading: last?.period ?? null,
+    previousIndex: last?.currentIndex ?? contract.startMeterIndex,
+    rates: await roomRates(db, contract.roomId),
+  };
 }
 
 async function prepareSettlement(
   db: Database,
   contract: typeof contracts.$inferSelect,
   input: z.output<typeof settlementSchema>,
+  expectedBasis?: UtilityBasis,
 ) {
   if (contract.endedOn) {
     throw new BusinessRuleError("Hợp đồng đã được thanh lý trước đó");
@@ -62,43 +98,18 @@ async function prepareSettlement(
   }
 
   const existing = await contractInvoices(db, contract.id);
-  const lastPeriod = lastRentPeriod(contract.startDate, input.endedOn);
-  const monthly = existing.filter((invoice) => invoice.kind === "monthly");
-  const start = periodOf(contract.startDate);
-  const lastBilled = monthly.at(-1)?.period ?? addMonths(start, -1);
-  // The legacy app did not record every month. Keep its historical gaps
-  // out of the warning, but report gaps left by voids in the new app.
-  const firstKnown = contract.legacyId
-    ? (monthly.findLast((invoice) => invoice.legacyId)?.period ??
-      monthly[0]?.period ??
-      start)
-    : start;
-  const billed = new Set(monthly.map((invoice) => invoice.period));
-  const unbilledRentPeriods = Array.from(
-    { length: Math.max(monthsBetween(firstKnown, lastPeriod) + 1, 0) },
-    (_, index) => addMonths(firstKnown, index),
-  ).filter((period) => !billed.has(period));
-  // An invoice holds the water of the month before, and the first one none.
-  const firstMonthWithoutWater = [
-    lastBilled,
-    periodOf(contract.startDate),
-  ].sort()[1];
-  const waterMonths =
-    input.waterMonths ??
-    Math.max(monthsBetween(firstMonthWithoutWater, lastPeriod) + 1, 0);
-
-  const tariff = await findTariff(db, contract.roomId, lastPeriod);
-  const reading = buildReading(
-    input.reading,
-    await lastIndex(db, contract),
-    tariff.electricityPrice,
-  );
+  const basis = await utilityBasis(db, contract, existing);
+  if (expectedBasis && !isDeepStrictEqual(basis, expectedBasis))
+    throw new BusinessRuleError(
+      "Chỉ số, kỳ thu hoặc giá đã thay đổi. Hãy tải lại trang để kiểm tra.",
+    );
+  const { reading, utilities, unbilledRentPeriods, missingElectricity } =
+    settlementUtilities(basis, input);
   const debts = existing.filter(
     (invoice) => invoice.due > 0 && !invoice.needsReview,
   );
   const lines = settlementLines({
-    reading,
-    water: { months: waterMonths, fee: tariff.waterFee },
+    utilities,
     charges: input.charges,
     debts: debts.map(({ period, due }) => ({ period, amount: due })),
     extraRefund: input.extraRefund,
@@ -109,6 +120,9 @@ async function prepareSettlement(
     reading,
     lines,
     debts,
+    otherRefunds: openRefunds(existing),
+    missingElectricity,
+    endedOn: input.endedOn,
     ...settlementSummary(lines),
     /** The reminder that the tenant leaves before the agreed date. */
     endsEarly:
