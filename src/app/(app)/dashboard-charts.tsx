@@ -102,7 +102,7 @@ function Panel({
                   aria-pressed={value === range}
                   onClick={() => onRange?.(value)}
                   className={cn(
-                    "h-8 whitespace-nowrap rounded-full px-2.5 font-semibold text-muted-foreground text-xs hover:text-primary",
+                    "h-9 whitespace-nowrap rounded-full px-2.5 font-semibold md:h-8 text-muted-foreground text-xs hover:text-primary",
                     value === range && "bg-card text-primary shadow-sm",
                   )}
                 >
@@ -247,7 +247,7 @@ export function SchedulePanel({
       title="Kỳ hạn tháng này"
       description="Số phòng tới hạn thu tiền trong từng ngày. Bấm vào một ngày để xem phòng."
     >
-      <div className="grid gap-5 lg:grid-cols-[2fr_1fr]">
+      <div className="grid gap-5 xl:grid-cols-[2fr_1fr]">
         <ColumnChart
           stacked
           points={points}
@@ -257,7 +257,7 @@ export function SchedulePanel({
           onSelect={(date) => setChosen(date === chosen ? null : date)}
           marker={{ key: today, label: "Hôm nay" }}
         />
-        <div className="min-w-0 rounded-xl border bg-muted p-3">
+        <div className="min-w-0 max-xl:border-t max-xl:pt-4 xl:rounded-xl xl:border xl:bg-muted xl:p-3">
           <div className="mb-2 flex min-h-7 items-center justify-between gap-2">
             <h3 className="font-bold">
               {chosen
@@ -281,7 +281,7 @@ export function SchedulePanel({
                 : "Mọi phòng đã có hóa đơn tháng này."}
             </p>
           ) : (
-            <ul className="max-h-64 space-y-2 overflow-y-auto">
+            <ul className="max-h-96 gap-2 space-y-2 overflow-y-auto sm:max-xl:grid sm:max-xl:grid-cols-2 sm:max-xl:space-y-0 xl:max-h-64">
               {shown.map((room) => {
                 const status = STATUSES.find(
                   ({ value }) => value === room.status,
@@ -296,27 +296,27 @@ export function SchedulePanel({
                     <div className="min-w-0 flex-1">
                       <Link
                         href={`/contracts/${room.contractId}`}
-                        className="block truncate font-semibold hover:text-primary"
+                        className="block font-semibold hover:text-primary"
                       >
                         {room.tenantName ?? "Chưa rõ khách thuê"}
                       </Link>
                       <p
                         className={cn(
-                          "flex items-center gap-1 text-xs",
+                          "flex items-center gap-1 whitespace-nowrap text-xs",
                           status?.tone,
                         )}
                       >
-                        <Icon className="size-3.5" aria-hidden />
+                        <Icon className="size-3.5 shrink-0" aria-hidden />
                         {room.status === "invoiced"
                           ? status?.label
-                          : `${daysLeftText(room.daysLeft)}, ngày ${formatDate(room.dueOn).slice(0, 5)}`}
+                          : `${daysLeftText(room.daysLeft)} (${formatDate(room.dueOn).slice(0, 5)})`}
                       </p>
                     </div>
                     {editable && room.status !== "invoiced" && (
                       <Link
                         href={`/contracts/${room.contractId}/bill?period=${period}`}
                         aria-label={`Lập hóa đơn phòng ${room.roomNumber}`}
-                        className="rounded-full bg-blue-100 px-2.5 py-1.5 font-semibold text-blue-700 text-xs hover:bg-blue-200"
+                        className="shrink-0 rounded-full bg-blue-100 px-3 py-2.5 xl:px-2.5 xl:py-1.5 font-semibold text-blue-700 text-xs hover:bg-blue-200"
                       >
                         Lập HĐ
                       </Link>
@@ -357,7 +357,7 @@ export function ElectricityPanel({
       range={range}
       onRange={setRange}
     >
-      <div className="grid gap-5 lg:grid-cols-[2fr_1fr]">
+      <div className="grid gap-5 xl:grid-cols-[2fr_1fr]">
         <ColumnChart
           points={months.map(({ period, total }) =>
             monthPoint(period, [total]),
@@ -368,7 +368,7 @@ export function ElectricityPanel({
           selected={month?.period}
           onSelect={setChosen}
         />
-        <div className="min-w-0 rounded-xl border bg-muted p-3">
+        <div className="min-w-0 max-xl:border-t max-xl:pt-4 xl:rounded-xl xl:border xl:bg-muted xl:p-3">
           <h3 className="mb-3 font-bold">
             {month
               ? `Dùng nhiều nhất, tháng ${monthPoint(month.period, []).title.slice(6)}`
