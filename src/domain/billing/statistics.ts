@@ -9,19 +9,19 @@ import { addMonths, dueDate, monthsBetween, periodOf } from "./period";
 import { loadInvoices } from "./queries";
 
 export type DayAmount = { date: string; amount: number };
+export type Income = DayAmount & { contractId: string };
 
 /**
- * Money earned on each day in Vietnam. A deposit belongs to the tenant until
+ * Money earned from each contract, with the day in Vietnam. A deposit belongs to the tenant until
  * the settlement: then the part that covers what they owe is earned, and giving
  * back the rest is not a loss.
  */
-export async function incomeByDay(db: Database): Promise<DayAmount[]> {
-  const days = new Map<string, number>();
-  const add = (time: Date, amount: number) => {
-    const date = vietnamDate(time);
-    days.set(date, (days.get(date) ?? 0) + amount);
-  };
+export async function loadIncome(db: Database): Promise<Income[]> {
+  const income: Income[] = [];
   for (const invoice of await loadInvoices(db)) {
+    const { contractId } = invoice;
+    const add = (time: Date, amount: number) =>
+      income.push({ contractId, date: vietnamDate(time), amount });
     const deposit = -invoiceTotal(
       invoice.lines.filter(({ kind }) => kind === "deposit"),
     );
@@ -38,9 +38,21 @@ export async function incomeByDay(db: Database): Promise<DayAmount[]> {
       }
     }
   }
-  return [...days]
-    .map(([date, amount]) => ({ date, amount }))
-    .sort((a, b) => a.date.localeCompare(b.date));
+  return income.sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/** The income of each contract from the given day on. */
+export function sumByContract(
+  income: readonly Income[],
+  from: string,
+): Map<string, number> {
+  const sums = new Map<string, number>();
+  for (const { contractId, date, amount } of income) {
+    if (date >= from) {
+      sums.set(contractId, (sums.get(contractId) ?? 0) + amount);
+    }
+  }
+  return sums;
 }
 
 /** One entry for every month of the range, also for those without amounts. */
