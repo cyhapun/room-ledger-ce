@@ -2,6 +2,7 @@ import {
   FileSignature,
   HandCoins,
   History,
+  Images,
   Pencil,
   ReceiptText,
   Users,
@@ -13,6 +14,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getDatabase } from "@/db/client";
 import { paymentStatuses } from "@/domain/billing/overview";
 import { contractInvoices } from "@/domain/billing/queries";
+import { listPhotos } from "@/domain/contracts/photos";
 import { listRenewals } from "@/domain/contracts/queries";
 import { findContract } from "@/domain/contracts/service";
 import { renewedEnd } from "@/domain/contracts/terms";
@@ -21,6 +23,7 @@ import { today, vietnamDate } from "@/lib/dates";
 import { formatDate, formatMoney, formatNumber } from "@/lib/format";
 import { InvoiceList } from "../../invoices/invoice-list";
 import { People } from "../people";
+import { Photos } from "../photos";
 import { RenewButton } from "../renew-button";
 import { PaymentBadge, TermBadges } from "../status";
 
@@ -137,7 +140,24 @@ export default async function ContractPage({
             <InvoiceList invoices={invoices.toReversed()} />
           </CardContent>
         </Card>
-        <TermHistory contract={contract} renewals={renewals} />
+        <div className="space-y-5">
+          <TermHistory contract={contract} renewals={renewals} />
+          <Card>
+            <CardHeader>
+              <CardTitle>
+                <Images aria-hidden />
+                <h2>Ảnh hợp đồng</h2>
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <Photos
+                contractId={contract.id}
+                photos={await listPhotos(getDatabase(), contract.id)}
+                editable={canWrite(user)}
+              />
+            </CardContent>
+          </Card>
+        </div>
       </div>
     </>
   );

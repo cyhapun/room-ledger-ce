@@ -3,6 +3,7 @@
 import { refresh } from "next/cache";
 import { z } from "zod";
 import { getDatabase } from "@/db/client";
+import { addPhoto, removePhoto } from "@/domain/contracts/photos";
 import {
   addOccupant,
   createContract,
@@ -201,6 +202,46 @@ export async function removePerson(
       tenantId,
     );
     await leaveNotice("Đã ghi là chuyển đi");
+    refresh();
+    return {};
+  });
+}
+
+export async function uploadPhoto(
+  contractId: string,
+  formData: FormData,
+): Promise<FormState> {
+  return submitForm(formData, async () => {
+    const user = await requirePermission("records:write");
+    const photo = z.instanceof(File).parse(formData.get("photo"));
+    await addPhoto(
+      getDatabase(),
+      getVault(),
+      { id: user.id, source: "ui" },
+      contractId,
+      new Uint8Array(await photo.arrayBuffer()),
+    );
+    await leaveNotice("Đã thêm ảnh hợp đồng");
+    refresh();
+    return {};
+  });
+}
+
+export async function takeOffPhoto(
+  contractId: string,
+  photoId: string,
+  _state: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  return submitForm(formData, async () => {
+    const user = await requirePermission("records:write");
+    await removePhoto(
+      getDatabase(),
+      { id: user.id, source: "ui" },
+      contractId,
+      photoId,
+    );
+    await leaveNotice("Đã gỡ ảnh");
     refresh();
     return {};
   });
