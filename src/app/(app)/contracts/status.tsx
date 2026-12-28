@@ -21,9 +21,7 @@ export function ContractStatus({
         <Badge variant="success">Còn hiệu lực</Badge>
       )}
       {!endedOn && plannedEndDate && plannedEndDate < day && (
-        <Badge variant="destructive">
-          Quá hạn từ {formatDate(plannedEndDate)}
-        </Badge>
+        <Badge variant="destructive">Quá hạn</Badge>
       )}
       {needsReview && <Badge variant="destructive">Cần kiểm tra</Badge>}
     </span>
