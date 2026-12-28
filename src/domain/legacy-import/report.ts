@@ -4,7 +4,7 @@ import { PROBLEMS } from "./survey";
 
 /** Markdown for the owner. It holds no names, national IDs or phone numbers. */
 export function formatReport(result: ImportResult): string {
-  const { counts, issues, differences, findings, lastPrices } = result;
+  const { counts, issues, differences, findings, currentPrices } = result;
   const unexplained = differences.filter(({ explained }) => !explained);
   const out = [
     "# Báo cáo chuyển dữ liệu",
@@ -19,7 +19,9 @@ export function formatReport(result: ImportResult): string {
     "| --- | --- |",
     ...counts.map((row) => `| ${row.collection} | ${row.documents} |`),
     "",
-    `Giá gần nhất: điện ${lastPrices.electricity ?? "không rõ"} đ/kWh, nước ${lastPrices.water ?? "không rõ"} đ/phòng.`,
+    currentPrices
+      ? `Giá áp dụng tiếp: điện ${currentPrices.electricity} đ/kWh, nước ${currentPrices.water} đ/phòng. Cần kiểm tra trong mục Bảng giá.`
+      : "Không tìm thấy giá điện trong dữ liệu cũ. Cần nhập trong mục Bảng giá.",
     "",
     `## Khác biệt chưa giải thích được (${unexplained.length})`,
     "",

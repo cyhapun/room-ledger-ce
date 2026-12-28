@@ -7,12 +7,14 @@ import type {
   meterReadings,
   payments,
   rooms,
+  tariffs,
   tenants,
 } from "@/db/schema";
 import { addMonths, PERIOD_PATTERN, periodOf } from "@/domain/billing/period";
 import type { Vault } from "@/lib/vault";
 import { decryptFernet, isFernetToken } from "./fernet";
 import type { Issue } from "./issues";
+import { convertTariffs } from "./tariffs";
 import {
   createdAt,
   firstAmount,
@@ -37,6 +39,7 @@ export type ConvertedData = {
   invoices: Row<typeof invoices>[];
   lines: (typeof invoiceLines.$inferInsert)[];
   payments: (typeof payments.$inferInsert)[];
+  tariffs: (typeof tariffs.$inferInsert)[];
   issues: Issue[];
 };
 
@@ -70,13 +73,17 @@ export function convert(
   flagReadings(readings, billing.invoices, roomIndex, issues);
   setStartIndexes(data, contractIndex.rows, readings, roomIndex, issues);
 
-  return {
+  const converted = {
     rooms: roomIndex.rows,
     tenants: tenantIndex.rows,
     contracts: contractIndex.rows,
     contractTenants: contractIndex.tenants,
     readings,
     ...billing,
+  };
+  return {
+    ...converted,
+    tariffs: convertTariffs(converted, options.legacyWaterFee, issues),
     issues,
   };
 }
@@ -668,7 +675,7 @@ function convertBills(
   { legacyWaterFee }: ConvertOptions,
   issues: Issue[],
 ): Pick<ConvertedData, "invoices" | "lines" | "payments"> {
-  const converted: Pick<ConvertedData, "invoices" | "lines" | "payments"> = {
+  const converted: ReturnType<typeof convertBills> = {
     invoices: [],
     lines: [],
     payments: [],

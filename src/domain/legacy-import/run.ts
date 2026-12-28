@@ -10,6 +10,7 @@ import {
   meterReadings,
   payments,
   rooms,
+  tariffs,
   tenants,
   user,
 } from "@/db/schema";
@@ -28,8 +29,8 @@ export type ImportResult = {
   differences: Difference[];
   /** Data the import did not expect. */
   findings: Finding[];
-  /** Prices last used, for the owner to enter as the first tariff. */
-  lastPrices: { electricity: number | null; water: number | null };
+  /** Prices of the whole house from now on. */
+  currentPrices: { electricity: number; water: number } | null;
 };
 
 /** Undoes the transaction without being an error to the caller. */
@@ -87,6 +88,7 @@ export async function importLegacy(
       await insertAll(tx, invoices, converted.invoices);
       await insertAll(tx, invoiceLines, converted.lines);
       await insertAll(tx, payments, converted.payments);
+      await insertAll(tx, tariffs, converted.tariffs);
 
       const issues = [...converted.issues, ...accounts.issues];
       const differences = await compare(tx, data, issues, {
@@ -106,7 +108,7 @@ export async function importLegacy(
         issues,
         differences,
         findings,
-        lastPrices: lastPrices(converted),
+        currentPrices: currentPrices(converted.tariffs),
       };
       if (!saved) {
         throw new Rollback();
@@ -124,7 +126,7 @@ export async function importLegacy(
 }
 
 async function assertEmpty(tx: Database) {
-  for (const table of [rooms, tenants, contracts, legacyDocuments]) {
+  for (const table of [rooms, tenants, contracts, tariffs, legacyDocuments]) {
     if ((await tx.$count(table)) > 0) {
       throw new Error("The database already has data. Use an empty one");
     }
@@ -143,19 +145,12 @@ async function insertAll<Table extends PgTable>(
   }
 }
 
-function lastPrices({ readings, lines, invoices }: ReturnType<typeof convert>) {
-  const newest = <Row extends { period: string }>(rows: Row[]) =>
-    rows.toSorted((a, b) => a.period.localeCompare(b.period)).at(-1);
-  const periods = new Map(invoices.map(({ id, period }) => [id, period]));
-  const water = newest(
-    lines
-      .filter((line) => line.kind === "water")
-      .map((line) => ({ ...line, period: periods.get(line.invoiceId) ?? "" })),
-  );
-  return {
-    electricity:
-      newest(readings.filter(({ unitPrice }) => unitPrice > 0))?.unitPrice ??
-      null,
-    water: water?.unitPrice ?? null,
-  };
+function currentPrices(rows: ReturnType<typeof convert>["tariffs"]) {
+  const house = rows
+    .filter((row) => !row.roomId)
+    .sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom))
+    .at(-1);
+  return house
+    ? { electricity: house.electricityPrice, water: house.waterFee }
+    : null;
 }

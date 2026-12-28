@@ -67,7 +67,15 @@ describe("a clean backup", () => {
     const result = await run();
     expect(result).toMatchObject({ saved: true, issues: [], differences: [] });
     expect(result.findings).toEqual([]);
-    expect(result.lastPrices).toEqual({ electricity: 3000, water: 50_000 });
+    expect(result.currentPrices).toEqual({ electricity: 3000, water: 50_000 });
+    expect(await db.select().from(tariffs)).toMatchObject([
+      {
+        roomId: null,
+        electricityPrice: 3000,
+        waterFee: 50_000,
+        effectiveFrom: "2026-01-01",
+      },
+    ]);
 
     const [tenant] = await db.select().from(tenants);
     expect(vault.decrypt(tenant.nationalIdEncrypted ?? "")).toBe(
@@ -94,11 +102,6 @@ describe("a clean backup", () => {
   it("can be billed from the last index", async () => {
     await run();
     const [{ id: contractId }] = await db.select().from(contracts);
-    await db.insert(tariffs).values({
-      electricityPrice: 3500,
-      waterFee: 50_000,
-      effectiveFrom: "2026-01-01",
-    });
     const { id } = await issueMonthlyInvoice(db, actor, {
       contractId,
       period: "2026-03",
@@ -430,11 +433,6 @@ describe("meter readings", () => {
   });
 
   async function nextPreviousIndex() {
-    await db.insert(tariffs).values({
-      electricityPrice: 3000,
-      waterFee: 50_000,
-      effectiveFrom: "2026-01-01",
-    });
     const [{ id }] = await db.select().from(contracts);
     const preview = await previewSettlement(db, {
       contractId: id,

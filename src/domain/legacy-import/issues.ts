@@ -17,6 +17,8 @@ export const ISSUES = {
   rebuilt_reading:
     "Lần ghi điện của hóa đơn đã bị xóa, được dựng lại từ hóa đơn",
   reading_differs: "Chỉ số trên hóa đơn khác lần ghi điện của tháng đó",
+  price_of_room:
+    "Giá điện lần ghi cuối của phòng khác giá chung, đã tạo giá riêng cho phòng",
   meter_differs:
     "Chỉ số hiện tại của phòng ở app cũ khác lần ghi cuối cùng của hợp đồng",
   invalid_period: "Tháng của hóa đơn hoặc chỉ số điện không hợp lệ",
