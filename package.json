@@ -13,7 +13,7 @@
     "check": "npm run lint && npm run typecheck && npm run test && npm run build",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node --env-file-if-exists=.env.local node_modules/drizzle-kit/bin.cjs migrate",
-    "db:dev": "pglite-server --db=./.data/postgres --port=5433 --max-connections=10",
+    "db:dev": "pglite-server --db=./.data/postgres --port=5433 --extensions=btree_gist --max-connections=10",
     "create-admin": "tsx --env-file-if-exists=.env.local scripts/create-admin.ts"
   },
   "dependencies": {
