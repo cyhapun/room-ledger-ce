@@ -1,0 +1,43 @@
+import { notFound, redirect } from "next/navigation";
+import { ConfirmButton } from "@/components/form";
+import { PageHeader } from "@/components/page-header";
+import { Card, CardContent } from "@/components/ui/card";
+import { getDatabase } from "@/db/client";
+import { findRoom } from "@/domain/rooms/service";
+import { canWrite, requireUser } from "@/lib/auth/session";
+import { archiveRoom, saveRoom } from "../actions";
+import { RoomForm } from "../room-form";
+
+export default async function RoomPage({ params }: PageProps<"/rooms/[id]">) {
+  if (!canWrite(await requireUser())) {
+    redirect("/rooms");
+  }
+  const room = await findRoom(getDatabase(), (await params).id);
+  if (!room) {
+    notFound();
+  }
+  const archived = room.archivedAt !== null;
+  return (
+    <>
+      <PageHeader title={`Phòng ${room.number}`} />
+      <Card className="max-w-lg">
+        <CardContent>
+          <RoomForm
+            action={saveRoom.bind(null, room.id)}
+            room={{ number: room.number, listPrice: room.listPrice }}
+          />
+        </CardContent>
+      </Card>
+      <ConfirmButton
+        action={archiveRoom.bind(null, room.id, !archived)}
+        label={archived ? "Dùng lại phòng này" : "Ngừng dùng phòng này"}
+        question={
+          archived
+            ? "Đưa phòng trở lại danh sách?"
+            : "Phòng sẽ ẩn khỏi danh sách. Hợp đồng và hóa đơn cũ vẫn được giữ."
+        }
+        confirmLabel={archived ? "Dùng lại" : "Ngừng dùng"}
+      />
+    </>
+  );
+}
