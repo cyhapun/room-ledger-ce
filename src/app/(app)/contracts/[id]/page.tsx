@@ -6,10 +6,8 @@ import {
   ReceiptText,
   Users,
 } from "lucide-react";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { LinkButton } from "@/components/link-button";
-import { Person } from "@/components/list-parts";
 import { PageHeader } from "@/components/page-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getDatabase } from "@/db/client";
@@ -22,6 +20,7 @@ import { canWrite, requireUser } from "@/lib/auth/session";
 import { today, vietnamDate } from "@/lib/dates";
 import { formatDate, formatMoney, formatNumber } from "@/lib/format";
 import { InvoiceList } from "../../invoices/invoice-list";
+import { People } from "../people";
 import { RenewButton } from "../renew-button";
 import { PaymentBadge, TermBadges } from "../status";
 
@@ -121,28 +120,11 @@ export default async function ContractPage({
           <CardHeader>
             <CardTitle>
               <Users aria-hidden />
-              <h2>Khách thuê</h2>
+              <h2>Người ở ({contract.tenants.length})</h2>
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <ul className="space-y-3">
-              {contract.tenants.map((tenant, position) => (
-                <li key={tenant.id}>
-                  <Link
-                    href={`/tenants/${tenant.id}`}
-                    className="block hover:text-primary"
-                  >
-                    <Person name={tenant.fullName}>
-                      {position === 0 && contract.tenants.length > 1 && (
-                        <span className="text-muted-foreground text-xs">
-                          Đứng tên hợp đồng
-                        </span>
-                      )}
-                    </Person>
-                  </Link>
-                </li>
-              ))}
-            </ul>
+            <People contract={contract} editable={canWrite(user)} />
           </CardContent>
         </Card>
       </div>

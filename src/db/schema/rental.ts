@@ -161,6 +161,8 @@ export const contractTenants = pgTable(
       .references(() => tenants.id),
     /** The person named on invoices. */
     isPrimary: boolean().notNull().default(false),
+    /** To the person named on invoices, such as "Mẹ". */
+    relation: text(),
   },
   (table) => [
     primaryKey({ columns: [table.contractId, table.tenantId] }),

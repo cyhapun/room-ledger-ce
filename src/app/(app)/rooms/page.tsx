@@ -35,6 +35,16 @@ function Price({ room }: { room: Room }) {
   );
 }
 
+function Others({ room }: { room: Room }) {
+  return (
+    room.others > 0 && (
+      <span className="block font-normal text-muted-foreground text-xs">
+        và {room.others} người ở cùng
+      </span>
+    )
+  );
+}
+
 const COLUMNS: Column<Room>[] = [
   {
     header: "Phòng",
@@ -48,6 +58,7 @@ const COLUMNS: Column<Room>[] = [
           )}
         >
           {room.tenantName ?? "Chưa có khách"}
+          <Others room={room} />
         </span>
       </span>
     ),
@@ -59,6 +70,7 @@ const COLUMNS: Column<Room>[] = [
       room.tenantName && (
         <span className="whitespace-normal font-semibold">
           {room.tenantName}
+          <Others room={room} />
         </span>
       ),
   },

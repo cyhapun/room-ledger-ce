@@ -64,6 +64,13 @@
       "when": 1798453659638,
       "tag": "0008_contract_renewals",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798453746711,
+      "tag": "0009_occupant_relation",
+      "breakpoints": true
     }
   ]
 }

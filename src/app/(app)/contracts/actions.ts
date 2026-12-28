@@ -4,7 +4,9 @@ import { refresh } from "next/cache";
 import { z } from "zod";
 import { getDatabase } from "@/db/client";
 import {
+  addOccupant,
   createContract,
+  removeOccupant,
   renewContract,
   updateContract,
 } from "@/domain/contracts/service";
@@ -152,6 +154,53 @@ export async function renew(
     await leaveNotice(
       plannedEndDate ? "Đã gia hạn hợp đồng" : "Hợp đồng không hẹn ngày",
     );
+    refresh();
+    return {};
+  });
+}
+
+/** Adds someone new to the room. The page they were added from stays open. */
+export async function addPerson(
+  contractId: string,
+  formData: FormData,
+): Promise<FormState> {
+  return submitForm(formData, async () => {
+    const user = await requirePermission("records:write");
+    const actor = { id: user.id, source: "ui" as const };
+    const values = Object.fromEntries(formData);
+    const person = newTenantForm.parse(values);
+    const { relation } = z
+      .object({ relation: optional(z.string().max(50, "Tối đa 50 ký tự")) })
+      .parse(values);
+    await withNewTenants(
+      getDatabase(),
+      getVault(),
+      actor,
+      [person],
+      (tx, [tenantId]) =>
+        addOccupant(tx, actor, contractId, { tenantId, relation }),
+    );
+    await leaveNotice("Đã thêm người ở");
+    refresh();
+    return {};
+  });
+}
+
+export async function removePerson(
+  contractId: string,
+  tenantId: string,
+  _state: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  return submitForm(formData, async () => {
+    const user = await requirePermission("records:write");
+    await removeOccupant(
+      getDatabase(),
+      { id: user.id, source: "ui" },
+      contractId,
+      tenantId,
+    );
+    await leaveNotice("Đã ghi là chuyển đi");
     refresh();
     return {};
   });
