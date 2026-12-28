@@ -32,7 +32,7 @@ export function Person({
     <div className="flex min-w-0 items-center gap-3 text-left">
       <span
         aria-hidden
-        className="flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-blue-100 font-bold text-primary shadow-sm"
+        className="flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-blue-100 font-bold text-blue-700 shadow-sm"
       >
         {name.charAt(0).toUpperCase()}
       </span>

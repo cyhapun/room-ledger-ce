@@ -9,9 +9,9 @@ export default async function LoginPage() {
   }
   return (
     <main className="flex min-h-dvh items-center justify-center p-4">
-      <div className="w-full max-w-100 overflow-hidden rounded-3xl border border-black/4 bg-card shadow-xl shadow-slate-900/8">
-        <div className="bg-linear-135 from-accent to-white px-8 pt-10 pb-6 text-center">
-          <span className="mx-auto mb-3 flex size-20 items-center justify-center rounded-full bg-white shadow-sm">
+      <div className="w-full max-w-100 overflow-hidden rounded-3xl border border-foreground/4 bg-card shadow-xl shadow-slate-900/8">
+        <div className="bg-linear-135 from-accent to-card px-8 pt-10 pb-6 text-center">
+          <span className="mx-auto mb-3 flex size-20 items-center justify-center rounded-full bg-card shadow-sm">
             <Logo className="size-16" />
           </span>
           <h1 className="font-bold text-2xl">Quản lý nhà trọ</h1>

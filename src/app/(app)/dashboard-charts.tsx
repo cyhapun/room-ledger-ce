@@ -103,7 +103,8 @@ function Panel({
                   onClick={() => onRange?.(value)}
                   className={cn(
                     "h-9 whitespace-nowrap rounded-full px-2.5 font-semibold md:h-8 text-muted-foreground text-xs hover:text-primary",
-                    value === range && "bg-card text-primary shadow-sm",
+                    value === range &&
+                      "bg-card text-primary shadow-sm dark:bg-secondary",
                   )}
                 >
                   {label}

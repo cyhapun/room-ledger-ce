@@ -45,7 +45,7 @@ export function SideNav({ groups }: { groups: NavGroup[] }) {
   return (
     <nav
       aria-label="Menu chính"
-      className="group/side fixed top-17.5 bottom-0 left-0 z-30 hidden w-20 overflow-x-hidden overflow-y-auto border-black/5 border-r bg-card px-3 py-5 transition-[width] duration-150 hover:w-64 hover:shadow-xl has-focus-visible:w-64 has-focus-visible:shadow-xl md:block print:hidden"
+      className="group/side fixed top-17.5 bottom-0 left-0 z-30 hidden w-20 overflow-x-hidden overflow-y-auto border-foreground/5 border-r bg-card px-3 py-5 transition-[width] duration-150 hover:w-64 hover:shadow-xl has-focus-visible:w-64 has-focus-visible:shadow-xl md:block print:hidden"
     >
       {groups.map(({ title, items }) => (
         <div key={title} className="mb-4">
@@ -66,7 +66,7 @@ export function SideNav({ groups }: { groups: NavGroup[] }) {
                 href={item.href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "relative mb-1 flex h-12 items-center gap-4 rounded-xl px-4 font-medium text-muted-foreground hover:bg-black/3 hover:text-foreground",
+                  "relative mb-1 flex h-12 items-center gap-4 rounded-xl px-4 font-medium text-muted-foreground hover:bg-foreground/3 hover:text-foreground",
                   active &&
                     "bg-accent font-semibold text-primary hover:bg-accent hover:text-primary",
                 )}
@@ -100,27 +100,27 @@ export function MobileNav({
     <Dialog.Root open={open} onOpenChange={setOpen}>
       <Dialog.Trigger
         aria-label="Mở menu"
-        className="flex size-10.5 items-center justify-center rounded-xl border border-black/5 bg-card text-primary shadow-sm md:hidden"
+        className="flex size-10.5 items-center justify-center rounded-xl border border-foreground/5 bg-card text-primary shadow-sm md:hidden"
       >
         <Menu className="size-5" aria-hidden />
       </Dialog.Trigger>
       <Dialog.Portal>
         <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/50 transition-opacity data-ending-style:opacity-0 data-starting-style:opacity-0" />
         <Dialog.Popup className="fixed inset-y-0 left-0 z-50 flex w-72 max-w-[80vw] flex-col bg-background shadow-xl outline-none transition-transform data-ending-style:-translate-x-full data-starting-style:-translate-x-full">
-          <div className="flex items-center gap-3 rounded-b-[20px] bg-primary p-5 text-white">
+          <div className="flex items-center gap-3 rounded-b-[20px] bg-primary p-5 text-primary-foreground">
             <span
               aria-hidden
-              className="flex size-11.5 shrink-0 items-center justify-center rounded-[14px] bg-white font-extrabold text-primary text-xl"
+              className="flex size-11.5 shrink-0 items-center justify-center rounded-[14px] bg-card font-extrabold text-primary text-xl"
             >
               {userName.charAt(0).toUpperCase()}
             </span>
             <div className="min-w-0 flex-1">
               <p className="truncate font-bold">{userName}</p>
-              <p className="text-sm text-white/85">{roleLabel}</p>
+              <p className="text-sm text-primary-foreground/85">{roleLabel}</p>
             </div>
             <Dialog.Close
               aria-label="Đóng menu"
-              className="flex size-10 items-center justify-center rounded-full hover:bg-white/15"
+              className="flex size-10 items-center justify-center rounded-full hover:bg-primary-foreground/15"
             >
               <X className="size-5" aria-hidden />
             </Dialog.Close>
@@ -142,15 +142,16 @@ export function MobileNav({
                     onClick={() => setOpen(false)}
                     aria-current={active ? "page" : undefined}
                     className={cn(
-                      "flex items-center gap-3.5 rounded-xl border border-black/4 bg-card px-3 py-2 font-semibold text-muted-foreground text-sm shadow-sm",
+                      "flex items-center gap-3.5 rounded-xl border border-foreground/4 bg-card px-3 py-2 font-semibold text-muted-foreground text-sm shadow-sm",
                       active &&
-                        "bg-primary text-white shadow-[0_8px_20px_rgb(37_99_235/0.25)]",
+                        "bg-primary text-primary-foreground shadow-[0_8px_20px_rgb(37_99_235/0.25)]",
                     )}
                   >
                     <span
                       className={cn(
                         "flex size-9.5 items-center justify-center rounded-[14px] bg-accent text-primary",
-                        active && "bg-white/20 text-white",
+                        active &&
+                          "bg-primary-foreground/20 text-primary-foreground",
                       )}
                     >
                       <Icon className="size-5" aria-hidden />
