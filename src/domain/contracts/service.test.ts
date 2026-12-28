@@ -1,0 +1,139 @@
+import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
+import { beforeAll, describe, expect, it } from "vitest";
+import type { Database } from "@/db/client";
+import { contracts, tenants } from "@/db/schema";
+import { createTestDatabase } from "@/db/testing";
+import { issueMonthlyInvoice } from "@/domain/billing/invoices";
+import { getInvoice } from "@/domain/billing/queries";
+import { actor } from "@/domain/billing/testing";
+import { createRoom, setRoomArchived } from "@/domain/rooms/service";
+import { createContract, findContract, updateContract } from "./service";
+
+let db: Database;
+beforeAll(async () => {
+  db = await createTestDatabase();
+});
+
+async function addTenant(fullName: string, archivedAt?: Date) {
+  const [tenant] = await db
+    .insert(tenants)
+    .values({ fullName, archivedAt })
+    .returning();
+  return tenant.id;
+}
+
+async function validInput() {
+  const room = await createRoom(db, actor, {
+    number: randomUUID(),
+    listPrice: 2_000_000,
+  });
+  return {
+    roomId: room.id,
+    tenantIds: [await addTenant("Người Thuê")],
+    rent: 2_000_000,
+    deposit: 1_000_000,
+    startDate: "2027-05-20",
+    plannedEndDate: null,
+    startMeterIndex: 100,
+  };
+}
+
+describe("createContract", () => {
+  it("names the first tenant on invoices", async () => {
+    const input = await validInput();
+    // Would come first by name.
+    input.tenantIds.push(await addTenant("An"));
+    const { id } = await createContract(db, actor, input);
+    expect(await findContract(db, id)).toMatchObject({
+      rent: 2_000_000,
+      billed: false,
+      tenants: [{ fullName: "Người Thuê" }, { fullName: "An" }],
+    });
+  });
+
+  it("refuses a room that is still rented on the start date", async () => {
+    const input = await validInput();
+    const { id } = await createContract(db, actor, input);
+    const next = { ...input, startDate: "2027-08-01" };
+    await expect(createContract(db, actor, next)).rejects.toThrow("thanh lý");
+    const endOn = (endedOn: string) =>
+      db.update(contracts).set({ endedOn }).where(eq(contracts.id, id));
+    await endOn("2027-08-02");
+    await expect(createContract(db, actor, next)).rejects.toThrow("02/08/2027");
+    await endOn("2027-08-01");
+    await createContract(db, actor, next);
+  });
+
+  it("refuses hidden tenants, unused rooms and reversed dates", async () => {
+    const input = await validInput();
+    const hidden = await addTenant("Đã ẩn", new Date());
+    await expect(
+      createContract(db, actor, { ...input, tenantIds: [hidden] }),
+    ).rejects.toThrow("khách thuê");
+    await expect(
+      createContract(db, actor, { ...input, plannedEndDate: "2027-05-20" }),
+    ).rejects.toThrow("Ngày kết thúc");
+    await setRoomArchived(db, actor, input.roomId, true);
+    await expect(createContract(db, actor, input)).rejects.toThrow("Phòng");
+  });
+});
+
+describe("updateContract", () => {
+  it("applies a new rent to later invoices only", async () => {
+    const input = await validInput();
+    const { id } = await createContract(db, actor, input);
+    const invoice = await issueMonthlyInvoice(db, actor, {
+      contractId: id,
+      period: "2027-05",
+    });
+    const { roomId, startDate, startMeterIndex, ...terms } = input;
+    await updateContract(db, actor, id, { ...terms, rent: 2_500_000 });
+    expect(await findContract(db, id)).toMatchObject({
+      rent: 2_500_000,
+      startMeterIndex,
+      billed: true,
+    });
+    expect((await getInvoice(db, invoice.id)).total).toBe(2_000_000);
+  });
+
+  it("fixes the start once there is an invoice", async () => {
+    const input = await validInput();
+    const { id } = await createContract(db, actor, input);
+    await updateContract(db, actor, id, { ...input, startMeterIndex: 90 });
+    await issueMonthlyInvoice(db, actor, {
+      contractId: id,
+      period: "2027-05",
+    });
+    await expect(
+      updateContract(db, actor, id, { ...input, startMeterIndex: 80 }),
+    ).rejects.toThrow("đã có hóa đơn");
+  });
+
+  it("refuses to move into a rented room or to change an ended contract", async () => {
+    const other = await validInput();
+    await createContract(db, actor, other);
+    const input = await validInput();
+    const { id } = await createContract(db, actor, input);
+    await expect(
+      updateContract(db, actor, id, { ...input, roomId: other.roomId }),
+    ).rejects.toThrow("đang có hợp đồng");
+    await db
+      .update(contracts)
+      .set({ endedOn: "2027-06-01" })
+      .where(eq(contracts.id, id));
+    await expect(updateContract(db, actor, id, input)).rejects.toThrow(
+      "đã kết thúc",
+    );
+  });
+
+  it("keeps a hidden tenant who is already in the contract", async () => {
+    const input = await validInput();
+    const { id } = await createContract(db, actor, input);
+    await db
+      .update(tenants)
+      .set({ archivedAt: new Date() })
+      .where(eq(tenants.id, input.tenantIds[0]));
+    await updateContract(db, actor, id, { ...input, rent: 1 });
+  });
+});

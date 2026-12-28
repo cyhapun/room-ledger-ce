@@ -95,9 +95,11 @@ export function TextField({
 export function SelectField({
   defaultValue,
   options,
+  onChange,
   ...props
 }: FieldProps & {
   defaultValue?: string;
+  onChange?: (value: string) => void;
   options: { value: string; label: string }[];
 }) {
   const { name, label, hint, state } = props;
@@ -110,6 +112,7 @@ export function SelectField({
         key={value}
         {...control}
         defaultValue={value}
+        onChange={(event) => onChange?.(event.target.value)}
         className="w-full"
       >
         {options.map((option) => (

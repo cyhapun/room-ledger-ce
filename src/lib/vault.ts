@@ -5,6 +5,7 @@ import {
   hkdfSync,
   randomBytes,
 } from "node:crypto";
+import { getEnv } from "./env";
 
 const VERSION = "v1";
 const IV_BYTES = 12;
@@ -60,4 +61,12 @@ export function createVault(base64Key: string): Vault {
       return createHmac("sha256", digestKey).update(normalized).digest("hex");
     },
   };
+}
+
+let vault: Vault | undefined;
+
+/** The vault of this app. Scripts and tests create their own. */
+export function getVault(): Vault {
+  vault ??= createVault(getEnv().DATA_ENCRYPTION_KEY);
+  return vault;
 }

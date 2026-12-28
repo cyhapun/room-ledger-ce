@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { BusinessRuleError } from "@/domain/errors";
-import { submitForm, wholeNumber } from "./forms";
+import { optional, submitForm, wholeNumber } from "./forms";
 
 describe("wholeNumber", () => {
   it.each([
@@ -42,5 +42,14 @@ describe("submitForm", () => {
       submitForm(form, () => Promise.reject(error));
     expect((await fail(new BusinessRuleError("Trùng"))).error).toBe("Trùng");
     await expect(fail(new Error("boom"))).rejects.toThrow("boom");
+  });
+});
+
+describe("optional", () => {
+  it("turns an empty field into null and checks the rest", () => {
+    const schema = optional(z.string().regex(/^\d+$/));
+    expect(schema.parse("  ")).toBeNull();
+    expect(schema.parse("12")).toBe("12");
+    expect(schema.safeParse("x").success).toBe(false);
   });
 });
