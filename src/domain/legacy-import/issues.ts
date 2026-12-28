@@ -9,11 +9,15 @@ export const ISSUES = {
   invalid_dates: "Ngày của hợp đồng thiếu hoặc không hợp lệ",
   replaced_contract:
     "Hợp đồng không có ngày kết thúc nhưng phòng đã có hợp đồng mới hơn. Đã lấy ngày bắt đầu của hợp đồng mới làm ngày kết thúc",
+  repeated_contract:
+    "Hợp đồng bị lưu hai lần. Đã giữ bản tạo sau cùng và bỏ bản này",
   overlapping_contract: "Trùng thời gian với hợp đồng khác của cùng phòng",
   rebuilt_contract:
     "Hợp đồng đã bị xóa ở app cũ, được dựng lại từ hóa đơn để không mất hóa đơn",
   invalid_reading: "Chỉ số điện thiếu hoặc giảm so với chỉ số cũ",
   duplicate_reading: "Phòng có nhiều lần ghi điện trong cùng tháng",
+  repeated_reading:
+    "Chỉ số điện bị lưu hai lần trong tháng. Đã bỏ lần thừa này",
   reading_without_contract: "Chỉ số điện không thuộc hợp đồng nào",
   reading_without_invoice: "Đã ghi chỉ số điện nhưng chưa có hóa đơn",
   rebuilt_reading:
@@ -27,6 +31,8 @@ export const ISSUES = {
     "Chỉ số hiện tại của phòng ở app cũ khác lần ghi cuối cùng của hợp đồng",
   invalid_period: "Tháng của hóa đơn hoặc chỉ số điện không hợp lệ",
   duplicate_invoice: "Có nhiều hóa đơn cho cùng hợp đồng và tháng",
+  repeated_invoice:
+    "Hóa đơn bị tạo hai lần trong tháng. Bản trước chưa thu tiền nên đã hủy, bản sau cùng là bản đúng",
   total_differs: "Tổng tiền đã lưu khác tổng các khoản",
   settlement_overwrote_rent:
     "Hóa đơn thanh lý đã ghi đè hóa đơn tiền phòng đã thu",
@@ -67,6 +73,9 @@ export const EXPLAINED_FIELDS: Partial<Record<Issue["code"], string[]>> = {
   // The legacy app shows the contract of a deleted room as ended.
   unknown_room: ["active"],
   replaced_contract: ["endedOn"],
+  // Only the verbatim copy is kept.
+  repeated_contract: ["record"],
+  repeated_reading: ["record"],
   invalid_reading: ["previousIndex", "currentIndex", "usage"],
   invalid_period: ["period"],
   payments_differ: ["paid", "remaining", "status"],

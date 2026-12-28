@@ -1,3 +1,4 @@
+import { ObjectId } from "bson";
 import { sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Database } from "@/db/client";
@@ -282,18 +283,54 @@ describe("invoices", () => {
     ]);
   });
 
-  it("keeps and flags duplicates (legacy defect 2)", async () => {
-    const result = await run({ bills: [bill("bill1"), bill("bill2")] });
+  it("voids the unpaid first of two invoices (legacy defect 2)", async () => {
+    const result = await run({
+      bills: [
+        bill("second", { created_at: new Date("2026-01-10T03:00:05Z") }),
+        bill("first", { created_at: new Date("2026-01-10T03:00:00Z") }),
+      ],
+      electric_readings: [reading("reading1")],
+    });
+    expect(result).toMatchObject({ saved: true, differences: [] });
+    expect(result.issues).toMatchObject([
+      { code: "repeated_invoice", legacyId: hex("first") },
+    ]);
+    expect(await invoiceOf("first")).toMatchObject({
+      voidReason: "Tạo trùng ở app cũ",
+      needsReview: false,
+    });
+    expect(await invoiceOf("second")).toMatchObject({
+      voidedAt: null,
+      needsReview: false,
+    });
+  });
+
+  it("keeps and flags a repeated invoice that has money", async () => {
+    const result = await run({
+      bills: [
+        bill("first", {
+          created_at: new Date("2026-01-10T03:00:00Z"),
+          status: "paid",
+          paid_amount: 2_350_000,
+        }),
+        bill("second", { created_at: new Date("2026-01-10T03:00:05Z") }),
+      ],
+      payments: [payment("payment1", "first", { amount: 2_350_000 })],
+    });
     expect(result.saved).toBe(true);
-    expect(await invoiceOf("bill1")).toMatchObject({ needsReview: true });
-    expect(await invoiceOf("bill2")).toMatchObject({ needsReview: true });
+    for (const name of ["first", "second"]) {
+      expect(await invoiceOf(name)).toMatchObject({
+        voidedAt: null,
+        needsReview: true,
+      });
+    }
     const saved = await db.select().from(legacyIssues);
     expect(saved).toHaveLength(result.issues.length);
     expect(saved).toContainEqual(
       expect.objectContaining({
         code: "duplicate_invoice",
         collection: "bills",
-        legacyId: hex("bill1"),
+        legacyId: hex("first"),
         room: "101",
         period: "2026-01",
         resolvedAt: null,
@@ -301,11 +338,27 @@ describe("invoices", () => {
     );
   });
 
+  it("does not take a settlement for a repeated invoice", async () => {
+    const result = await run({
+      contracts: [contract("contract1", { termination_date: "2026-01-31" })],
+      bills: [bill("bill1"), bill("last", { type: "liquidation" })],
+    });
+    expect(codes(result)).not.toContain("repeated_invoice");
+    expect(await invoiceOf("bill1")).toMatchObject({ voidedAt: null });
+  });
+
   it("keeps the reading of the other invoice when one of two is voided", async () => {
     await run({
       bills: [
-        bill("bill2", { month: "2026-02" }),
-        bill("copy", { month: "2026-02" }),
+        bill("bill2", {
+          month: "2026-02",
+          status: "paid",
+          paid_amount: 2_350_000,
+        }),
+        bill("copy", {
+          month: "2026-02",
+          created_at: new Date("2026-01-10T03:00:05Z"),
+        }),
       ],
     });
     const copy = await invoiceOf("copy");
@@ -393,6 +446,66 @@ describe("rooms, contracts and tenants", () => {
       { startDate: "2026-01-10", endedOn: "2026-06-01", needsReview: false },
       { startDate: "2026-06-01", endedOn: "2026-09-01", needsReview: false },
       { startDate: "2026-09-01", endedOn: null, needsReview: false },
+    ]);
+  });
+
+  it("keeps the last of a contract saved twice, with every invoice", async () => {
+    const second = "677480080000000000000000";
+    const result = await run({
+      contracts: [
+        // Its id says it was created eight seconds later.
+        contract("contract1", { _id: new ObjectId(second) }),
+        contract("contract1"),
+      ],
+    });
+    expect(result.saved).toBe(true);
+    expect(result.issues).toMatchObject([
+      { code: "repeated_contract", legacyId: hex("contract1"), room: "101" },
+    ]);
+    const rows = await db.select().from(contracts);
+    expect(rows).toMatchObject([{ legacyId: second, endedOn: null }]);
+    expect((await invoiceOf("bill2"))?.contractId).toBe(rows[0].id);
+    // The first one is still in the verbatim copies.
+    const copies = await db.select().from(legacyDocuments);
+    expect(copies.map(({ legacyId }) => legacyId)).toContain(hex("contract1"));
+  });
+
+  it("leaves out a reading saved again without usage", async () => {
+    const result = await run({
+      electric_readings: [
+        reading("reading2", { month: "2026-02" }),
+        reading("again", {
+          month: "2026-02",
+          old_index: 1100,
+          usage: 0,
+          total: 0,
+          created_at: new Date("2026-02-10T03:00:02Z"),
+        }),
+      ],
+    });
+    expect(result.saved).toBe(true);
+    expect(result.issues).toMatchObject([
+      { code: "repeated_reading", legacyId: hex("again"), period: "2026-02" },
+    ]);
+    expect(await db.select().from(meterReadings)).toMatchObject([
+      { previousIndex: 1000, currentIndex: 1100, needsReview: false },
+    ]);
+  });
+
+  it("takes the last of two readings from the same index", async () => {
+    const result = await run({
+      electric_readings: [
+        reading("wrong", { month: "2026-02", new_index: 1900, usage: 900 }),
+        reading("reading2", {
+          month: "2026-02",
+          created_at: new Date("2026-02-10T03:05:00Z"),
+        }),
+      ],
+    });
+    expect(result.saved).toBe(true);
+    expect(codes(result)).toEqual(["repeated_reading"]);
+    expect(await db.select().from(meterReadings)).toMatchObject([
+      { currentIndex: 1100, needsReview: false },
     ]);
   });
 
@@ -549,7 +662,10 @@ describe("accounts", () => {
 describe("the report", () => {
   it("lists issues without personal data", async () => {
     const result = await run({
-      bills: [bill("bill1"), bill("bill2")],
+      bills: [
+        bill("bill1", { status: "paid", paid_amount: 2_350_000 }),
+        bill("bill2", { created_at: new Date("2026-01-10T03:00:05Z") }),
+      ],
       tenants: [
         { ...legacyData().tenants[0], full_name: "" },
         { _id: oid("tenant2"), full_name: "Người Khác", cccd: "000000000001" },

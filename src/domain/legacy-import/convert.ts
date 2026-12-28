@@ -15,6 +15,7 @@ import { formatDate, formatMoney, formatNumber } from "@/lib/format";
 import type { Vault } from "@/lib/vault";
 import { decryptFernet, isFernetToken } from "./fernet";
 import type { Issue } from "./issues";
+import { leaveOutRepeats, repeatedInvoices } from "./repeats";
 import { convertTariffs } from "./tariffs";
 import {
   createdAt,
@@ -53,10 +54,11 @@ export type ConvertOptions = {
 
 /** Turns legacy documents into rows. Bad records are kept and reported. */
 export function convert(
-  data: LegacyData,
+  original: LegacyData,
   options: ConvertOptions,
 ): ConvertedData {
   const issues: Issue[] = [];
+  const data = leaveOutRepeats(original, issues);
   const roomIndex = convertRooms(data.rooms, issues);
   const tenantIndex = convertTenants(data.tenants, options, issues);
   const contractIndex = convertContracts(data, roomIndex, tenantIndex, issues);
@@ -751,6 +753,7 @@ function convertBills(
   const groupKey = (bill: LegacyDocument) =>
     `${contractIndex.find(bill).id} ${periodOfDocument(bill)} ${isSettlement(bill)}`;
   const groups = Map.groupBy(data.bills, groupKey);
+  const repeats = repeatedInvoices(groups.values(), paymentsByBill);
 
   for (const bill of data.bills) {
     const legacyId = toText(bill._id);
@@ -777,7 +780,12 @@ function convertBills(
     if (!PERIOD_PATTERN.test(toText(bill.month))) {
       report("invalid_period", toText(bill.month));
     }
-    if ((groups.get(groupKey(bill)) ?? []).length > 1) {
+    const isRepeat = repeats.has(bill);
+    if (isRepeat) {
+      report("repeated_invoice", undefined, false);
+    }
+    const valid = groups.get(groupKey(bill))?.filter((b) => !repeats.has(b));
+    if (!isRepeat && valid && valid.length > 1) {
       report("duplicate_invoice");
     }
     if (storedTotalDiffers) {
@@ -811,7 +819,9 @@ function convertBills(
     }
 
     const kind = isSettlement(bill) ? "settlement" : "monthly";
-    const reading = billReading(bill, contract, period, kind, readings);
+    const reading = isRepeat
+      ? { id: null }
+      : billReading(bill, contract, period, kind, readings);
     if (reading.issue) {
       report(reading.issue, undefined, false);
     }
@@ -822,6 +832,10 @@ function convertBills(
       kind,
       readingId: reading.id,
       issuedAt: createdAt(bill),
+      ...(isRepeat && {
+        voidedAt: new Date(),
+        voidReason: "Tạo trùng ở app cũ",
+      }),
       needsReview,
       legacyId,
       createdAt: createdAt(bill),
