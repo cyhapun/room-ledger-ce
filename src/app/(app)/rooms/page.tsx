@@ -14,8 +14,8 @@ import { cn } from "@/lib/utils";
 import { RoomStatus } from "./status";
 
 const FILTERS = [
-  { value: "all", label: "Tất cả" },
   { value: "rented", label: "Đang thuê" },
+  { value: "all", label: "Tất cả" },
   { value: "empty", label: "Trống" },
   { value: "archived", label: "Ngừng dùng" },
 ] as const;
@@ -85,7 +85,8 @@ export default async function RoomsPage({ searchParams }: PageProps<"/rooms">) {
   const user = await requireUser();
   const { status, q } = await searchParams;
   const search = searchText(q);
-  const filter = FILTERS.find(({ value }) => value === status)?.value ?? "all";
+  const filter =
+    FILTERS.find(({ value }) => value === status)?.value ?? "rented";
   const archived = filter === "archived";
   const rooms = await listRooms(getDatabase(), { archived });
   const shown = rooms.filter(
@@ -95,6 +96,7 @@ export default async function RoomsPage({ searchParams }: PageProps<"/rooms">) {
         (filter === "rented") === (room.status === "rented")) &&
       matches(search, room.number, room.tenantName),
   );
+  const notRented = rooms.filter((room) => room.status !== "rented").length;
   const editable = canWrite(user);
 
   return (
@@ -115,6 +117,7 @@ export default async function RoomsPage({ searchParams }: PageProps<"/rooms">) {
           path="/rooms"
           filters={FILTERS}
           current={filter}
+          counts={archived ? {} : { empty: notRented }}
           keep={search ? { q: search } : {}}
         />
         <SearchBox placeholder="Tìm phòng, khách thuê..." />

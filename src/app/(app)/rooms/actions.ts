@@ -34,8 +34,8 @@ export async function saveRoom(
       await updateRoom(getDatabase(), actor, id, values);
       return finish(`/rooms/${id}`, "Đã lưu phòng");
     }
-    await createRoom(getDatabase(), actor, values);
-    return finish("/rooms", "Đã thêm phòng");
+    const added = await createRoom(getDatabase(), actor, values);
+    return finish(`/rooms/${added.id}`, "Đã thêm phòng");
   });
 }
 

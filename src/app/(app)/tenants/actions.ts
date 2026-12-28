@@ -54,10 +54,10 @@ export async function saveTenant(
     };
     if (id) {
       await updateTenant(getDatabase(), getVault(), actor, id, values);
-    } else {
-      await createTenant(getDatabase(), getVault(), actor, values);
+      return finish(`/tenants/${id}`, "Đã lưu khách thuê");
     }
-    return finish("/tenants", id ? "Đã lưu khách thuê" : "Đã thêm khách thuê");
+    const added = await createTenant(getDatabase(), getVault(), actor, values);
+    return finish(`/tenants/${added.id}`, "Đã thêm khách thuê");
   });
 }
 
@@ -76,7 +76,7 @@ export async function archiveTenant(
       archived,
     );
     return finish(
-      "/tenants",
+      archived ? "/tenants" : `/tenants/${id}`,
       archived ? "Đã ẩn khách thuê" : "Đã hiện lại khách thuê",
     );
   });

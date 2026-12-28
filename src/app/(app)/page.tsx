@@ -129,7 +129,7 @@ function RoomsInDebt({
         </ul>
         {unpaid.length > LISTED_ROOMS && (
           <Link
-            href="/invoices"
+            href="/invoices?status=open"
             className="mt-2 inline-block py-2 font-semibold text-primary text-sm hover:underline"
           >
             Xem tất cả {unpaid.length} hóa đơn
@@ -155,14 +155,14 @@ export default async function DashboardPage() {
       />
       <div className="grid grid-cols-2 gap-3 max-md:*:last:col-span-2 md:grid-cols-3 md:gap-4">
         <Metric
-          href="/invoices"
+          href="/invoices?status=open"
           icon={CircleAlert}
           label="Khách còn nợ"
           value={formatMoney(debt)}
           tone="red"
         />
         <Metric
-          href="/invoices?status=month"
+          href="/invoices"
           icon={Wallet}
           label="Thu tháng này"
           value={formatMoney(income.thisMonth)}
