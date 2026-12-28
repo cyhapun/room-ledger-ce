@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
-import { beforeAll, describe, expect, it } from "vitest";
+import { assert, beforeAll, describe, expect, it } from "vitest";
 import type { Database } from "@/db/client";
 import { auditLog, contracts, tenants } from "@/db/schema";
 import { createTestDatabase } from "@/db/testing";
@@ -172,6 +172,7 @@ describe("renewContract", () => {
     await renewContract(db, actor, id, "2028-05-20");
     expect(await findContract(db, id)).toEqual({
       ...before,
+      version: expect.any(String),
       plannedEndDate: "2028-05-20",
     });
     const logged = await db
@@ -291,4 +292,33 @@ describe("people in the room", () => {
       }),
     ).rejects.toThrow("đã kết thúc");
   });
+});
+
+it("preserves new occupants and renewals when a stale form is saved", async () => {
+  const input = await validInput();
+  const { id } = await createContract(db, actor, input);
+  const original = await findContract(db, id);
+  assert.isDefined(original);
+  const tenantId = await addTenant("Bạn");
+  await addOccupant(db, actor, id, { tenantId, relation: null });
+  await expect(
+    updateContract(db, actor, id, input, original.version),
+  ).rejects.toThrow("đã thay đổi");
+  const current = await findContract(db, id);
+  assert.isDefined(current);
+  expect(current.tenants).toHaveLength(2);
+  await renewContract(db, actor, id, "2028-01-01", null);
+  await expect(
+    updateContract(
+      db,
+      actor,
+      id,
+      { ...input, tenantIds: [...input.tenantIds, tenantId] },
+      current.version,
+    ),
+  ).rejects.toThrow("đã thay đổi");
+  await expect(renewContract(db, actor, id, null, null)).rejects.toThrow(
+    "đã thay đổi",
+  );
+  expect((await findContract(db, id))?.plannedEndDate).toEqual("2028-01-01");
 });

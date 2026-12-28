@@ -1,9 +1,10 @@
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, getTableColumns, isNull } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "@/db/client";
 import { contracts, meterReadings, rooms } from "@/db/schema";
 import { type Actor, recordAudit } from "@/domain/audit/log";
 import { isOpen, loadContracts } from "@/domain/contracts/queries";
+import { checkVersion, rowVersion } from "@/domain/edit-version";
 import { BusinessRuleError } from "@/domain/errors";
 import { today } from "@/lib/dates";
 
@@ -72,7 +73,10 @@ export async function findRoom(db: Database, id: string) {
   if (!z.uuid().safeParse(id).success) {
     return undefined;
   }
-  const [room] = await db.select().from(rooms).where(eq(rooms.id, id));
+  const [room] = await db
+    .select({ ...getTableColumns(rooms), version: rowVersion })
+    .from(rooms)
+    .where(eq(rooms.id, id));
   return room;
 }
 
@@ -106,10 +110,12 @@ export async function updateRoom(
   actor: Actor,
   id: string,
   input: z.input<typeof roomSchema>,
+  expectedVersion?: string,
 ): Promise<void> {
   const values = roomSchema.parse(input);
   await db.transaction(async (tx) => {
     const before = await lockRoom(tx, id);
+    checkVersion(before.version, expectedVersion);
     const [other] = await tx
       .select({ id: rooms.id })
       .from(rooms)
@@ -131,9 +137,11 @@ export async function setRoomArchived(
   actor: Actor,
   id: string,
   archived: boolean,
+  expectedVersion?: string,
 ): Promise<void> {
   await db.transaction(async (tx) => {
     const room = await lockRoom(tx, id);
+    checkVersion(room.version, expectedVersion);
     if ((room.archivedAt !== null) === archived) {
       return;
     }
@@ -165,7 +173,7 @@ export async function setRoomArchived(
 
 async function lockRoom(tx: Database, id: string) {
   const [room] = await tx
-    .select()
+    .select({ ...getTableColumns(rooms), version: rowVersion })
     .from(rooms)
     .where(eq(rooms.id, id))
     .for("update");

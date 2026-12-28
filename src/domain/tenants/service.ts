@@ -1,9 +1,10 @@
-import { and, eq, ne } from "drizzle-orm";
+import { and, eq, getTableColumns, ne } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "@/db/client";
 import { contracts, contractTenants, tenants } from "@/db/schema";
 import { type Actor, recordAudit } from "@/domain/audit/log";
 import { isOpen, loadContracts } from "@/domain/contracts/queries";
+import { checkVersion, rowVersion } from "@/domain/edit-version";
 import { BusinessRuleError } from "@/domain/errors";
 import { today } from "@/lib/dates";
 import type { Vault } from "@/lib/vault";
@@ -60,8 +61,11 @@ export async function findTenant(db: Database, vault: Vault, id: string) {
   if (!z.uuid().safeParse(id).success) {
     return undefined;
   }
-  const [tenant] = await db.select().from(tenants).where(eq(tenants.id, id));
-  return tenant && summary(tenant, vault);
+  const [tenant] = await db
+    .select({ ...getTableColumns(tenants), version: rowVersion })
+    .from(tenants)
+    .where(eq(tenants.id, id));
+  return tenant && { ...summary(tenant, vault), version: tenant.version };
 }
 
 function summary(tenant: typeof tenants.$inferSelect, vault: Vault) {
@@ -147,10 +151,12 @@ export async function updateTenant(
   actor: Actor,
   id: string,
   input: z.input<typeof tenantSchema>,
+  expectedVersion?: string,
 ): Promise<void> {
   const values = tenantSchema.parse(input);
   await db.transaction(async (tx) => {
     const before = await lockTenant(tx, id);
+    checkVersion(before.version, expectedVersion);
     const columns = toColumns(values, vault);
     await assertNewNationalId(tx, columns.nationalIdDigest, id);
     await tx.update(tenants).set(columns).where(eq(tenants.id, id));
@@ -177,9 +183,11 @@ export async function setTenantArchived(
   actor: Actor,
   id: string,
   archived: boolean,
+  expectedVersion?: string,
 ): Promise<void> {
   await db.transaction(async (tx) => {
     const tenant = await lockTenant(tx, id);
+    checkVersion(tenant.version, expectedVersion);
     if ((tenant.archivedAt !== null) === archived) {
       return;
     }
@@ -251,7 +259,7 @@ async function assertNewNationalId(
 
 async function lockTenant(tx: Database, id: string) {
   const [tenant] = await tx
-    .select()
+    .select({ ...getTableColumns(tenants), version: rowVersion })
     .from(tenants)
     .where(eq(tenants.id, id))
     .for("update");

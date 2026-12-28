@@ -13,6 +13,7 @@ import {
 import { type Actor, recordAudit } from "@/domain/audit/log";
 import { lockContract } from "@/domain/billing/queries";
 import { meterIndex } from "@/domain/billing/reading";
+import { checkVersion } from "@/domain/edit-version";
 import { BusinessRuleError } from "@/domain/errors";
 import { formatDate } from "@/lib/format";
 import { listRenewals, loadContracts } from "./queries";
@@ -42,12 +43,34 @@ const start = z.object({
 export const newContractSchema = terms.extend(start.shape);
 export const contractChangeSchema = terms.extend(start.partial().shape);
 
+// A change of occupants does not update the contract row itself.
+function editVersion(
+  contract: typeof contracts.$inferSelect,
+  people: { id: string; isPrimary: boolean }[],
+) {
+  return JSON.stringify([
+    contract.roomId,
+    contract.startDate,
+    contract.startMeterIndex,
+    contract.rent,
+    contract.deposit,
+    contract.plannedEndDate,
+    people.map((p) => p.id + (p.isPrimary ? "*" : "")).sort(),
+  ]);
+}
+
 export async function findContract(db: Database, id: string) {
   if (!z.uuid().safeParse(id).success) {
     return undefined;
   }
   const [contract] = await loadContracts(db, eq(contracts.id, id));
-  return contract && { ...contract, billed: await isBilled(db, id) };
+  return (
+    contract && {
+      ...contract,
+      version: editVersion(contract, contract.tenants),
+      billed: await isBilled(db, id),
+    }
+  );
 }
 
 /** Void invoices count: their readings and numbers remain on record. */
@@ -93,6 +116,7 @@ export async function updateContract(
   actor: Actor,
   id: string,
   input: z.input<typeof contractChangeSchema>,
+  expectedVersion?: string,
 ): Promise<void> {
   const { tenantIds, ...changes } = contractChangeSchema.parse(input);
   await db.transaction(async (tx) => {
@@ -123,10 +147,14 @@ export async function updateContract(
       await assertRoomIsFree(tx, after, id);
     }
     const current = await tx
-      .select({ tenantId: contractTenants.tenantId })
+      .select({
+        id: contractTenants.tenantId,
+        isPrimary: contractTenants.isPrimary,
+      })
       .from(contractTenants)
       .where(eq(contractTenants.contractId, id));
-    const currentIds = current.map(({ tenantId }) => tenantId);
+    checkVersion(editVersion(before, current), expectedVersion);
+    const currentIds = current.map(({ id }) => id);
     await assertTenantsExist(
       tx,
       tenantIds.filter((tenantId) => !currentIds.includes(tenantId)),
@@ -157,6 +185,7 @@ export async function renewContract(
   actor: Actor,
   id: string,
   plannedEndDate: string | null,
+  expectedEnd?: string | null,
 ): Promise<void> {
   await db.transaction(async (tx) => {
     const { endedOn, startDate, ...before } = await lockContract(tx, id);
@@ -165,6 +194,7 @@ export async function renewContract(
         "Hợp đồng đã kết thúc nên không gia hạn được",
       );
     }
+    checkVersion(before.plannedEndDate, expectedEnd);
     if (
       plannedEndDate &&
       before.plannedEndDate &&
@@ -324,7 +354,9 @@ async function assertTenantsExist(tx: Database, tenantIds: string[]) {
   const found = await tx
     .select({ id: tenants.id })
     .from(tenants)
-    .where(and(inArray(tenants.id, tenantIds), isNull(tenants.archivedAt)));
+    .where(and(inArray(tenants.id, tenantIds), isNull(tenants.archivedAt)))
+    .orderBy(tenants.id)
+    .for("update");
   if (found.length !== new Set(tenantIds).size) {
     throw new BusinessRuleError("Có khách thuê không còn trong danh sách");
   }

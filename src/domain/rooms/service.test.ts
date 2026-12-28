@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { beforeAll, describe, expect, it } from "vitest";
+import { assert, beforeAll, describe, expect, it } from "vitest";
 import type { Database } from "@/db/client";
 import {
   auditLog,
@@ -149,4 +149,19 @@ describe("rooms", () => {
   it("finds nothing for a malformed id", async () => {
     expect(await findRoom(db, "abc")).toBeUndefined();
   });
+});
+
+it("rejects edits and archive requests for a renamed room", async () => {
+  const { id } = await add("Old");
+  const old = await findRoom(db, id);
+  assert.isDefined(old);
+  const values = { number: "New", listPrice: 123 };
+  await updateRoom(db, actor, id, values, old.version);
+  await expect(
+    updateRoom(db, actor, id, { ...values, listPrice: 456 }, old.version),
+  ).rejects.toThrow("đã thay đổi");
+  await expect(
+    setRoomArchived(db, actor, id, true, old.version),
+  ).rejects.toThrow("đã thay đổi");
+  expect(await findRoom(db, id)).toMatchObject({ ...values, archivedAt: null });
 });
