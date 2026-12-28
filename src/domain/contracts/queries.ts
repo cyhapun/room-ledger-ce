@@ -9,7 +9,13 @@ import {
   type SQL,
 } from "drizzle-orm";
 import type { Database } from "@/db/client";
-import { contracts, contractTenants, rooms, tenants } from "@/db/schema";
+import {
+  contractRenewals,
+  contracts,
+  contractTenants,
+  rooms,
+  tenants,
+} from "@/db/schema";
 
 /** A contract that has not ended by the given day. */
 export function isOpen(day: string) {
@@ -59,6 +65,15 @@ export async function tenantContracts(db: Database, tenantId: string) {
     .from(contractTenants)
     .where(eq(contractTenants.tenantId, tenantId));
   return (await loadContracts(db, inArray(contracts.id, own))).reverse();
+}
+
+/** The renewals of a contract, oldest first. */
+export async function listRenewals(db: Database, contractId: string) {
+  return db
+    .select()
+    .from(contractRenewals)
+    .where(eq(contractRenewals.contractId, contractId))
+    .orderBy(asc(contractRenewals.createdAt));
 }
 
 const byRoom = new Intl.Collator("vi", { numeric: true });

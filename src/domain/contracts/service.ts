@@ -2,6 +2,7 @@ import { and, eq, gt, inArray, isNull, ne, or } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "@/db/client";
 import {
+  contractRenewals,
   contracts,
   contractTenants,
   invoices,
@@ -13,7 +14,7 @@ import { type Actor, recordAudit } from "@/domain/audit/log";
 import { lockContract } from "@/domain/billing/queries";
 import { BusinessRuleError } from "@/domain/errors";
 import { formatDate } from "@/lib/format";
-import { loadContracts } from "./queries";
+import { listRenewals, loadContracts } from "./queries";
 
 const amount = z.int().min(0).max(1_000_000_000);
 
@@ -126,6 +127,9 @@ export async function updateContract(
       tenantIds.filter((tenantId) => !currentIds.includes(tenantId)),
     );
     await tx.update(contracts).set(after).where(eq(contracts.id, id));
+    if (after.plannedEndDate !== before.plannedEndDate) {
+      await correctLastRenewal(tx, id, after.plannedEndDate);
+    }
     await saveTenants(tx, id, tenantIds);
     await recordAudit(tx, actor, "contract.updated", id, {
       before: {
@@ -142,7 +146,7 @@ export async function updateContract(
   });
 }
 
-/** Agrees on a later end, or on none. Nothing else changes. */
+/** Agrees on a later end, or on none, and keeps it in the history. */
 export async function renewContract(
   db: Database,
   actor: Actor,
@@ -165,16 +169,39 @@ export async function renewContract(
         `Ngày mới phải sau ngày đã hẹn (${formatDate(before.plannedEndDate)})`,
       );
     }
+    if (!plannedEndDate && !before.plannedEndDate) {
+      throw new BusinessRuleError("Hợp đồng này vốn không hẹn ngày kết thúc");
+    }
     assertDates({ startDate, plannedEndDate });
     await tx
       .update(contracts)
       .set({ plannedEndDate })
       .where(eq(contracts.id, id));
+    await tx.insert(contractRenewals).values({
+      contractId: id,
+      previousEndDate: before.plannedEndDate,
+      newEndDate: plannedEndDate,
+    });
     await recordAudit(tx, actor, "contract.renewed", id, {
       before: before.plannedEndDate,
       after: plannedEndDate,
     });
   });
+}
+
+/** Changing the end by hand corrects what was last agreed on. */
+async function correctLastRenewal(
+  tx: Database,
+  contractId: string,
+  newEndDate: string | null,
+) {
+  const last = (await listRenewals(tx, contractId)).at(-1);
+  if (last) {
+    await tx
+      .update(contractRenewals)
+      .set({ newEndDate })
+      .where(eq(contractRenewals.id, last.id));
+  }
 }
 
 function assertDates(values: {

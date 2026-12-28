@@ -8,6 +8,7 @@ import { issueMonthlyInvoice } from "@/domain/billing/invoices";
 import { getInvoice } from "@/domain/billing/queries";
 import { actor } from "@/domain/billing/testing";
 import { createRoom, setRoomArchived } from "@/domain/rooms/service";
+import { listRenewals } from "./queries";
 import {
   createContract,
   findContract,
@@ -183,6 +184,39 @@ describe("renewContract", () => {
       .where(eq(contracts.id, id));
     await expect(renewContract(db, actor, id, "2028-05-20")).rejects.toThrow(
       "đã kết thúc",
+    );
+  });
+
+  it("keeps every renewal, and corrects the last one", async () => {
+    const input = { ...(await validInput()), plannedEndDate: "2027-11-20" };
+    const { id } = await createContract(db, actor, input);
+    const history = async () =>
+      (await listRenewals(db, id)).map((renewal) => [
+        renewal.previousEndDate,
+        renewal.newEndDate,
+      ]);
+    // A change before any renewal is only a correction.
+    await updateContract(db, actor, id, {
+      ...input,
+      plannedEndDate: "2027-11-21",
+    });
+    expect(await history()).toEqual([]);
+    await renewContract(db, actor, id, "2028-05-20");
+    await renewContract(db, actor, id, null);
+    await updateContract(db, actor, id, {
+      ...input,
+      plannedEndDate: "2028-11-20",
+    });
+    expect(await history()).toEqual([
+      ["2027-11-21", "2028-05-20"],
+      ["2028-05-20", "2028-11-20"],
+    ]);
+  });
+
+  it("refuses to leave an open end open again", async () => {
+    const { id } = await renewed(null);
+    await expect(renewContract(db, actor, id, null)).rejects.toThrow(
+      "không hẹn ngày",
     );
   });
 });
