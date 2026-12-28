@@ -9,20 +9,22 @@ import { InvoiceImage, imageHeight, WIDTH } from "./invoice-image";
 
 const SCALE = 2;
 
-const FONTS = join(process.cwd(), "node_modules/@fontsource/inter/files");
+// `next.config.ts` leaves the other files of this folder out of the build.
+const fonts = Promise.all([
+  font("Inter latin", 400, "inter-latin-400-normal.woff"),
+  font("Inter latin", 700, "inter-latin-700-normal.woff"),
+  font("Inter vietnamese", 400, "inter-vietnamese-400-normal.woff"),
+  font("Inter vietnamese", 700, "inter-vietnamese-700-normal.woff"),
+]);
 
-const fonts = Promise.all(
-  (["latin", "vietnamese"] as const).flatMap((subset) =>
-    ([400, 700] as const).map(async (weight) => ({
-      name: `Inter ${subset}`,
-      weight,
-      style: "normal" as const,
-      data: await readFile(
-        join(FONTS, `inter-${subset}-${weight}-normal.woff`),
-      ),
-    })),
-  ),
-);
+async function font(name: string, weight: 400 | 700, file: string) {
+  const path = join(
+    process.cwd(),
+    "node_modules/@fontsource/inter/files",
+    file,
+  );
+  return { name, weight, style: "normal" as const, data: await readFile(path) };
+}
 
 /** The invoice as a picture, to send to the tenant or to print. */
 export async function GET(

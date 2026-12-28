@@ -9,6 +9,15 @@ const nextConfig: NextConfig = {
       },
     },
   },
+  outputFileTracingExcludes: {
+    // The invoice image needs only the .woff files in two weights.
+    "/invoices/*/image": [
+      "node_modules/@fontsource/inter/files/*.woff2",
+      "node_modules/@fontsource/inter/files/*-{100,200,300,500,600,800,900}-*",
+      "node_modules/@fontsource/inter/files/*-italic.woff",
+      "node_modules/@fontsource/inter/files/inter-{cyrillic,greek}*",
+    ],
+  },
 };
 
 export default nextConfig;
