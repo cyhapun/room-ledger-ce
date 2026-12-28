@@ -104,17 +104,21 @@ export default async function InvoicePage({
                   </dd>
                 </>
               )}
-              <dt className="font-bold text-base">
-                {invoice.due < 0 ? "Còn phải trả khách" : "Còn nợ"}
-              </dt>
-              <dd
-                className={cn(
-                  "text-right font-bold text-base tabular-nums",
-                  invoice.due !== 0 && "text-red-700",
-                )}
-              >
-                {formatMoney(Math.abs(invoice.due))}
-              </dd>
+              {active && (
+                <>
+                  <dt className="font-bold text-base">
+                    {invoice.due < 0 ? "Còn phải trả khách" : "Còn nợ"}
+                  </dt>
+                  <dd
+                    className={cn(
+                      "text-right font-bold text-base tabular-nums",
+                      invoice.due !== 0 && "text-red-700",
+                    )}
+                  >
+                    {formatMoney(Math.abs(invoice.due))}
+                  </dd>
+                </>
+              )}
             </dl>
             {active && invoice.otherDebt > 0 && (
               <p className="text-destructive text-sm">
