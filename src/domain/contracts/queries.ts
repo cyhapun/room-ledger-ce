@@ -1,4 +1,13 @@
-import { asc, eq, gt, inArray, isNull, or, type SQL } from "drizzle-orm";
+import {
+  asc,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  or,
+  type SQL,
+} from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { contracts, contractTenants, rooms, tenants } from "@/db/schema";
 
@@ -42,3 +51,26 @@ export async function loadContracts(db: Database, condition?: SQL) {
 }
 
 export type ContractSummary = Awaited<ReturnType<typeof loadContracts>>[number];
+
+/** Every contract the tenant was in, newest first. */
+export async function tenantContracts(db: Database, tenantId: string) {
+  const own = db
+    .select({ id: contractTenants.contractId })
+    .from(contractTenants)
+    .where(eq(contractTenants.tenantId, tenantId));
+  return (await loadContracts(db, inArray(contracts.id, own))).reverse();
+}
+
+const byRoom = new Intl.Collator("vi", { numeric: true });
+
+/** Active contracts by room, or ended ones with the latest first. */
+export async function listContracts(db: Database, options: { ended: boolean }) {
+  if (options.ended) {
+    const ended = await loadContracts(db, isNotNull(contracts.endedOn));
+    return ended.sort((a, b) =>
+      String(b.endedOn).localeCompare(String(a.endedOn)),
+    );
+  }
+  const active = await loadContracts(db, isNull(contracts.endedOn));
+  return active.sort((a, b) => byRoom.compare(a.roomNumber, b.roomNumber));
+}
