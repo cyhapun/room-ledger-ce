@@ -14,7 +14,6 @@ import {
   invoices,
   legacyIssues,
   meterReadings,
-  rooms,
   tenants,
 } from "@/db/schema";
 import { type Actor, recordAudit } from "@/domain/audit/log";
@@ -24,7 +23,7 @@ import { ISSUES } from "@/domain/legacy-import/issues";
 
 type Issue = typeof legacyIssues.$inferSelect;
 
-/** Mistakes found in the legacy data, each with a link to its record. */
+/** Mistakes found in the legacy data. */
 export async function listLegacyIssues(
   db: Database,
   { resolved }: { resolved: boolean },
@@ -38,51 +37,14 @@ export async function listLegacyIssues(
         : isNull(legacyIssues.resolvedAt),
     )
     .orderBy(asc(legacyIssues.room), asc(legacyIssues.period));
-  const links = await recordLinks(db, found);
   return found.map((issue) => ({
     ...issue,
     title: ISSUES[issue.code as keyof typeof ISSUES] ?? issue.code,
-    href: links.get(recordKey(issue)) ?? null,
   }));
-}
-
-export async function countOpenIssues(db: Database): Promise<number> {
-  return db.$count(legacyIssues, isNull(legacyIssues.resolvedAt));
 }
 
 const recordKey = ({ collection, legacyId }: Issue) =>
   `${collection} ${legacyId}`;
-
-async function recordLinks(db: Database, issues: Issue[]) {
-  const links = new Map<string, string>();
-  const idsOf = (collection: string) =>
-    issues
-      .filter((issue) => issue.collection === collection)
-      .map((issue) => issue.legacyId);
-  for (const [collection, table, path] of [
-    ["rooms", rooms, "/rooms"],
-    ["tenants", tenants, "/tenants"],
-    ["contracts", contracts, "/contracts"],
-    ["bills", invoices, "/invoices"],
-  ] as const) {
-    const rows = await db
-      .select({ id: table.id, legacyId: table.legacyId })
-      .from(table)
-      .where(inArray(table.legacyId, idsOf(collection)));
-    for (const { id, legacyId } of rows) {
-      links.set(`${collection} ${legacyId}`, `${path}/${id}`);
-    }
-  }
-  const readings = await db
-    .select({ legacyId: meterReadings.legacyId, invoiceId: invoices.id })
-    .from(meterReadings)
-    .innerJoin(invoices, eq(invoices.readingId, meterReadings.id))
-    .where(inArray(meterReadings.legacyId, idsOf("electric_readings")));
-  for (const { legacyId, invoiceId } of readings) {
-    links.set(`electric_readings ${legacyId}`, `/invoices/${invoiceId}`);
-  }
-  return links;
-}
 
 /**
  * Marks issues as checked. A record without open issues follows the usual

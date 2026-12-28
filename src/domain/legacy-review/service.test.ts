@@ -18,11 +18,7 @@ import {
 } from "@/domain/legacy-import/testing";
 import type { LegacyData } from "@/domain/legacy-import/values";
 import { createVault } from "@/lib/vault";
-import {
-  countOpenIssues,
-  listLegacyIssues,
-  resolveLegacyIssues,
-} from "./service";
+import { listLegacyIssues, resolveLegacyIssues } from "./service";
 
 const vault = createVault(Buffer.alloc(32, 9).toString("base64"));
 
@@ -68,22 +64,6 @@ const twins = {
   payments: [payment("payment1", "bill1", { amount: 2_350_000 })],
 };
 
-it("links every issue to its record", async () => {
-  await load({
-    ...twins,
-    tenants: [{ ...legacyData().tenants[0], rental_status: "Đã kết thúc" }],
-  });
-  const rows = await open();
-  const [tenant] = await db.select().from(tenants);
-  expect(rows.map((row) => [row.code, row.href])).toEqual(
-    expect.arrayContaining([
-      ["duplicate_invoice", `/invoices/${await invoiceId("bill1")}`],
-      ["duplicate_invoice", `/invoices/${await invoiceId("bill2")}`],
-      ["status_of_tenant", `/tenants/${tenant.id}`],
-    ]),
-  );
-});
-
 it("clears the flag of an invoice once all its issues are checked", async () => {
   await load({
     bills: [bill("bill1", { total: 2_400_000, status: "paid" })],
@@ -111,16 +91,6 @@ it("clears the flag of an invoice once all its issues are checked", async () => 
   expect(log.map((row) => row.action)).toEqual(
     codes.map(() => "legacy_issue.resolved"),
   );
-});
-
-it("counts only the issues still to check", async () => {
-  expect(await countOpenIssues(db)).toBe(0);
-  await load({ bills: [bill("bill1", { total: 2_400_000 })] });
-  const ids = (await open()).map((row) => row.id);
-  expect(await countOpenIssues(db)).toBe(ids.length);
-  expect(ids).not.toHaveLength(0);
-  await resolveLegacyIssues(db, actor, ids);
-  expect(await countOpenIssues(db)).toBe(0);
 });
 
 it("needs one of two invoices to be voided first", async () => {

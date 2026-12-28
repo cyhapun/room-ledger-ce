@@ -1,5 +1,3 @@
-import { getDatabase } from "@/db/client";
-import { countOpenIssues } from "@/domain/legacy-review/service";
 import { hasPermission } from "@/lib/auth/permissions";
 import { requireUser } from "@/lib/auth/session";
 import type { NavIcon } from "./nav";
@@ -8,26 +6,15 @@ export type NavItem = {
   href: string;
   label: string;
   icon: NavIcon;
-  /** Something is waiting there. */
-  count?: number;
 };
 
 export type NavGroup = { title: string; items: NavItem[] };
 
 export async function loadNavGroups(): Promise<NavGroup[]> {
   const user = await requireUser();
-  const openIssues = await countOpenIssues(getDatabase());
   const system: NavItem[] = [];
   if (hasPermission(user.role, "accounts:manage")) {
     system.push({ href: "/accounts", label: "Tài khoản", icon: "accounts" });
-  }
-  if (openIssues > 0) {
-    system.push({
-      href: "/review",
-      label: "Dữ liệu cũ",
-      icon: "review",
-      count: openIssues,
-    });
   }
   const groups: NavGroup[] = [
     {

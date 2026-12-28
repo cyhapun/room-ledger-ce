@@ -3,7 +3,6 @@
 import { Dialog } from "@base-ui/react/dialog";
 import {
   ChartPie,
-  ClipboardCheck,
   DoorOpen,
   FileSignature,
   Menu,
@@ -28,7 +27,6 @@ const ICONS = {
   contracts: FileSignature,
   invoices: ReceiptText,
   prices: Tag,
-  review: ClipboardCheck,
   accounts: ShieldUser,
 };
 export type NavIcon = keyof typeof ICONS;
@@ -37,20 +35,6 @@ function useIsActive() {
   const pathname = usePathname();
   return ({ href }: NavItem) =>
     pathname === href || (href !== "/" && pathname.startsWith(`${href}/`));
-}
-
-function Count({ value, className }: { value?: number; className: string }) {
-  return value ? (
-    <span
-      className={cn(
-        "flex h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1 font-bold text-[11px] text-white",
-        className,
-      )}
-    >
-      {value}
-      <span className="sr-only"> mục cần xem</span>
-    </span>
-  ) : null;
 }
 
 /** On a computer: a strip of icons that opens under the mouse or keyboard. */
@@ -91,10 +75,6 @@ export function SideNav({ groups }: { groups: NavGroup[] }) {
                 <span className={cn("whitespace-nowrap", reveal)}>
                   {item.label}
                 </span>
-                <Count
-                  value={item.count}
-                  className="absolute top-0.5 left-8 group-hover/side:static group-hover/side:ml-auto group-has-focus-visible/side:static group-has-focus-visible/side:ml-auto"
-                />
               </Link>
             );
           })}
@@ -176,7 +156,6 @@ export function MobileNav({
                       <Icon className="size-5" aria-hidden />
                     </span>
                     {item.label}
-                    <Count value={item.count} className="ml-auto" />
                   </Link>
                 );
               })}
