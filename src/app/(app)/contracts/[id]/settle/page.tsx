@@ -39,7 +39,6 @@ export default async function SettlePage({
           <SettleForm
             action={settle.bind(null, id, basis)}
             contractId={id}
-            deposit={contract.deposit}
             basis={basis}
             day={today()}
             maxCharges={MAX_CHARGES}

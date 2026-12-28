@@ -8,6 +8,7 @@ import { getDatabase } from "@/db/client";
 import { billableMonths, describeMonth } from "@/domain/billing/invoices";
 import { formatPeriod, periodOf } from "@/domain/billing/period";
 import { contractInvoices } from "@/domain/billing/queries";
+import { MissingRateError } from "@/domain/billing/settlement-utilities";
 import { findContract } from "@/domain/contracts/service";
 import { BusinessRuleError } from "@/domain/errors";
 import { canWrite, requireUser } from "@/lib/auth/session";
@@ -51,7 +52,7 @@ export default async function BillPage({
   const month = await describeMonth(db, contract, period).catch(
     (error: unknown) => {
       if (error instanceof BusinessRuleError) {
-        return error.message;
+        return error;
       }
       throw error;
     },
@@ -82,12 +83,14 @@ export default async function BillPage({
       )}
       <Card>
         <CardContent>
-          {typeof month === "string" ? (
+          {month instanceof BusinessRuleError ? (
             <p>
-              {month}.{" "}
-              <Link href="/prices" className="text-primary underline">
-                Nhập giá điện nước
-              </Link>
+              {month.message}
+              {month instanceof MissingRateError && (
+                <Link href="/prices" className="ml-1 text-primary underline">
+                  Nhập giá điện nước
+                </Link>
+              )}
             </p>
           ) : (
             <BillForm

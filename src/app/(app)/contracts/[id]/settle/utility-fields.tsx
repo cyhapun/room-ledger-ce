@@ -9,6 +9,7 @@ import {
 } from "@/components/ui/native-select";
 import { formatPeriod } from "@/domain/billing/period";
 import {
+  availableRate,
   type UtilityBasis,
   utilityPeriods,
 } from "@/domain/billing/settlement-utilities";
@@ -30,8 +31,7 @@ export function UtilityFields({
   );
   const [omitted, setOmitted] = useState<string[]>([]);
   const [mode, setMode] = useState("");
-  const rate = (period: string) =>
-    basis.rates.find((r) => r.effectiveFrom <= `${period}-01`);
+  const rate = (period: string) => availableRate(basis.rates, period);
   const last = electricity[electricity.length - 1];
   const lastPrice = rate(last)?.electricityPrice;
   const multiple = electricity.length > 1;

@@ -70,6 +70,18 @@ it("parses the selected water months and active electricity mode only", () => {
     electricity: { mode: "monthly", indexes: { "2027-05": 1050 } },
     waterPeriods: ["2027-05", "2027-06"],
   });
+  const replacement = form({
+    electricityMode: "monthly",
+    meterReplaced: "on",
+    finalIndex: "1250",
+    newStartIndex: "0",
+    replacementPeriod: "",
+  });
+  expect(() => readSettlement("id", replacement)).toThrow();
+  replacement.set("replacementPeriod", "2027-06");
+  expect(readSettlement("id", replacement).electricity).toMatchObject({
+    replacementPeriod: "2027-06",
+  });
   data.set("index-2027-05", "1.2");
   expect(() => readSettlement("id", data)).toThrow();
   data.set("electricityMode", "common");

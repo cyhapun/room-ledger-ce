@@ -54,7 +54,8 @@ function readElectricity(data: FormData) {
       .parse(values)[key];
   }
   const replacementPeriod = data.has("meterReplaced")
-    ? String(data.get("replacementPeriod") ?? "")
+    ? z.object({ replacementPeriod: requiredText(7) }).parse(values)
+        .replacementPeriod
     : undefined;
   return { mode: electricityMode, indexes, replacementPeriod };
 }

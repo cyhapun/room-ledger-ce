@@ -17,14 +17,12 @@ import { UtilityFields } from "./utility-fields";
 export function SettleForm({
   action,
   contractId,
-  deposit,
   basis,
   day,
   maxCharges,
 }: {
   action: (state: SettleState, formData: FormData) => Promise<SettleState>;
   contractId: string;
-  deposit: number;
   basis: UtilityBasis;
   day: string;
   maxCharges: number;
@@ -57,7 +55,7 @@ export function SettleForm({
       className="space-y-4"
     >
       <p className="flex justify-between gap-4 rounded-[10px] bg-secondary px-3.5 py-2.5">
-        Tiền cọc lúc đầu <strong>{formatMoney(deposit)}</strong>
+        Tiền cọc lúc đầu <strong>{formatMoney(basis.deposit)}</strong>
       </p>
       <TextField
         name="endedOn"
