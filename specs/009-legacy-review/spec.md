@@ -2,8 +2,8 @@
 
 **Feature Branch**: `feat/009-legacy-review`
 **Created**: 2026-12-28
-**Status**: Done
-**Input**: The owner checks, in the app, the mistakes the import found in the legacy data.
+**Status**: Done. The screen was replaced by a command on 2026-12-28
+**Input**: The owner checks the mistakes the import found in the legacy data. Later the owner had the screen removed, because it is not a feature for running a rental house.
 
 ## User Scenarios & Testing
 
@@ -11,8 +11,8 @@
 
 **Acceptance Scenarios**:
 
-1. **Given** imported data with issues, **When** the owner opens "Dữ liệu cũ", **Then** issues are grouped by kind, with room, month and a link to the record.
-2. **Given** no issue left to check, **When** the menu is shown, **Then** it has no such item.
+1. **Given** imported data with issues, **When** `npm run check-legacy` runs, **Then** it lists each issue with its kind, room and month.
+2. **Given** the app, **When** it is used, **Then** no screen or menu item is about the import.
 
 ### User Story 2 - Check them off (Priority: P1)
 
@@ -20,7 +20,6 @@
 
 1. **Given** a record whose issues are all checked, **When** the last one is checked, **Then** the record loses its "Cần kiểm tra" label.
 2. **Given** two invoices for one contract and month, **When** the owner checks off the second, **Then** the app asks to void one of them first.
-3. **Given** an account that can only view, **When** it opens the screen, **Then** it can read the issues but not check them off.
 
 ## Requirements
 

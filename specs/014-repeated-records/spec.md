@@ -20,7 +20,7 @@ The legacy app saved a record again on a double click.
 
 ## Requirements
 
-- **FR-001**: Every record left out or voided MUST be listed under "Dữ liệu cũ", and its verbatim copy MUST be kept.
+- **FR-001**: Every record left out or voided MUST be listed by `npm run check-legacy`, and its verbatim copy MUST be kept.
 - **FR-002**: An earlier invoice with money on it MUST NOT be voided. Both are flagged and the owner decides.
 - **FR-003**: A settlement and a monthly invoice of one month MUST NOT count as repeated.
 
