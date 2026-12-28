@@ -37,10 +37,11 @@ export function InvoiceLines({
   lines: InvoiceLine[];
   reading?: Reading | null;
 }) {
+  const individual = lines.filter((l) => l.kind === "electricity").length > 1;
   return (
     <ul className="divide-y">
       {lines.map((line, position) => {
-        const details = lineDetails(line, reading);
+        const details = lineDetails(line, individual ? null : reading);
         return (
           <li
             // biome-ignore lint/suspicious/noArrayIndexKey: the order is fixed

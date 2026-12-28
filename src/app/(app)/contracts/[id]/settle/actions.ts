@@ -7,6 +7,7 @@ import {
   type SettlementPreview,
   settleContract,
 } from "@/domain/billing/settlement";
+import type { UtilityBasis } from "@/domain/billing/settlement-utilities";
 import { BusinessRuleError } from "@/domain/errors";
 import { requirePermission } from "@/lib/auth/session";
 import { type FormState, submitForm, typedValues } from "@/lib/forms";
@@ -19,6 +20,7 @@ export type SettleState = FormState & {
 
 export async function settle(
   contractId: string,
+  basis: UtilityBasis,
   state: SettleState,
   formData: FormData,
 ): Promise<SettleState> {
@@ -30,6 +32,7 @@ export async function settle(
       const { debts: _, ...preview } = await previewSettlement(
         getDatabase(),
         input,
+        basis,
       );
       return { preview, values: typedValues(formData) };
     }

@@ -25,6 +25,7 @@ import { cancelInvoice, savePayment, undoPayment } from "../actions";
 import { canCorrect, InvoiceBadges, invoiceTitle } from "../labels";
 import { InvoiceLines } from "../lines";
 import { NextRoom } from "../next-room";
+import { RefundReminder } from "../refund-reminder";
 import { PaymentForm } from "./payment-form";
 
 const METHODS = {
@@ -76,6 +77,7 @@ export default async function InvoicePage({
         )}
       </PageHeader>
       <NextRoom invoice={invoice} editable={editable} />
+      {active && <RefundReminder refunds={invoice.otherRefunds} />}
       {invoice.voidReason && <p>Lý do hủy: {invoice.voidReason}</p>}
 
       <div className="grid items-start gap-5 lg:grid-cols-2">
@@ -191,7 +193,9 @@ export default async function InvoicePage({
                         </span>
                       </div>
                       {editable &&
-                        !invoice.settled &&
+                        (!invoice.settled ||
+                          (payment.amount < 0 &&
+                            invoice.movedToSettlement === 0)) &&
                         payment.method !== "settlement" &&
                         !payment.reversesPaymentId &&
                         !reversed.has(payment.id) && (
@@ -217,7 +221,7 @@ export default async function InvoicePage({
           {editable && invoice.settled && (
             <p className="text-muted-foreground text-sm">
               Hợp đồng đã thanh lý. Cần hủy thanh lý trước khi sửa hóa đơn hoặc
-              hoàn tác giao dịch.
+              hoàn tác khoản thu.
             </p>
           )}
           {editable && !invoice.settled && (

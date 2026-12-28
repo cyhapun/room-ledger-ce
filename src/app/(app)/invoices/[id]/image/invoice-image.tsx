@@ -35,10 +35,19 @@ const BLUE = "#2563eb";
 const GRAY = "#526077";
 const BORDER = "#dbe2ec";
 
+function displayedReading(invoice: Invoice) {
+  return invoice.lines.filter((line) => line.kind === "electricity").length > 1
+    ? null
+    : invoice.reading;
+}
+
 /** The image format has a fixed height, so every part has a known one. */
 export function imageHeight(invoice: Invoice, hasBank: boolean): number {
   const lines = invoice.lines
-    .map((line) => LINE + (lineDetail(line, invoice.reading) ? DETAIL : 0))
+    .map(
+      (line) =>
+        LINE + (lineDetail(line, displayedReading(invoice)) ? DETAIL : 0),
+    )
     .reduce((sum, height) => sum + height, 0);
   return (
     HEADER +
@@ -150,7 +159,7 @@ export function InvoiceImage({
           ))}
         </div>
         {invoice.lines.map((line) => {
-          const detail = lineDetail(line, invoice.reading);
+          const detail = lineDetail(line, displayedReading(invoice));
           return (
             <div
               key={line.id}

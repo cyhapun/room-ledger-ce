@@ -56,3 +56,28 @@ it("points at the field of a half-filled charge", () => {
     expect((error as ZodError).issues[0].path).toEqual(["chargeAmount-2"]);
   }
 });
+
+it("parses the selected water months and active electricity mode only", () => {
+  const data = form({
+    electricityMode: "monthly",
+    "index-2027-05": "1.050",
+    commonPrice: "abc",
+    waterSelection: "yes",
+    "water-2027-05": "on",
+    "water-2027-06": "on",
+  });
+  expect(readSettlement("id", data)).toMatchObject({
+    electricity: { mode: "monthly", indexes: { "2027-05": 1050 } },
+    waterPeriods: ["2027-05", "2027-06"],
+  });
+  data.set("index-2027-05", "1.2");
+  expect(() => readSettlement("id", data)).toThrow();
+  data.set("electricityMode", "common");
+  data.set("commonPrice", "3.700");
+  expect(readSettlement("id", data).electricity).toEqual({
+    mode: "common",
+    price: 3700,
+  });
+  data.set("commonPrice", "-1");
+  expect(() => readSettlement("id", data)).toThrow();
+});
