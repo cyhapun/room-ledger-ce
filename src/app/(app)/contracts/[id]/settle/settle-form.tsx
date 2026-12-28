@@ -39,7 +39,7 @@ export function SettleForm({
   return (
     <form
       action={formAction}
-      onInput={() => setChangedState(state)}
+      onChange={() => setChangedState(state)}
       className="space-y-4"
     >
       <p className="flex justify-between gap-4 rounded-[10px] bg-secondary px-3.5 py-2.5">

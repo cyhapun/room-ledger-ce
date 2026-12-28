@@ -10,7 +10,6 @@ import {
   recordRefund,
   reversePayment,
 } from "@/domain/billing/payments";
-import { MAX_METER_INDEX } from "@/domain/billing/reading";
 import { requirePermission } from "@/lib/auth/session";
 import { today } from "@/lib/dates";
 import { formatMoney } from "@/lib/format";
@@ -21,6 +20,7 @@ import {
   wholeNumber,
 } from "@/lib/forms";
 import { finish, leaveNotice } from "@/lib/notice";
+import { readCorrection } from "@/lib/reading-form";
 
 const method = z.enum(["transfer", "cash", "other"]);
 
@@ -111,11 +111,6 @@ export async function undoPayment(
   });
 }
 
-const correctionForm = z.object({
-  rent: wholeNumber().optional(),
-  currentIndex: wholeNumber(MAX_METER_INDEX).optional(),
-});
-
 export async function saveCorrection(
   invoiceId: string,
   expectedPaid: number,
@@ -127,7 +122,7 @@ export async function saveCorrection(
     const { id } = await correctInvoice(
       getDatabase(),
       { id: user.id, source: "ui" },
-      { ...correctionForm.parse(Object.fromEntries(formData)), invoiceId },
+      { ...readCorrection(formData), invoiceId },
       expectedPaid,
     );
     return finish(`/invoices/${id}`, "Đã sửa hóa đơn");

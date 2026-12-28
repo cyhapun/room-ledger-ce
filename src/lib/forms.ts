@@ -2,7 +2,8 @@ import { z } from "zod";
 import { BusinessRuleError } from "@/domain/errors";
 import { ForbiddenError } from "./auth/session";
 import { today } from "./dates";
-import { parseWholeNumber } from "./numbers";
+
+export { wholeNumber } from "./whole-number";
 
 /** What a form action returns when nothing was saved. */
 export type FormState = {
@@ -11,20 +12,6 @@ export type FormState = {
   /** What was typed, so that nothing has to be typed again. */
   values?: Record<string, string>;
 };
-
-/** Accepts "2000000" and "2.000.000", but not "1,5". */
-export function wholeNumber(max = 1_000_000_000) {
-  return z
-    .string()
-    .trim()
-    .min(1, "Cần nhập ô này")
-    .transform((text) => parseWholeNumber(text) ?? Number.NaN)
-    .refine((value) => !Number.isNaN(value), {
-      error: "Cần nhập số nguyên, không âm",
-      abort: true,
-    })
-    .refine((value) => value <= max, "Số quá lớn");
-}
 
 const yearError = "Cần nhập năm sinh gồm 4 chữ số, ví dụ 1995";
 export const birthYear = z
