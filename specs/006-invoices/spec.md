@@ -2,7 +2,7 @@
 
 **Feature Branch**: `feat/006-invoices`
 **Created**: 2026-12-28
-**Status**: In progress
+**Status**: Implemented
 **Input**: Screens to bill one room at a time, send the invoice and record what was paid.
 
 ## User Scenarios & Testing
