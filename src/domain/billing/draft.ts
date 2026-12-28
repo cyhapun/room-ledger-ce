@@ -1,5 +1,6 @@
 import { BusinessRuleError } from "@/domain/errors";
 import {
+  changeLine,
   electricityLine,
   type InvoiceLine,
   invoiceTotal,
@@ -8,7 +9,13 @@ import {
   usageOf,
   waterLine,
 } from "./calculate";
-import { buildReading, isUnusual, type ReadingInput } from "./reading";
+import {
+  assertNotBelow,
+  buildReading,
+  type CorrectionInput,
+  isUnusual,
+  type ReadingInput,
+} from "./reading";
 
 /** What a monthly invoice is calculated from, apart from the new index. */
 export type MonthToBill = {
@@ -66,5 +73,57 @@ export function draftMonthlyInvoice(
     reading,
     unusual:
       usual !== null && isUnusual(usage, usual) ? { usage, usual } : undefined,
+  };
+}
+
+/** An issued invoice, as far as a correction needs it. */
+export type InvoiceToCorrect = {
+  lines: InvoiceLine[];
+  reading: MeterReading | null;
+};
+
+/**
+ * The invoice with another index or rent. All other lines and the prices of
+ * then stay. Shared by the form and the server, like the draft above.
+ */
+export function draftCorrection(
+  { lines, reading }: InvoiceToCorrect,
+  { rent, currentIndex }: CorrectionInput,
+): Pick<MonthlyDraft, "lines" | "total" | "reading"> {
+  const corrected = reading && {
+    previousIndex: reading.previousIndex,
+    currentIndex: currentIndex ?? reading.currentIndex,
+    replacedMeterUsage: reading.replacedMeterUsage,
+    unitPrice: reading.unitPrice,
+  };
+  if (corrected) {
+    assertNotBelow(
+      corrected.currentIndex,
+      corrected.previousIndex,
+      "Chỉ số mới",
+    );
+  }
+  const newIndex = corrected && corrected.currentIndex !== reading.currentIndex;
+  const changed = lines.map(
+    ({ kind, description, quantity, unitPrice, amount }) => {
+      const line = { kind, description, quantity, unitPrice, amount };
+      if (kind === "rent" && rent !== undefined) {
+        return changeLine(line, { unitPrice: rent });
+      }
+      return kind === "electricity" && newIndex
+        ? changeLine(line, { quantity: usageOf(corrected) })
+        : line;
+    },
+  );
+  if (
+    !newIndex &&
+    changed.every(({ amount }, index) => amount === lines[index].amount)
+  ) {
+    throw new BusinessRuleError("Chưa có gì thay đổi");
+  }
+  return {
+    lines: changed,
+    total: invoiceTotal(changed),
+    reading: corrected ?? undefined,
   };
 }

@@ -15,6 +15,14 @@ export const readingSchema = z.object({
 
 export type ReadingInput = z.output<typeof readingSchema>;
 
+/** What can be corrected on an invoice. Left out: stays as it is. */
+export const correctionSchema = z.object({
+  rent: amount.optional(),
+  currentIndex: meterIndex.optional(),
+});
+
+export type CorrectionInput = z.output<typeof correctionSchema>;
+
 export function buildReading(
   input: ReadingInput,
   previousIndex: number,
@@ -60,7 +68,7 @@ export function isUnusual(usage: number, usual: number): boolean {
   return usage > usual * UNUSUAL_FACTOR && usage - usual >= UNUSUAL_EXTRA_KWH;
 }
 
-function assertNotBelow(index: number, previous: number, name: string) {
+export function assertNotBelow(index: number, previous: number, name: string) {
   if (index < previous) {
     throw new BusinessRuleError(
       `${name} (${index}) nhỏ hơn chỉ số trước đó (${previous})`,

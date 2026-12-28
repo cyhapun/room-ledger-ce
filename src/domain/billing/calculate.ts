@@ -94,6 +94,17 @@ export function electricityLine(
   );
 }
 
+/** The same line with another quantity or price. */
+export function changeLine(
+  { kind, description, quantity, unitPrice }: InvoiceLine,
+  change: { quantity?: number; unitPrice?: number },
+): InvoiceLine {
+  const changed = { quantity, unitPrice, ...change };
+  assertWholeNumber(changed.quantity, "Quantity");
+  assertWholeNumber(changed.unitPrice, "Unit price");
+  return line(kind, description, changed.quantity, changed.unitPrice);
+}
+
 export function invoiceTotal(lines: readonly { amount: number }[]): number {
   return lines.reduce((sum, { amount }) => sum + amount, 0);
 }
