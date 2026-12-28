@@ -97,14 +97,12 @@ describe("rooms", () => {
       },
     ]);
     expect((await find(roomId))?.meterIndex).toBe(5);
-    await db
-      .insert(contracts)
-      .values({
-        roomId,
-        startDate: "2025-05-21",
-        startMeterIndex: 8,
-        rent: 2_000_000,
-      });
+    await db.insert(contracts).values({
+      roomId,
+      startDate: "2025-05-21",
+      startMeterIndex: 8,
+      rent: 2_000_000,
+    });
     expect((await find(roomId))?.meterIndex).toBe(8);
   });
 

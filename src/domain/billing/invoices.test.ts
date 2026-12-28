@@ -69,14 +69,12 @@ describe("issueMonthlyInvoice", () => {
       { ...contract, rent: 900000 },
       request.period,
     );
-    await db
-      .insert(tariffs)
-      .values({
-        roomId: contract.roomId,
-        effectiveFrom: "2027-05-01",
-        electricityPrice: 3100,
-        waterFee: 50000,
-      });
+    await db.insert(tariffs).values({
+      roomId: contract.roomId,
+      effectiveFrom: "2027-05-01",
+      electricityPrice: 3100,
+      waterFee: 50000,
+    });
     await expect(
       issueMonthlyInvoice(db, actor, request, before),
     ).rejects.toThrow("đã thay đổi");
