@@ -41,7 +41,7 @@ export function NoticeToast({
       {shown && (
         <p
           key={shown.id}
-          className="fade-in slide-in-from-bottom-4 flex animate-in items-center gap-2 rounded-xl bg-emerald-700 px-4 py-3 font-semibold text-sm text-white shadow-lg"
+          className="fade-in slide-in-from-bottom-4 flex animate-in items-center gap-2 rounded-xl bg-emerald-700 px-4 py-3 font-semibold text-primary-foreground text-sm shadow-lg"
         >
           <CircleCheck className="size-5 shrink-0" aria-hidden />
           {shown.text}

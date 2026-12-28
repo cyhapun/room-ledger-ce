@@ -2,7 +2,17 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
-@custom-variant dark (&:is(.dark *));
+/* The device decides, unless a theme was chosen. See `src/lib/theme.ts`. */
+@custom-variant dark {
+  &:where([data-theme="dark"], [data-theme="dark"] *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where([data-theme="system"], [data-theme="system"] *) {
+      @slot;
+    }
+  }
+}
 
 @theme inline {
   --font-heading: var(--font-sans);
@@ -36,26 +46,75 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
+/* Every color with its light and its dark value. */
 :root {
-  --background: #f4f7fb;
-  --foreground: #0f172a;
-  --card: oklch(1 0 0);
-  --card-foreground: #0f172a;
-  --popover: oklch(1 0 0);
-  --popover-foreground: #0f172a;
-  --primary: #2563eb;
-  --primary-foreground: #ffffff;
-  --secondary: #eff6ff;
-  --secondary-foreground: #1d4ed8;
-  --muted: #f8fafc;
-  --muted-foreground: #526077;
-  --accent: #eff6ff;
-  --accent-foreground: #1d4ed8;
-  --destructive: #c81e1e;
-  --border: #e2e8f0;
-  --input: #cbd5e1;
-  --ring: #3b82f6;
+  color-scheme: light dark;
+  --background: light-dark(#f4f7fb, #0b1120);
+  --foreground: light-dark(#0f172a, #e6ebf4);
+  --card: light-dark(#ffffff, #151e2e);
+  --card-foreground: var(--foreground);
+  --popover: var(--card);
+  --popover-foreground: var(--foreground);
+  --primary: light-dark(#2563eb, #60a5fa);
+  --primary-foreground: light-dark(#ffffff, #0b1120);
+  --secondary: light-dark(#eff6ff, #1a2c4a);
+  --secondary-foreground: light-dark(#1d4ed8, #93c5fd);
+  --muted: light-dark(#f8fafc, #1b2638);
+  --muted-foreground: light-dark(#526077, #a3b2c8);
+  --accent: var(--secondary);
+  --accent-foreground: var(--secondary-foreground);
+  --destructive: light-dark(#c81e1e, #fca5a5);
+  --border: light-dark(#e2e8f0, #2a3850);
+  --input: light-dark(#cbd5e1, #43546f);
+  --ring: light-dark(#3b82f6, #60a5fa);
   --radius: 0.625rem;
+}
+
+/*
+ * Tints and the text on them trade places in the dark: 100 to 300 are deep
+ * backgrounds and borders, 600 to 950 are light text. Shades that are not
+ * listed look the same in both themes.
+ */
+:root {
+  --color-blue-100: light-dark(#dbeafe, #1b3157);
+  --color-blue-200: light-dark(#bfdbfe, #274679);
+  --color-blue-700: light-dark(#1d4ed8, #93c5fd);
+  --color-blue-800: light-dark(#1e40af, #bfdbfe);
+  --color-blue-900: light-dark(#1e3a8a, #dbeafe);
+  --color-emerald-100: light-dark(#d1fae5, #0f3a30);
+  --color-emerald-200: light-dark(#a7f3d0, #185244);
+  --color-emerald-700: light-dark(#04714f, #6ee7b7);
+  --color-emerald-800: light-dark(#065f46, #a7f3d0);
+  --color-red-100: light-dark(#fee2e2, #4a1f26);
+  --color-red-200: light-dark(#fecaca, #6a2b33);
+  --color-red-700: light-dark(#b51b1b, #fca5a5);
+  --color-red-800: light-dark(#991b1b, #fecaca);
+  --color-red-900: light-dark(#7f1d1d, #fee2e2);
+  --color-amber-100: light-dark(#fef3c7, #40300f);
+  --color-amber-200: light-dark(#fde68a, #5c4614);
+  --color-amber-300: light-dark(#fcd34d, #7a5c18);
+  --color-amber-600: light-dark(#d97706, #fbbf24);
+  --color-amber-700: light-dark(#a34a08, #fcd34d);
+  --color-amber-800: light-dark(#92400e, #fcd34d);
+  --color-amber-900: light-dark(#78350f, #fde68a);
+  --color-amber-950: light-dark(#451a03, #fef3c7);
+  --color-slate-100: light-dark(#f1f5f9, #243146);
+  --color-slate-200: light-dark(#e2e8f0, #34445d);
+  --color-slate-300: light-dark(#cbd5e1, #4a5b76);
+  --color-slate-500: light-dark(#64748b, #94a3b8);
+  --color-slate-700: light-dark(#334155, #cbd5e1);
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+}
+[data-theme="dark"] {
+  color-scheme: dark;
+}
+@media print {
+  :root {
+    color-scheme: light;
+  }
 }
 
 @layer base {

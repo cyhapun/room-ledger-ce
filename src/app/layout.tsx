@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import { Inter } from "next/font/google";
+import { readTheme } from "@/lib/theme";
 
 const inter = Inter({
   subsets: ["latin", "vietnamese"],
@@ -13,9 +14,9 @@ export const metadata: Metadata = {
   icons: { icon: "/logo.svg" },
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default async function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="vi" className={inter.variable}>
+    <html lang="vi" className={inter.variable} data-theme={await readTheme()}>
       <body>{children}</body>
     </html>
   );

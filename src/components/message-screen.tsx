@@ -17,7 +17,7 @@ export function MessageScreen({
     <div className="flex min-h-[60dvh] flex-col items-center justify-center gap-3 p-4 text-center">
       <span
         aria-hidden
-        className="flex size-16 items-center justify-center rounded-2xl bg-blue-100 text-primary"
+        className="flex size-16 items-center justify-center rounded-2xl bg-blue-100 text-blue-700"
       >
         <Icon className="size-8" />
       </span>

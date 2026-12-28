@@ -141,7 +141,7 @@ export function ChartFrame({
                   className={cn(
                     "h-full min-w-0 flex-1 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring",
                     !onSelect && "cursor-default",
-                    onSelect && point.key === selected && "bg-blue-500/8",
+                    onSelect && point.key === selected && "bg-primary/10",
                   )}
                 />
               ))}
