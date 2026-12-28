@@ -41,7 +41,8 @@ export default async function AccountPage({
         </CardHeader>
         <CardContent>
           <AccountForm
-            action={changeAccount.bind(null, id)}
+            key={account.version}
+            action={changeAccount.bind(null, id, account.version)}
             account={account}
           />
         </CardContent>
@@ -55,16 +56,16 @@ export default async function AccountPage({
         </CardHeader>
         <CardContent>
           <PasswordForm
-            action={changePassword.bind(null, id)}
+            action={changePassword.bind(null, id, account.version)}
             hint={`Ít nhất ${PASSWORD_MIN} ký tự. Tài khoản sẽ phải đăng nhập lại trên mọi thiết bị.`}
           />
         </CardContent>
       </Card>
       {!account.locked && (
         <ConfirmButton
-          action={lock.bind(null, id)}
+          action={lock.bind(null, id, account.version)}
           label="Khóa tài khoản này"
-          question="Tài khoản sẽ bị đăng xuất và không đăng nhập được nữa, tới khi bạn đặt mật khẩu mới."
+          question={`Khóa tài khoản ${account.username}? Tài khoản sẽ bị đăng xuất trên mọi thiết bị cho tới khi bạn đặt mật khẩu mới.`}
           confirmLabel="Khóa"
         />
       )}

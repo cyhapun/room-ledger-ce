@@ -46,38 +46,41 @@ export async function addAccount(
 
 export async function changeAccount(
   id: string,
+  version: string,
   _state: FormState,
   formData: FormData,
 ): Promise<FormState> {
   return submitForm(formData, async () => {
     const actor = await administrator();
     const values = accountForm.parse(Object.fromEntries(formData));
-    await updateAccount(getDatabase(), actor, id, values);
+    await updateAccount(getDatabase(), actor, id, values, version);
     return finish("/accounts", "Đã lưu tài khoản");
   });
 }
 
 export async function changePassword(
   id: string,
+  version: string,
   _state: FormState,
   formData: FormData,
 ): Promise<FormState> {
   return submitForm(formData, async () => {
     const actor = await administrator();
     const { password } = passwordForm.parse(Object.fromEntries(formData));
-    await setPassword(getDatabase(), actor, id, password);
+    await setPassword(getDatabase(), actor, id, password, version);
     return finish("/accounts", "Đã đổi mật khẩu");
   });
 }
 
 export async function lock(
   id: string,
+  version: string,
   _state: FormState,
   formData: FormData,
 ): Promise<FormState> {
   return submitForm(formData, async () => {
     const actor = await administrator();
-    await lockAccount(getDatabase(), actor, id);
+    await lockAccount(getDatabase(), actor, id, version);
     return finish("/accounts", "Đã khóa tài khoản");
   });
 }
