@@ -125,7 +125,13 @@ export async function saveCorrection(
     const { id } = await correctInvoice(
       getDatabase(),
       { id: user.id, source: "ui" },
-      { ...readCorrection(formData), invoiceId },
+      {
+        ...readCorrection(formData),
+        invoiceId,
+        confirmedUsage: formData.has("confirmedUsage")
+          ? Number(formData.get("confirmedUsage"))
+          : undefined,
+      },
       expectedPaid,
     );
     return finish(`/invoices/${id}`, "Đã sửa hóa đơn");
