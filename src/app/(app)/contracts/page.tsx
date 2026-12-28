@@ -22,11 +22,17 @@ import {
   type ContractSummary,
   listContracts,
 } from "@/domain/contracts/queries";
-import { isPastEnd, renewedEnd } from "@/domain/contracts/terms";
+import {
+  contractsToRenew,
+  isExpiring,
+  isPastEnd,
+  renewedEnd,
+} from "@/domain/contracts/terms";
 import { canWrite, requireUser } from "@/lib/auth/session";
 import { today } from "@/lib/dates";
 import { formatDate, formatMoney } from "@/lib/format";
 import { matches, searchText } from "@/lib/search";
+import { ContractsToRenew } from "./contracts-to-renew";
 import { RenewButton } from "./renew-button";
 import { PaymentBadge, TermBadges } from "./status";
 
@@ -131,7 +137,7 @@ function Actions({
       <ActionLink href={href} icon={Eye} label="Xem" subject={subject} />
       {editable && !contract.endedOn && (
         <>
-          {isPastEnd(contract, day) ? (
+          {isPastEnd(contract, day) || isExpiring(contract, day) ? (
             <RenewButton
               contractId={contract.id}
               roomNumber={contract.roomNumber}
@@ -196,6 +202,11 @@ export default async function ContractsPage({
           </LinkButton>
         )}
       </PageHeader>
+      <ContractsToRenew
+        contracts={contractsToRenew(contracts, day)}
+        day={day}
+        editable={editable}
+      />
       <Toolbar>
         <FilterLinks
           path="/contracts"
