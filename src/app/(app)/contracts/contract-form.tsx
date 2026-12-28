@@ -1,5 +1,6 @@
 "use client";
 
+import { UserPlus } from "lucide-react";
 import { useActionState, useState } from "react";
 import {
   type FormAction,
@@ -15,6 +16,7 @@ import {
   NativeSelect,
   NativeSelectOption,
 } from "@/components/ui/native-select";
+import { USUAL_DEPOSIT, usualEnd } from "@/domain/contracts/terms";
 import { formatNumber } from "@/lib/format";
 import type { FormState } from "@/lib/forms";
 
@@ -41,6 +43,7 @@ export function ContractForm({
   rooms,
   tenants,
   initial,
+  isNew = false,
   billed = false,
   cancelHref,
 }: {
@@ -48,12 +51,15 @@ export function ContractForm({
   rooms: RoomOption[];
   tenants: Person[];
   initial: ContractValues;
+  /** Fills in the usual deposit and term. */
+  isNew?: boolean;
   /** Once there is an invoice, what it is based on cannot change. */
   billed?: boolean;
   cancelHref: string;
 }) {
   const [state, formAction, pending] = useActionState(action, {});
   const [roomId, setRoomId] = useState(initial.roomId);
+  const [startDate, setStartDate] = useState(initial.startDate);
   const room = rooms.find(({ id }) => id === roomId);
   const isInitialRoom = roomId === initial.roomId;
   // Another room brings its own price and meter index.
@@ -61,6 +67,13 @@ export function ContractForm({
     (state.values?.roomId ?? initial.roomId) === roomId
       ? state
       : { ...state, values: undefined };
+  // So does another start date: a new contract ends six months after it.
+  const endState: FormState =
+    (state.values?.startDate ?? initial.startDate) === startDate
+      ? state
+      : { ...state, values: undefined };
+  const suggestedEnd =
+    isNew && startDate ? usualEnd(startDate) : initial.plannedEndDate;
   const rent = (isInitialRoom ? initial.rent : undefined) ?? room?.listPrice;
   const meterIndex =
     (isInitialRoom ? initial.startMeterIndex : undefined) ?? room?.meterIndex;
@@ -80,11 +93,7 @@ export function ContractForm({
           ]}
         />
       )}
-      <TenantPicker
-        tenants={tenants}
-        initial={initial.tenants}
-        error={state.fieldErrors?.tenantIds}
-      />
+      <TenantPicker tenants={tenants} initial={initial.tenants} state={state} />
       <div className="grid gap-4 sm:grid-cols-2">
         <TextField
           key={`rent-${roomId}`}
@@ -100,7 +109,7 @@ export function ContractForm({
           name="deposit"
           label="Tiền cọc (đ)"
           state={state}
-          defaultValue={formatNumber(initial.deposit ?? 0)}
+          defaultValue={formatNumber(initial.deposit ?? USUAL_DEPOSIT)}
           money
           required
         />
@@ -112,16 +121,22 @@ export function ContractForm({
             type="date"
             state={state}
             defaultValue={initial.startDate}
+            onChange={(event) => setStartDate(event.target.value)}
             required
           />
         )}
         <TextField
+          key={isNew ? `end-${startDate}` : undefined}
           name="plannedEndDate"
           label="Ngày kết thúc dự kiến"
-          hint="Để trống nếu chưa hẹn trước."
+          hint={
+            isNew
+              ? "Có thể sửa ngày gợi ý. Để trống nếu chưa hẹn trước."
+              : "Để trống nếu chưa hẹn trước."
+          }
           type="date"
-          state={state}
-          defaultValue={initial.plannedEndDate ?? ""}
+          state={endState}
+          defaultValue={suggestedEnd ?? ""}
         />
         {!billed && (
           <TextField
@@ -151,12 +166,14 @@ export function ContractForm({
 function TenantPicker({
   tenants,
   initial,
-  error,
+  state,
 }: {
   tenants: Person[];
   initial: Person[];
-  error?: string;
+  state: FormState;
 }) {
+  const error = state.fieldErrors?.tenantIds;
+  const [newRows, setNewRows] = useState<number[]>([]);
   const [chosen, setChosen] = useState(initial);
   const others = tenants.filter(
     (tenant) => !chosen.some(({ id }) => id === tenant.id),
@@ -232,6 +249,50 @@ function TenantPicker({
         ))}
       </NativeSelect>
       {error && <p className="text-destructive text-sm">{error}</p>}
+      {newRows.map((row) => (
+        <div
+          key={row}
+          className="grid gap-3 rounded-lg border border-blue-200 bg-secondary p-3 sm:grid-cols-2"
+        >
+          <div className="flex items-end gap-2 *:first:flex-1 sm:col-span-2">
+            <TextField
+              name={`newTenants.${row}.fullName`}
+              label="Họ và tên khách mới"
+              state={state}
+              autoFocus
+              required
+            />
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() =>
+                setNewRows(newRows.filter((other) => other !== row))
+              }
+            >
+              Bỏ
+            </Button>
+          </div>
+          <TextField
+            name={`newTenants.${row}.phone`}
+            label="Số điện thoại (nếu có)"
+            state={state}
+            inputMode="tel"
+          />
+          <TextField
+            name={`newTenants.${row}.nationalId`}
+            label="Số CCCD (nếu có)"
+            state={state}
+          />
+        </div>
+      ))}
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        onClick={() => setNewRows([...newRows, (newRows.at(-1) ?? 0) + 1])}
+      >
+        <UserPlus aria-hidden /> Khách mới
+      </Button>
     </fieldset>
   );
 }

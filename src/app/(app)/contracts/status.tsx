@@ -1,5 +1,6 @@
 import { Badge } from "@/components/ui/badge";
 import type { ContractSummary } from "@/domain/contracts/queries";
+import { isPastEnd } from "@/domain/contracts/terms";
 import { formatDate } from "@/lib/format";
 
 /** `day` is today, so that every row is judged by the same date. */
@@ -10,7 +11,7 @@ export function ContractStatus({
   contract: ContractSummary;
   day: string;
 }) {
-  const { endedOn, plannedEndDate, startDate, needsReview } = contract;
+  const { endedOn, startDate, needsReview } = contract;
   return (
     <span className="flex flex-wrap gap-1">
       {endedOn ? (
@@ -20,9 +21,7 @@ export function ContractStatus({
       ) : (
         <Badge variant="success">Còn hiệu lực</Badge>
       )}
-      {!endedOn && plannedEndDate && plannedEndDate < day && (
-        <Badge variant="destructive">Quá hạn</Badge>
-      )}
+      {isPastEnd(contract, day) && <Badge variant="destructive">Quá hạn</Badge>}
       {needsReview && <Badge variant="destructive">Cần kiểm tra</Badge>}
     </span>
   );

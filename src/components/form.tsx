@@ -88,6 +88,7 @@ export function TextField({
   autoComplete?: string;
   /** For the one field that is always typed first. */
   autoFocus?: boolean;
+  onChange?: React.ChangeEventHandler<HTMLInputElement>;
 }) {
   const { name, label, hint, state, ...input } = props;
   const { control, error } = useField(props);

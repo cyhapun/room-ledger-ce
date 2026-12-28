@@ -16,11 +16,13 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getDatabase } from "@/db/client";
 import { roomHistory } from "@/domain/billing/overview";
+import { isPastEnd, renewedEnd } from "@/domain/contracts/terms";
 import { listRooms } from "@/domain/rooms/service";
 import { canWrite, requireUser } from "@/lib/auth/session";
 import { today } from "@/lib/dates";
 import { formatDate, formatMoney, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { RenewButton } from "../../contracts/renew-button";
 import { ContractStatus } from "../../contracts/status";
 import { InvoiceList } from "../../invoices/invoice-list";
 import { RoomStatus } from "../status";
@@ -50,6 +52,7 @@ function CurrentContract({
   meterIndex: number | null;
   editable: boolean;
 }) {
+  const day = today();
   const { id, tenants, rent, deposit, startDate, plannedEndDate, debt } =
     contract;
   const facts = [
@@ -74,7 +77,7 @@ function CurrentContract({
             <UserRound aria-hidden />
             <h2>Khách và hợp đồng</h2>
           </CardTitle>
-          <ContractStatus contract={contract} day={today()} />
+          <ContractStatus contract={contract} day={day} />
         </div>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -112,6 +115,13 @@ function CurrentContract({
           <LinkButton href={`/contracts/${id}`} variant="outline">
             <FileSignature aria-hidden /> Xem hợp đồng
           </LinkButton>
+          {editable && isPastEnd(contract, day) && (
+            <RenewButton
+              contractId={id}
+              roomNumber={contract.roomNumber}
+              suggestedEnd={renewedEnd(plannedEndDate, day)}
+            />
+          )}
           {editable && (
             <LinkButton href={`/contracts/${id}/bill`}>
               <ReceiptText aria-hidden /> Lập hóa đơn
