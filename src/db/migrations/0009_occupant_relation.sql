@@ -1,0 +1,1 @@
+ALTER TABLE "contract_tenants" ADD COLUMN "relation" text;
