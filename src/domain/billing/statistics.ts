@@ -1,0 +1,165 @@
+import { and, eq, isNull, like } from "drizzle-orm";
+import type { Database } from "@/db/client";
+import { invoices, meterReadings, rooms } from "@/db/schema";
+import { listContracts } from "@/domain/contracts/queries";
+import { vietnamDate } from "@/lib/dates";
+import { invoiceTotal, usageOf } from "./calculate";
+import { addMonths, dueDate, monthsBetween, periodOf } from "./period";
+import { loadInvoices } from "./queries";
+
+export type DayAmount = { date: string; amount: number };
+
+/**
+ * Money earned on each day in Vietnam. A deposit belongs to the tenant until
+ * the settlement: then the part that covers what they owe is earned, and giving
+ * back the rest is not a loss.
+ */
+export async function incomeByDay(db: Database): Promise<DayAmount[]> {
+  const days = new Map<string, number>();
+  const add = (time: Date, amount: number) => {
+    const date = vietnamDate(time);
+    days.set(date, (days.get(date) ?? 0) + amount);
+  };
+  for (const invoice of await loadInvoices(db)) {
+    const deposit = -invoiceTotal(
+      invoice.lines.filter(({ kind }) => kind === "deposit"),
+    );
+    if (deposit > 0 && !invoice.voidedAt) {
+      const owed = invoice.total + deposit;
+      add(invoice.issuedAt, Math.max(Math.min(deposit, owed), 0));
+    }
+    if (deposit > 0 && invoice.total < 0) {
+      continue;
+    }
+    for (const { method, paidAt, amount } of invoice.payments) {
+      if (method !== "settlement") {
+        add(paidAt, amount);
+      }
+    }
+  }
+  return [...days]
+    .map(([date, amount]) => ({ date, amount }))
+    .sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/** One entry for every month of the range, also for those without amounts. */
+export function sumByMonth(
+  days: readonly DayAmount[],
+  from: string,
+  to: string,
+): { period: string; amount: number }[] {
+  return Array.from({ length: monthsBetween(from, to) + 1 }, (_, index) => {
+    const period = addMonths(from, index);
+    return {
+      period,
+      amount: invoiceTotal(
+        days.filter(({ date }) => periodOf(date) === period),
+      ),
+    };
+  });
+}
+
+/** Newest first. `during` is a month (YYYY-MM) or a year (YYYY). */
+export async function listReadings(db: Database, during?: string) {
+  const found = await db
+    .select({ reading: meterReadings, roomNumber: rooms.number })
+    .from(meterReadings)
+    .innerJoin(rooms, eq(rooms.id, meterReadings.roomId))
+    .where(
+      and(
+        isNull(meterReadings.voidedAt),
+        during ? like(meterReadings.period, `${during}%`) : undefined,
+      ),
+    );
+  return found
+    .map(({ reading, roomNumber }) => ({
+      ...reading,
+      roomNumber,
+      usage: usageOf(reading),
+    }))
+    .sort(
+      (a, b) =>
+        b.period.localeCompare(a.period) ||
+        byRoom.compare(a.roomNumber, b.roomNumber) ||
+        b.currentIndex - a.currentIndex,
+    );
+}
+
+const byRoom = new Intl.Collator("vi", { numeric: true });
+
+/** kWh by the month they were billed in. Rooms with the highest use first. */
+export async function electricityByMonth(db: Database) {
+  const readings = await listReadings(db);
+  const reliable = readings.filter(({ needsReview }) => !needsReview);
+  const months = new Map<
+    string,
+    Map<string, { roomId: string; roomNumber: string; usage: number }>
+  >();
+  for (const { period, roomId, roomNumber, usage } of reliable) {
+    const month = months.get(period) ?? new Map();
+    months.set(period, month);
+    const before = month.get(roomId)?.usage ?? 0;
+    month.set(roomId, { roomId, roomNumber, usage: before + usage });
+  }
+  return {
+    months: [...months]
+      .map(([period, byRoomId]) => {
+        const used = [...byRoomId.values()].sort((a, b) => b.usage - a.usage);
+        return {
+          period,
+          total: used.reduce((sum, { usage }) => sum + usage, 0),
+          rooms: used,
+        };
+      })
+      .sort((a, b) => a.period.localeCompare(b.period)),
+    /** Imported readings left out until the owner has checked them. */
+    toReview: readings.length - reliable.length,
+  };
+}
+
+const SOON_DAYS = 3;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export type ScheduleStatus = "invoiced" | "overdue" | "soon" | "later";
+
+/** When rent falls due this month in each rented room. */
+export async function monthSchedule(db: Database, day: string) {
+  const period = periodOf(day);
+  const active = await listContracts(db, { ended: false });
+  const billed = new Set(
+    (
+      await db
+        .select({ contractId: invoices.contractId })
+        .from(invoices)
+        .where(
+          and(
+            eq(invoices.period, period),
+            eq(invoices.kind, "monthly"),
+            isNull(invoices.voidedAt),
+          ),
+        )
+    ).map(({ contractId }) => contractId),
+  );
+  return active
+    .filter(({ startDate }) => periodOf(startDate) <= period)
+    .map((contract) => {
+      const dueOn = dueDate(contract.startDate, period);
+      const daysLeft = (Date.parse(dueOn) - Date.parse(day)) / DAY_MS;
+      const status: ScheduleStatus = billed.has(contract.id)
+        ? "invoiced"
+        : daysLeft < 0
+          ? "overdue"
+          : daysLeft <= SOON_DAYS
+            ? "soon"
+            : "later";
+      return {
+        contractId: contract.id,
+        roomNumber: contract.roomNumber,
+        tenantName: contract.tenants[0]?.fullName ?? null,
+        dueOn,
+        daysLeft,
+        status,
+      };
+    })
+    .sort((a, b) => a.dueOn.localeCompare(b.dueOn));
+}
