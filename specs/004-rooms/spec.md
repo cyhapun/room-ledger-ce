@@ -2,7 +2,7 @@
 
 **Feature Branch**: `feat/004-rooms`
 **Created**: 2026-12-28
-**Status**: In progress
+**Status**: Implemented
 **Input**: The first real screens: navigation, the list of rooms, and the electricity and water prices.
 
 ## User Scenarios & Testing
