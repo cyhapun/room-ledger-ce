@@ -18,7 +18,11 @@ import {
 } from "@/domain/legacy-import/testing";
 import type { LegacyData } from "@/domain/legacy-import/values";
 import { createVault } from "@/lib/vault";
-import { listLegacyIssues, resolveLegacyIssues } from "./service";
+import {
+  countOpenIssues,
+  listLegacyIssues,
+  resolveLegacyIssues,
+} from "./service";
 
 const vault = createVault(Buffer.alloc(32, 9).toString("base64"));
 
@@ -107,6 +111,16 @@ it("clears the flag of an invoice once all its issues are checked", async () => 
   expect(log.map((row) => row.action)).toEqual(
     codes.map(() => "legacy_issue.resolved"),
   );
+});
+
+it("counts only the issues still to check", async () => {
+  expect(await countOpenIssues(db)).toBe(0);
+  await load({ bills: [bill("bill1", { total: 2_400_000 })] });
+  const ids = (await open()).map((row) => row.id);
+  expect(await countOpenIssues(db)).toBe(ids.length);
+  expect(ids).not.toHaveLength(0);
+  await resolveLegacyIssues(db, actor, ids);
+  expect(await countOpenIssues(db)).toBe(0);
 });
 
 it("needs one of two invoices to be voided first", async () => {

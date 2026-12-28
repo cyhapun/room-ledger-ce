@@ -16,13 +16,12 @@ export type NavGroup = { title: string; items: NavItem[] };
 
 export async function loadNavGroups(): Promise<NavGroup[]> {
   const user = await requireUser();
-  // Null when no legacy data was imported.
   const openIssues = await countOpenIssues(getDatabase());
   const system: NavItem[] = [];
   if (hasPermission(user.role, "accounts:manage")) {
     system.push({ href: "/accounts", label: "Tài khoản", icon: "accounts" });
   }
-  if (openIssues !== null) {
+  if (openIssues > 0) {
     system.push({
       href: "/review",
       label: "Dữ liệu cũ",

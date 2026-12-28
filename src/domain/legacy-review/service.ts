@@ -46,11 +46,7 @@ export async function listLegacyIssues(
   }));
 }
 
-/** Null when nothing was imported, so that there is nothing to review. */
-export async function countOpenIssues(db: Database): Promise<number | null> {
-  if ((await db.$count(legacyIssues)) === 0) {
-    return null;
-  }
+export async function countOpenIssues(db: Database): Promise<number> {
   return db.$count(legacyIssues, isNull(legacyIssues.resolvedAt));
 }
 
