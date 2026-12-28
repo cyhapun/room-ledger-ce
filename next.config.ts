@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // Retried actions can carry tenant details in the previous form state.
+  logging: { serverFunctions: false },
   experimental: {
     // A photo of a contract is up to 2.5 MB.
     serverActions: { bodySizeLimit: "3mb" },
