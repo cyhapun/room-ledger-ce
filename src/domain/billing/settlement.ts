@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "@/db/client";
@@ -113,11 +114,17 @@ async function prepareSettlement(
   };
 }
 
+export type SettlementPreview = Omit<
+  Awaited<ReturnType<typeof previewSettlement>>,
+  "debts"
+>;
+
 /** Ends a contract. No existing invoice is changed. */
 export async function settleContract(
   db: Database,
   actor: Actor,
   input: z.input<typeof settlementSchema>,
+  expectedPreview?: SettlementPreview,
 ): Promise<{ id: string }> {
   const parsed = settlementSchema.parse(input);
   const { contractId, endedOn, note } = parsed;
@@ -133,7 +140,16 @@ export async function settleContract(
       )
       .orderBy(asc(invoices.id))
       .for("update");
-    const settlement = await prepareSettlement(tx, contract, parsed);
+    const { debts, ...settlement } = await prepareSettlement(
+      tx,
+      contract,
+      parsed,
+    );
+    if (expectedPreview && !isDeepStrictEqual(expectedPreview, settlement)) {
+      throw new BusinessRuleError(
+        "Thông tin thanh lý đã thay đổi. Hãy xem trước lại trước khi xác nhận.",
+      );
+    }
 
     const invoice = await saveInvoice(tx, actor, {
       contract,
@@ -143,9 +159,9 @@ export async function settleContract(
       reading: settlement.reading,
       note,
     });
-    if (settlement.debts.length > 0) {
+    if (debts.length > 0) {
       await tx.insert(payments).values(
-        settlement.debts.map((debt) => ({
+        debts.map((debt) => ({
           invoiceId: debt.id,
           amount: debt.due,
           method: "settlement" as const,

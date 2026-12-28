@@ -34,6 +34,26 @@ const leave = (contractId: string, endedOn = "2027-06-19") => ({
 });
 
 describe("settleContract", () => {
+  it("requires another preview if the debt changed before confirmation", async () => {
+    const { id: contractId } = await addContract(db);
+    const may = await issueMonthlyInvoice(db, actor, {
+      contractId,
+      period: "2027-05",
+    });
+    const input = leave(contractId);
+    const { debts: _, ...preview } = await previewSettlement(db, input);
+    await recordPayment(db, actor, payment(may.id, 400000));
+    await expect(settleContract(db, actor, input, preview)).rejects.toThrow(
+      "xem trước",
+    );
+    expect(await getInvoice(db, may.id)).toMatchObject({
+      due: 1600000,
+      movedToSettlement: 0,
+    });
+    const { debts: _updated, ...fresh } = await previewSettlement(db, input);
+    await settleContract(db, actor, input, fresh);
+  });
+
   it("leaves the paid invoice alone (legacy defect 1)", async () => {
     const { contractId, mayId } = await addPaidContract();
     const before = await getInvoice(db, mayId);

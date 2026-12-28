@@ -2,19 +2,24 @@
 
 import { z } from "zod";
 import { getDatabase } from "@/db/client";
-import { previewSettlement, settleContract } from "@/domain/billing/settlement";
+import {
+  previewSettlement,
+  type SettlementPreview,
+  settleContract,
+} from "@/domain/billing/settlement";
+import { BusinessRuleError } from "@/domain/errors";
 import { requirePermission } from "@/lib/auth/session";
 import { type FormState, submitForm, typedValues } from "@/lib/forms";
 import { finish } from "@/lib/notice";
 import { readSettlement } from "./read-form";
 
 export type SettleState = FormState & {
-  preview?: Omit<Awaited<ReturnType<typeof previewSettlement>>, "debts">;
+  preview?: SettlementPreview;
 };
 
 export async function settle(
   contractId: string,
-  _state: SettleState,
+  state: SettleState,
   formData: FormData,
 ): Promise<SettleState> {
   return submitForm<SettleState>(formData, async () => {
@@ -28,10 +33,14 @@ export async function settle(
       );
       return { preview, values: typedValues(formData) };
     }
+    if (!state.preview) {
+      throw new BusinessRuleError("Cần xem trước khi xác nhận thanh lý.");
+    }
     const { id } = await settleContract(
       getDatabase(),
       { id: user.id, source: "ui" },
       input,
+      state.preview,
     );
     return finish(`/invoices/${id}`, "Đã thanh lý hợp đồng");
   });
