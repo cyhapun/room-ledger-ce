@@ -23,6 +23,7 @@ export function Modal({
       ref={(dialog) => {
         if (dialog && !dialog.open) {
           dialog.showModal();
+          dialog.querySelector<HTMLElement>("[data-initial-focus]")?.focus();
         }
       }}
       aria-labelledby={titleId}

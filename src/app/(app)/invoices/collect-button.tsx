@@ -80,7 +80,7 @@ function CollectForm({
           </Link>
           <Button
             type="button"
-            autoFocus
+            data-initial-focus=""
             variant="ghost"
             disabled={pending}
             onClick={onClose}
