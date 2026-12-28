@@ -14,9 +14,11 @@ import { formatNumber } from "@/lib/format";
 export function RoomForm({
   action,
   room,
+  cancelHref = "/rooms",
 }: {
   action: FormAction;
   room?: { number: string; listPrice: number };
+  cancelHref?: string;
 }) {
   const [state, formAction, pending] = useActionState(action, {});
   return (
@@ -46,7 +48,7 @@ export function RoomForm({
         <Button type="submit" disabled={pending}>
           {pending ? "Đang lưu…" : "Lưu"}
         </Button>
-        <LinkButton href="/rooms" variant="outline">
+        <LinkButton href={cancelHref} variant="outline">
           Hủy
         </LinkButton>
       </FormActions>

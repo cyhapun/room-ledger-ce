@@ -1,17 +1,17 @@
-import { DoorOpen, KeyRound, Pencil, Plus, UserCheck, Zap } from "lucide-react";
+import { DoorOpen, Eye, KeyRound, Plus, Zap } from "lucide-react";
 import { type Column, DataTable } from "@/components/data-table";
 import { FilterLinks } from "@/components/filter-links";
 import { LinkButton } from "@/components/link-button";
 import { ActionLink, RoomTag, Toolbar } from "@/components/list-parts";
 import { PageHeader } from "@/components/page-header";
 import { SearchBox } from "@/components/search-box";
-import { Badge } from "@/components/ui/badge";
 import { getDatabase } from "@/db/client";
 import { listRooms } from "@/domain/rooms/service";
 import { canWrite, requireUser } from "@/lib/auth/session";
 import { formatMoney, formatNumber } from "@/lib/format";
 import { matches, searchText } from "@/lib/search";
 import { cn } from "@/lib/utils";
+import { RoomStatus } from "./status";
 
 const FILTERS = [
   { value: "all", label: "Tất cả" },
@@ -21,22 +21,6 @@ const FILTERS = [
 ] as const;
 
 type Room = Awaited<ReturnType<typeof listRooms>>[number];
-
-const STATUS = {
-  rented: { label: "Đang thuê", variant: "warning", icon: UserCheck },
-  reserved: { label: "Sắp có khách", variant: "secondary", icon: KeyRound },
-  empty: { label: "Trống", variant: "success", icon: DoorOpen },
-} as const;
-
-function Status({ room }: { room: Room }) {
-  const { label, variant, icon: Icon } = STATUS[room.status];
-  return (
-    <Badge variant={variant}>
-      <Icon aria-hidden />
-      {label}
-    </Badge>
-  );
-}
 
 function Price({ room }: { room: Room }) {
   return (
@@ -93,7 +77,7 @@ const COLUMNS: Column<Room>[] = [
     header: "Trạng thái",
     align: "center",
     inCard: "corner",
-    cell: (room) => <Status room={room} />,
+    cell: (room) => <RoomStatus status={room.status} />,
   },
 ];
 
@@ -139,32 +123,28 @@ export default async function RoomsPage({ searchParams }: PageProps<"/rooms">) {
         rows={shown}
         columns={COLUMNS}
         empty="Không có phòng nào."
-        actions={
-          editable
-            ? (room) => {
-                const subject = `phòng ${room.number}`;
-                return (
-                  <>
-                    {room.status === "empty" && !archived && (
-                      <ActionLink
-                        href={`/contracts/new?room=${room.id}`}
-                        icon={KeyRound}
-                        label="Cho thuê"
-                        subject={subject}
-                        tone="green"
-                      />
-                    )}
-                    <ActionLink
-                      href={`/rooms/${room.id}`}
-                      icon={Pencil}
-                      label="Sửa"
-                      subject={subject}
-                    />
-                  </>
-                );
-              }
-            : undefined
-        }
+        actions={(room) => {
+          const subject = `phòng ${room.number}`;
+          return (
+            <>
+              <ActionLink
+                href={`/rooms/${room.id}`}
+                icon={Eye}
+                label="Xem"
+                subject={subject}
+              />
+              {editable && room.status === "empty" && !archived && (
+                <ActionLink
+                  href={`/contracts/new?room=${room.id}`}
+                  icon={KeyRound}
+                  label="Cho thuê"
+                  subject={subject}
+                  tone="green"
+                />
+              )}
+            </>
+          );
+        }}
       />
     </>
   );

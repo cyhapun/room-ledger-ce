@@ -1,3 +1,4 @@
+import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Database } from "@/db/client";
 import { contracts } from "@/db/schema";
@@ -14,6 +15,7 @@ import {
   debtByContract,
   findInvoice,
   listInvoices,
+  roomHistory,
 } from "./overview";
 import { recordPayment } from "./payments";
 import { getInvoice } from "./queries";
@@ -86,6 +88,31 @@ describe("billableMonths", () => {
     });
     await issue(id, next, 1030);
     await issue(id, gap, 1010);
+  });
+});
+
+describe("roomHistory", () => {
+  it("keeps the debts of former tenants apart, newest first", async () => {
+    const now = await addContract(db, { startDate: "2027-07-20" });
+    const before = await addContract(db, { startDate: "2027-05-20" });
+    await issue(before.id, "2027-05");
+    await db
+      .update(contracts)
+      .set({ roomId: now.roomId, endedOn: "2027-06-20" })
+      .where(eq(contracts.id, before.id));
+    const { id } = await issue(now.id, "2027-07");
+    await recordPayment(db, actor, payment(id, 500_000));
+    await addContract(db);
+
+    const history = await roomHistory(db, now.roomId);
+    expect(history.contracts).toMatchObject([
+      { id: now.id, debt: 1_500_000 },
+      { id: before.id, debt: 2_000_000 },
+    ]);
+    expect(history.invoices.map(({ period }) => period)).toEqual([
+      "2027-07",
+      "2027-05",
+    ]);
   });
 });
 

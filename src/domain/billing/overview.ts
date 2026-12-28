@@ -1,4 +1,4 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "@/db/client";
 import { contracts, invoices, meterReadings } from "@/db/schema";
@@ -81,6 +81,30 @@ export async function contractsToBill(db: Database, period: string) {
         : [];
     })
     .sort((a, b) => a.dueOn.localeCompare(b.dueOn));
+}
+
+/** The contracts of a room with their debts, and its invoices. Newest first. */
+export async function roomHistory(db: Database, roomId: string) {
+  const own = (await loadContracts(db, eq(contracts.roomId, roomId))).reverse();
+  const issued = await loadInvoices(
+    db,
+    and(
+      inArray(
+        invoices.contractId,
+        own.map(({ id }) => id),
+      ),
+      isNull(invoices.voidedAt),
+    ),
+  );
+  return {
+    contracts: own.map((contract) => ({
+      ...contract,
+      debt: issued
+        .filter(({ contractId, due }) => contractId === contract.id && due > 0)
+        .reduce((sum, { due }) => sum + due, 0),
+    })),
+    invoices: issued.reverse(),
+  };
 }
 
 /** What each contract still owes. Contracts without debt are left out. */
