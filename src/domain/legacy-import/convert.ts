@@ -332,6 +332,8 @@ function convertContracts(
     }
   }
 
+  endReplacedContracts([...rows.values()], billsByContract, roomIndex, issues);
+
   for (const [key, bills] of billsByContract) {
     if (rows.has(key)) {
       continue;
@@ -375,6 +377,41 @@ function convertContracts(
       return contract;
     },
   };
+}
+
+/**
+ * The legacy app lets a new contract start without ending the previous one,
+ * and then shows only the last one as active.
+ */
+function endReplacedContracts(
+  rows: ConvertedData["contracts"],
+  billsByContract: Map<string, LegacyDocument[]>,
+  roomIndex: RoomIndex,
+  issues: Issue[],
+) {
+  const order = (row: Row<typeof contracts>) =>
+    `${row.startDate} ${row.legacyId}`;
+  const sorted = rows
+    .filter((row) => !row.needsReview)
+    .sort((a, b) => order(a).localeCompare(order(b)));
+  for (const [position, row] of sorted.entries()) {
+    const next = sorted
+      .slice(position + 1)
+      .find((other) => other.roomId === row.roomId);
+    if (row.endedOn || !next) {
+      continue;
+    }
+    row.endedOn = next.startDate;
+    const bills = billsByContract.get(row.legacyId ?? "") ?? [];
+    row.rent = contractRent(true, row.rent, bills);
+    issues.push({
+      code: "replaced_contract",
+      collection: "contracts",
+      legacyId: row.legacyId ?? "",
+      room: roomIndex.number(row.roomId),
+      detail: next.startDate,
+    });
+  }
 }
 
 /** Legacy contracts had no rent: invoices used the price of the room. */

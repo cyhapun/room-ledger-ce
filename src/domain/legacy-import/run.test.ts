@@ -349,10 +349,28 @@ describe("rooms, contracts and tenants", () => {
     expect(result).toMatchObject({ saved: true, issues: [], differences: [] });
   });
 
+  it("ends a contract the legacy app shows as replaced", async () => {
+    const result = await run({
+      contracts: [
+        contract("contract2", { start_date: "2026-06-01" }),
+        contract("contract1"),
+        contract("contract3", { start_date: "2026-09-01" }),
+      ],
+    });
+    expect(result.saved).toBe(true);
+    expect(codes(result)).toEqual(["replaced_contract", "replaced_contract"]);
+    const rows = await db.select().from(contracts).orderBy(contracts.startDate);
+    expect(rows).toMatchObject([
+      { startDate: "2026-01-10", endedOn: "2026-06-01", needsReview: false },
+      { startDate: "2026-06-01", endedOn: "2026-09-01", needsReview: false },
+      { startDate: "2026-09-01", endedOn: null, needsReview: false },
+    ]);
+  });
+
   it("flags the older of two overlapping contracts", async () => {
     const result = await run({
       contracts: [
-        contract("contract1"),
+        contract("contract1", { termination_date: "2026-07-01" }),
         contract("contract2", { start_date: "2026-06-01" }),
       ],
     });
@@ -360,6 +378,16 @@ describe("rooms, contracts and tenants", () => {
     const rows = await db.select().from(contracts);
     const flagged = rows.filter((row) => row.needsReview);
     expect(flagged.map((row) => row.legacyId)).toEqual([hex("contract1")]);
+  });
+
+  it("refuses a price it cannot read", async () => {
+    const [room] = legacyData().rooms;
+    const result = await run({ rooms: [{ ...room, price: "2.000.000đ" }] });
+    expect(result.saved).toBe(false);
+    expect(result.differences).toContainEqual(
+      expect.objectContaining({ field: "listPrice", explained: false }),
+    );
+    expect(result.findings).toMatchObject([{ problem: "not_a_number" }]);
   });
 
   it("accepts a new contract on the day another ended", async () => {

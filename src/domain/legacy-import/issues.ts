@@ -7,6 +7,8 @@ export const ISSUES = {
   unknown_room: "Không tìm thấy phòng, đã gắn vào phòng tạm",
   unknown_tenant: "Không tìm thấy khách thuê của hợp đồng",
   invalid_dates: "Ngày của hợp đồng thiếu hoặc không hợp lệ",
+  replaced_contract:
+    "Hợp đồng không có ngày kết thúc nhưng phòng đã có hợp đồng mới hơn. Đã lấy ngày bắt đầu của hợp đồng mới làm ngày kết thúc",
   overlapping_contract: "Trùng thời gian với hợp đồng khác của cùng phòng",
   rebuilt_contract:
     "Hợp đồng đã bị xóa ở app cũ, được dựng lại từ hóa đơn để không mất hóa đơn",
@@ -64,7 +66,7 @@ export const EXPLAINED_FIELDS: Partial<Record<Issue["code"], string[]>> = {
   invalid_dates: ["startDate", "endedOn", "plannedEndDate", "active"],
   // The legacy app shows the contract of a deleted room as ended.
   unknown_room: ["active"],
-  overlapping_contract: ["active"],
+  replaced_contract: ["endedOn"],
   invalid_reading: ["previousIndex", "currentIndex", "usage"],
   invalid_period: ["period"],
   payments_differ: ["paid", "remaining", "status"],
