@@ -2,17 +2,18 @@ import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
 import { BSON, EJSON } from "bson";
+import { SKIPPED } from "./backup";
+import { type Finding, survey } from "./survey";
 import { type LegacyData, type LegacyDocument, toText } from "./values";
 
 const REQUIRED = ["rooms", "tenants", "contracts", "bills"] as const;
-/** Sessions are logins, not data. */
-const SKIPPED = /^(sessions|system\..+)$/;
 const EXTENSION = /\.bson(\.gz)?$/;
 
 export type Dump = {
   data: LegacyData;
   /** Every document as canonical Extended JSON, which keeps exact types. */
   copies: { collection: string; legacyId: string; content: string }[];
+  findings: Finding[];
 };
 
 /** Reads the folder `mongodump` writes for one database. */
@@ -59,6 +60,7 @@ export async function readDump(folder: string): Promise<Dump> {
       accounts: collections.accounts ?? [],
     },
     copies,
+    findings: survey(collections),
   };
 }
 

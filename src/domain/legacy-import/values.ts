@@ -30,6 +30,16 @@ export function toInteger(value: unknown): number | null {
   return Number.isSafeInteger(number) ? number + 0 : null;
 }
 
+/**
+ * The number as it is stored, or the text itself when it is not a whole number,
+ * so that a value the import could not read shows up as a difference.
+ */
+export function storedAmount(value: unknown): number | string {
+  const text = toText(value);
+  const number = Number(text);
+  return Number.isSafeInteger(number) ? number + 0 : text;
+}
+
 /** The first value that is not empty or zero, like `a or b or 0`. */
 export function firstAmount(...values: unknown[]): number {
   const found = values.find(

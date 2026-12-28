@@ -62,5 +62,5 @@ The report lists what the owner should check, by room and month.
 - An invoice marked paid without any recorded amount gets one payment for its total, so that it stays paid. The report lists it.
 - A payment without an invoice cannot be shown. The legacy app deletes payments with their invoice, so none is expected. It is kept as a copy and reported.
 - The rent of an active contract is the current price of its room, as in the legacy app. An ended contract keeps the rent last billed.
-- Prices for electricity and water are not imported. The owner enters them; the report shows those last used.
+- Prices for electricity and water are worked out from readings and invoices. See `specs/008-import-readiness`.
 - A tenant may move in on the day the previous one leaves.

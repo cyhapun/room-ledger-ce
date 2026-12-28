@@ -35,6 +35,9 @@ export default async function ContractPage({
       label: "Số điện lúc vào",
       value: formatNumber(contract.startMeterIndex),
     },
+    ...(contract.legacyTerm
+      ? [{ label: "Thời hạn ở app cũ", value: contract.legacyTerm }]
+      : []),
   ];
   return (
     <>

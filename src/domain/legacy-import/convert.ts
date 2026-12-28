@@ -7,12 +7,14 @@ import type {
   meterReadings,
   payments,
   rooms,
+  tariffs,
   tenants,
 } from "@/db/schema";
 import { addMonths, PERIOD_PATTERN, periodOf } from "@/domain/billing/period";
 import type { Vault } from "@/lib/vault";
 import { decryptFernet, isFernetToken } from "./fernet";
 import type { Issue } from "./issues";
+import { convertTariffs } from "./tariffs";
 import {
   createdAt,
   firstAmount,
@@ -37,6 +39,7 @@ export type ConvertedData = {
   invoices: Row<typeof invoices>[];
   lines: (typeof invoiceLines.$inferInsert)[];
   payments: (typeof payments.$inferInsert)[];
+  tariffs: (typeof tariffs.$inferInsert)[];
   issues: Issue[];
 };
 
@@ -70,13 +73,19 @@ export function convert(
   flagReadings(readings, billing.invoices, roomIndex, issues);
   setStartIndexes(data, contractIndex.rows, readings, roomIndex, issues);
 
-  return {
+  reportRoomStatuses(data, roomIndex, contractIndex.rows, issues);
+
+  const converted = {
     rooms: roomIndex.rows,
     tenants: tenantIndex.rows,
     contracts: contractIndex.rows,
     contractTenants: contractIndex.tenants,
     readings,
     ...billing,
+  };
+  return {
+    ...converted,
+    tariffs: convertTariffs(converted, options.legacyWaterFee, issues),
     issues,
   };
 }
@@ -307,6 +316,7 @@ function convertContracts(
       plannedEndDate: terminated ? null : toDate(document.end_date),
       endedOn: terminated && (endedOn ?? "") < start ? start : endedOn,
       startMeterIndex: 0,
+      legacyTerm: toText(document.contract_type) || null,
       needsReview: !datesAreValid || !room,
       legacyId,
       createdAt: createdAt(document),
@@ -321,6 +331,8 @@ function convertContracts(
       report("invalid_dates");
     }
   }
+
+  endReplacedContracts([...rows.values()], billsByContract, roomIndex, issues);
 
   for (const [key, bills] of billsByContract) {
     if (rows.has(key)) {
@@ -365,6 +377,41 @@ function convertContracts(
       return contract;
     },
   };
+}
+
+/**
+ * The legacy app lets a new contract start without ending the previous one,
+ * and then shows only the last one as active.
+ */
+function endReplacedContracts(
+  rows: ConvertedData["contracts"],
+  billsByContract: Map<string, LegacyDocument[]>,
+  roomIndex: RoomIndex,
+  issues: Issue[],
+) {
+  const order = (row: Row<typeof contracts>) =>
+    `${row.startDate} ${row.legacyId}`;
+  const sorted = rows
+    .filter((row) => !row.needsReview)
+    .sort((a, b) => order(a).localeCompare(order(b)));
+  for (const [position, row] of sorted.entries()) {
+    const next = sorted
+      .slice(position + 1)
+      .find((other) => other.roomId === row.roomId);
+    if (row.endedOn || !next) {
+      continue;
+    }
+    row.endedOn = next.startDate;
+    const bills = billsByContract.get(row.legacyId ?? "") ?? [];
+    row.rent = contractRent(true, row.rent, bills);
+    issues.push({
+      code: "replaced_contract",
+      collection: "contracts",
+      legacyId: row.legacyId ?? "",
+      room: roomIndex.number(row.roomId),
+      detail: next.startDate,
+    });
+  }
 }
 
 /** Legacy contracts had no rent: invoices used the price of the room. */
@@ -412,6 +459,30 @@ function reportTenantStatuses(
         collection: "tenants",
         legacyId: toText(document._id),
         detail: status,
+      });
+    }
+  }
+}
+
+function reportRoomStatuses(
+  data: LegacyData,
+  roomIndex: RoomIndex,
+  rows: ConvertedData["contracts"],
+  issues: Issue[],
+) {
+  const occupied = new Set(
+    rows.filter((row) => !row.endedOn).map((row) => row.roomId),
+  );
+  for (const document of data.rooms) {
+    const room = roomIndex.find(document._id);
+    const status = toText(document.status);
+    if (room && status && (status === "occupied") !== occupied.has(room.id)) {
+      issues.push({
+        code: "status_of_room",
+        collection: "rooms",
+        legacyId: toText(document._id),
+        room: room.number,
+        detail: status === "occupied" ? "đang thuê" : "trống",
       });
     }
   }
@@ -668,7 +739,7 @@ function convertBills(
   { legacyWaterFee }: ConvertOptions,
   issues: Issue[],
 ): Pick<ConvertedData, "invoices" | "lines" | "payments"> {
-  const converted: Pick<ConvertedData, "invoices" | "lines" | "payments"> = {
+  const converted: ReturnType<typeof convertBills> = {
     invoices: [],
     lines: [],
     payments: [],

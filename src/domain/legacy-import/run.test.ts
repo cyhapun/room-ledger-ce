@@ -5,6 +5,7 @@ import {
   account,
   contracts,
   legacyDocuments,
+  legacyIssues,
   meterReadings,
   payments,
   rooms,
@@ -13,7 +14,7 @@ import {
   user,
 } from "@/db/schema";
 import { createTestDatabase } from "@/db/testing";
-import { issueMonthlyInvoice } from "@/domain/billing/invoices";
+import { issueMonthlyInvoice, voidInvoice } from "@/domain/billing/invoices";
 import { getInvoice, loadInvoices } from "@/domain/billing/queries";
 import { previewSettlement } from "@/domain/billing/settlement";
 import { actor } from "@/domain/billing/testing";
@@ -46,7 +47,7 @@ beforeAll(async () => {
 // Building a database for every test would take most of the time in CI.
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE rooms, tenants, users, tariffs, legacy_documents CASCADE`,
+    sql`TRUNCATE rooms, tenants, users, tariffs, legacy_documents, legacy_issues CASCADE`,
   );
 });
 
@@ -66,7 +67,16 @@ describe("a clean backup", () => {
   it("is saved without issues or differences", async () => {
     const result = await run();
     expect(result).toMatchObject({ saved: true, issues: [], differences: [] });
-    expect(result.lastPrices).toEqual({ electricity: 3000, water: 50_000 });
+    expect(result.findings).toEqual([]);
+    expect(result.currentPrices).toEqual({ electricity: 3000, water: 50_000 });
+    expect(await db.select().from(tariffs)).toMatchObject([
+      {
+        roomId: null,
+        electricityPrice: 3000,
+        waterFee: 50_000,
+        effectiveFrom: "2026-01-01",
+      },
+    ]);
 
     const [tenant] = await db.select().from(tenants);
     expect(vault.decrypt(tenant.nationalIdEncrypted ?? "")).toBe(
@@ -93,11 +103,6 @@ describe("a clean backup", () => {
   it("can be billed from the last index", async () => {
     await run();
     const [{ id: contractId }] = await db.select().from(contracts);
-    await db.insert(tariffs).values({
-      electricityPrice: 3500,
-      waterFee: 50_000,
-      effectiveFrom: "2026-01-01",
-    });
     const { id } = await issueMonthlyInvoice(db, actor, {
       contractId,
       period: "2026-03",
@@ -264,6 +269,7 @@ describe("invoices", () => {
     expect(codes(result)).toEqual([
       "settlement_overwrote_rent",
       "status_differs",
+      "status_of_room",
     ]);
     expect(await invoiceOf("bill1")).toMatchObject({
       kind: "settlement",
@@ -281,6 +287,34 @@ describe("invoices", () => {
     expect(result.saved).toBe(true);
     expect(await invoiceOf("bill1")).toMatchObject({ needsReview: true });
     expect(await invoiceOf("bill2")).toMatchObject({ needsReview: true });
+    const saved = await db.select().from(legacyIssues);
+    expect(saved).toHaveLength(result.issues.length);
+    expect(saved).toContainEqual(
+      expect.objectContaining({
+        code: "duplicate_invoice",
+        collection: "bills",
+        legacyId: hex("bill1"),
+        room: "101",
+        period: "2026-01",
+        resolvedAt: null,
+      }),
+    );
+  });
+
+  it("keeps the reading of the other invoice when one of two is voided", async () => {
+    await run({
+      bills: [
+        bill("bill2", { month: "2026-02" }),
+        bill("copy", { month: "2026-02" }),
+      ],
+    });
+    const copy = await invoiceOf("copy");
+    await voidInvoice(db, actor, {
+      invoiceId: copy?.id ?? "",
+      reason: "Trùng",
+    });
+    const [saved] = await db.select().from(meterReadings);
+    expect(saved).toMatchObject({ currentIndex: 1100, voidedAt: null });
   });
 
   it("reads old field names and adds the water the old app showed", async () => {
@@ -344,10 +378,28 @@ describe("rooms, contracts and tenants", () => {
     expect(result).toMatchObject({ saved: true, issues: [], differences: [] });
   });
 
+  it("ends a contract the legacy app shows as replaced", async () => {
+    const result = await run({
+      contracts: [
+        contract("contract2", { start_date: "2026-06-01" }),
+        contract("contract1"),
+        contract("contract3", { start_date: "2026-09-01" }),
+      ],
+    });
+    expect(result.saved).toBe(true);
+    expect(codes(result)).toEqual(["replaced_contract", "replaced_contract"]);
+    const rows = await db.select().from(contracts).orderBy(contracts.startDate);
+    expect(rows).toMatchObject([
+      { startDate: "2026-01-10", endedOn: "2026-06-01", needsReview: false },
+      { startDate: "2026-06-01", endedOn: "2026-09-01", needsReview: false },
+      { startDate: "2026-09-01", endedOn: null, needsReview: false },
+    ]);
+  });
+
   it("flags the older of two overlapping contracts", async () => {
     const result = await run({
       contracts: [
-        contract("contract1"),
+        contract("contract1", { termination_date: "2026-07-01" }),
         contract("contract2", { start_date: "2026-06-01" }),
       ],
     });
@@ -355,6 +407,16 @@ describe("rooms, contracts and tenants", () => {
     const rows = await db.select().from(contracts);
     const flagged = rows.filter((row) => row.needsReview);
     expect(flagged.map((row) => row.legacyId)).toEqual([hex("contract1")]);
+  });
+
+  it("refuses a price it cannot read", async () => {
+    const [room] = legacyData().rooms;
+    const result = await run({ rooms: [{ ...room, price: "2.000.000đ" }] });
+    expect(result.saved).toBe(false);
+    expect(result.differences).toContainEqual(
+      expect.objectContaining({ field: "listPrice", explained: false }),
+    );
+    expect(result.findings).toMatchObject([{ problem: "not_a_number" }]);
   });
 
   it("accepts a new contract on the day another ended", async () => {
@@ -379,7 +441,11 @@ describe("rooms, contracts and tenants", () => {
       ],
     });
     expect(result.saved).toBe(true);
-    expect(codes(result)).toEqual(["duplicate_national_id", "duplicate_room"]);
+    expect(codes(result)).toEqual([
+      "duplicate_national_id",
+      "duplicate_room",
+      "status_of_room",
+    ]);
     const numbers = (await db.select().from(rooms)).map((row) => row.number);
     expect(numbers.sort()).toEqual(["101", "101 (2)"]);
   });
@@ -429,11 +495,6 @@ describe("meter readings", () => {
   });
 
   async function nextPreviousIndex() {
-    await db.insert(tariffs).values({
-      electricityPrice: 3000,
-      waterFee: 50_000,
-      effectiveFrom: "2026-01-01",
-    });
     const [{ id }] = await db.select().from(contracts);
     const preview = await previewSettlement(db, {
       contractId: id,
