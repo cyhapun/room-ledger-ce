@@ -1,5 +1,6 @@
 "use client";
 
+import { Eye, EyeOff } from "lucide-react";
 import { useActionState, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -92,6 +93,35 @@ export function TextField({
         {...control}
         defaultValue={state.values?.[name] ?? defaultValue}
       />
+    </FieldFrame>
+  );
+}
+
+/** For a new password, with a button that shows it. */
+export function NewPasswordField(props: FieldProps) {
+  const { label, hint } = props;
+  const { control, error } = useField(props);
+  const [shown, setShown] = useState(false);
+  const Icon = shown ? EyeOff : Eye;
+  return (
+    <FieldFrame id={control.id} label={label} hint={hint} error={error}>
+      <div className="relative">
+        <Input
+          {...control}
+          type={shown ? "text" : "password"}
+          autoComplete="new-password"
+          required
+          className="pr-12"
+        />
+        <button
+          type="button"
+          onClick={() => setShown(!shown)}
+          aria-label={shown ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+          className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-[10px] text-muted-foreground hover:text-primary"
+        >
+          <Icon className="size-4.5" aria-hidden />
+        </button>
+      </div>
     </FieldFrame>
   );
 }

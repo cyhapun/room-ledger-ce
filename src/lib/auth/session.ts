@@ -41,6 +41,12 @@ export function canWrite(user: CurrentUser): boolean {
   return hasPermission(user.role, "records:write");
 }
 
+/** For pages only administrators may open. */
+export async function requireAdministrator(): Promise<CurrentUser> {
+  const user = await requireUser();
+  return hasPermission(user.role, "accounts:manage") ? user : redirect("/");
+}
+
 export class ForbiddenError extends Error {
   constructor(permission: Permission) {
     super(`Missing permission: ${permission}`);
