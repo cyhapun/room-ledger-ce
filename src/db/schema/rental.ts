@@ -302,7 +302,8 @@ export const auditLog = pgTable(
     actorId: text().references(() => user.id, { onDelete: "set null" }),
     source: auditSource().notNull(),
     action: text().notNull(),
-    entityId: uuid().notNull(),
+    /** Text, because imported accounts keep the id of the legacy app. */
+    entityId: text().notNull(),
     /** Never put national IDs or phone numbers here. */
     details: jsonb().notNull(),
   },
