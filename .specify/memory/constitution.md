@@ -1,4 +1,4 @@
-# Rental Management v2 Constitution
+# Room Ledger Constitution
 
 ## Core Principles
 
@@ -54,4 +54,4 @@ Add a library, table or abstraction only when the feature being built needs it.
 
 This constitution takes precedence over other project habits. The project owner may amend it at any time. Bump MAJOR when removing or redefining a principle, MINOR when adding one and PATCH when clarifying wording.
 
-**Version**: 0.2.0 | **Status**: in effect as a working draft, not yet reviewed line by line by the project owner | **Last Amended**: 2026-12-28
+**Version**: 0.2.1 | **Status**: in effect as a working draft, not yet reviewed line by line by the project owner | **Last Amended**: 2026-12-28
