@@ -16,6 +16,7 @@ import { BusinessRuleError } from "@/domain/errors";
 import { formatDate } from "@/lib/format";
 import { listRenewals, loadContracts } from "./queries";
 
+const MAX_PEOPLE = 20;
 const amount = z.int().min(0).max(1_000_000_000);
 
 /** What can change at any time. A new rent applies to later invoices. */
@@ -24,7 +25,7 @@ const terms = z.object({
   deposit: amount,
   plannedEndDate: z.iso.date().nullable(),
   /** The first one is named on invoices. */
-  tenantIds: z.array(z.uuid()).min(1).max(20),
+  tenantIds: z.array(z.uuid()).min(1).max(MAX_PEOPLE),
 });
 
 /** What invoices are calculated from. Fixed once there is an invoice. */
@@ -189,6 +190,73 @@ export async function renewContract(
   });
 }
 
+/** Someone who lives in the room of the contract, next to who signed it. */
+export async function addOccupant(
+  db: Database,
+  actor: Actor,
+  contractId: string,
+  person: { tenantId: string; relation: string | null },
+): Promise<void> {
+  await db.transaction(async (tx) => {
+    const people = await lockPeople(tx, contractId);
+    if (people.some(({ tenantId }) => tenantId === person.tenantId)) {
+      throw new BusinessRuleError("Người này đã ở trong phòng");
+    }
+    if (people.length >= MAX_PEOPLE) {
+      throw new BusinessRuleError(`Tối đa ${MAX_PEOPLE} người một phòng`);
+    }
+    await assertTenantsExist(tx, [person.tenantId]);
+    await tx
+      .insert(contractTenants)
+      .values({ contractId, ...person, isPrimary: people.length === 0 });
+    await recordAudit(tx, actor, "contract.occupant_added", contractId, person);
+  });
+}
+
+/** Someone who moved out while the contract goes on. */
+export async function removeOccupant(
+  db: Database,
+  actor: Actor,
+  contractId: string,
+  tenantId: string,
+): Promise<void> {
+  await db.transaction(async (tx) => {
+    const people = await lockPeople(tx, contractId);
+    const person = people.find((other) => other.tenantId === tenantId);
+    if (!person) {
+      throw new BusinessRuleError("Người này không còn ở trong phòng");
+    }
+    if (person.isPrimary) {
+      throw new BusinessRuleError(
+        "Đây là người đứng tên hợp đồng. Cần đổi người đứng tên trước",
+      );
+    }
+    await tx
+      .delete(contractTenants)
+      .where(
+        and(
+          eq(contractTenants.contractId, contractId),
+          eq(contractTenants.tenantId, tenantId),
+        ),
+      );
+    await recordAudit(tx, actor, "contract.occupant_removed", contractId, {
+      tenantId,
+      relation: person.relation,
+    });
+  });
+}
+
+async function lockPeople(tx: Database, contractId: string) {
+  const { endedOn } = await lockContract(tx, contractId);
+  if (endedOn) {
+    throw new BusinessRuleError("Hợp đồng đã kết thúc nên không sửa được");
+  }
+  return tx
+    .select()
+    .from(contractTenants)
+    .where(eq(contractTenants.contractId, contractId));
+}
+
 /** Changing the end by hand corrects what was last agreed on. */
 async function correctLastRenewal(
   tx: Database,
@@ -263,14 +331,17 @@ async function saveTenants(
   contractId: string,
   tenantIds: string[],
 ) {
-  await tx
+  const before = await tx
     .delete(contractTenants)
-    .where(eq(contractTenants.contractId, contractId));
+    .where(eq(contractTenants.contractId, contractId))
+    .returning();
   await tx.insert(contractTenants).values(
     [...new Set(tenantIds)].map((tenantId, position) => ({
       contractId,
       tenantId,
       isPrimary: position === 0,
+      relation:
+        before.find((person) => person.tenantId === tenantId)?.relation ?? null,
     })),
   );
 }

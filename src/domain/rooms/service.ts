@@ -48,6 +48,8 @@ export async function listRooms(db: Database, options: { archived: boolean }) {
             ? ("reserved" as const)
             : ("empty" as const),
         tenantName: (occupant ?? own[0])?.tenants[0]?.fullName ?? null,
+        /** People living with the one named above. */
+        others: Math.max(((occupant ?? own[0])?.tenants.length ?? 0) - 1, 0),
         rent: occupant?.rent ?? null,
         meterIndex:
           lastReading?.currentIndex ?? occupant?.startMeterIndex ?? null,

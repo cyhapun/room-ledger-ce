@@ -34,6 +34,7 @@ export async function loadContracts(db: Database, condition?: SQL) {
     .select({
       contractId: contractTenants.contractId,
       isPrimary: contractTenants.isPrimary,
+      relation: contractTenants.relation,
       id: tenants.id,
       fullName: tenants.fullName,
     })
@@ -52,7 +53,7 @@ export async function loadContracts(db: Database, condition?: SQL) {
     tenants: people
       .filter((person) => person.contractId === contract.id)
       .sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary))
-      .map(({ id, fullName }) => ({ id, fullName })),
+      .map(({ contractId: _, ...person }) => person),
   }));
 }
 

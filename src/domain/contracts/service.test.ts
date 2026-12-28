@@ -10,8 +10,10 @@ import { actor } from "@/domain/billing/testing";
 import { createRoom, setRoomArchived } from "@/domain/rooms/service";
 import { listRenewals } from "./queries";
 import {
+  addOccupant,
   createContract,
   findContract,
+  removeOccupant,
   renewContract,
   updateContract,
 } from "./service";
@@ -218,5 +220,61 @@ describe("renewContract", () => {
     await expect(renewContract(db, actor, id, null)).rejects.toThrow(
       "không hẹn ngày",
     );
+  });
+});
+
+describe("people in the room", () => {
+  const people = async (id: string) =>
+    (await findContract(db, id))?.tenants.map(
+      ({ fullName, isPrimary, relation }) => [fullName, isPrimary, relation],
+    );
+
+  it("adds and removes them next to who signed", async () => {
+    const { id } = await createContract(db, actor, await validInput());
+    const mother = await addTenant("An Mẹ");
+    await addOccupant(db, actor, id, { tenantId: mother, relation: "Mẹ" });
+    expect(await people(id)).toEqual([
+      ["Người Thuê", true, null],
+      ["An Mẹ", false, "Mẹ"],
+    ]);
+    await expect(
+      addOccupant(db, actor, id, { tenantId: mother, relation: null }),
+    ).rejects.toThrow("đã ở trong phòng");
+    await removeOccupant(db, actor, id, mother);
+    expect(await people(id)).toEqual([["Người Thuê", true, null]]);
+    await expect(removeOccupant(db, actor, id, mother)).rejects.toThrow(
+      "không còn ở",
+    );
+  });
+
+  it("keeps the relation when the contract is changed", async () => {
+    const input = await validInput();
+    const { id } = await createContract(db, actor, input);
+    const mother = await addTenant("Mẹ");
+    await addOccupant(db, actor, id, { tenantId: mother, relation: "Mẹ" });
+    await updateContract(db, actor, id, {
+      ...input,
+      rent: 2_100_000,
+      tenantIds: [...input.tenantIds, mother],
+    });
+    expect((await people(id))?.[1]).toEqual(["Mẹ", false, "Mẹ"]);
+  });
+
+  it("refuses to remove who signed, and to change an ended contract", async () => {
+    const input = await validInput();
+    const { id } = await createContract(db, actor, input);
+    await expect(
+      removeOccupant(db, actor, id, input.tenantIds[0]),
+    ).rejects.toThrow("đứng tên hợp đồng");
+    await db
+      .update(contracts)
+      .set({ endedOn: "2027-12-01" })
+      .where(eq(contracts.id, id));
+    await expect(
+      addOccupant(db, actor, id, {
+        tenantId: await addTenant("Trễ"),
+        relation: null,
+      }),
+    ).rejects.toThrow("đã kết thúc");
   });
 });
