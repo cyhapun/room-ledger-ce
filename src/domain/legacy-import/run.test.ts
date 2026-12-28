@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { sql } from "drizzle-orm";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Database } from "@/db/client";
 import {
   account,
@@ -39,8 +40,14 @@ const vault = createVault(Buffer.alloc(32, 9).toString("base64"));
 const options = { vault, legacyKey, waterFee: 50_000, commit: true };
 
 let db: Database;
-beforeEach(async () => {
+beforeAll(async () => {
   db = await createTestDatabase();
+});
+// Building a database for every test would take most of the time in CI.
+beforeEach(async () => {
+  await db.execute(
+    sql`TRUNCATE rooms, tenants, users, tariffs, legacy_documents CASCADE`,
+  );
 });
 
 async function run(
