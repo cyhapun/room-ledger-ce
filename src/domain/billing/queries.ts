@@ -82,7 +82,7 @@ export async function contractReadings(db: Database, contractId: string) {
     .orderBy(asc(meterReadings.period), asc(meterReadings.currentIndex));
 }
 
-async function loadInvoices(db: Database, condition: SQL | undefined) {
+export async function loadInvoices(db: Database, condition?: SQL) {
   const found = await db
     .select()
     .from(invoices)

@@ -176,7 +176,7 @@ export const meterReadings = pgTable(
     roomId: uuid()
       .notNull()
       .references(() => rooms.id),
-    /** Null only for imported readings that match no contract. */
+    /** Null only for imported readings that no invoice of a contract used. */
     contractId: uuid().references(() => contracts.id),
     period: text().notNull(),
     kind: billingKind().notNull().default("monthly"),
