@@ -34,7 +34,8 @@ export default async function EditContractPage({
       <Card>
         <CardContent>
           <ContractForm
-            action={changeContract.bind(null, id)}
+            key={contract.version}
+            action={changeContract.bind(null, id, contract.version)}
             rooms={rooms}
             tenants={tenants}
             initial={contract}

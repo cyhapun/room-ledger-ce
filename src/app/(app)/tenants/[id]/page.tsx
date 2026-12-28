@@ -65,7 +65,11 @@ export default async function TenantPage({
             </CardHeader>
             <CardContent>
               <TenantForm
-                action={saveTenant.bind(null, tenant.id)}
+                key={tenant.version}
+                action={saveTenant.bind(null, {
+                  id: tenant.id,
+                  version: tenant.version,
+                })}
                 tenant={tenant}
               />
             </CardContent>
@@ -138,7 +142,12 @@ export default async function TenantPage({
       </div>
       {editable && (
         <ConfirmButton
-          action={archiveTenant.bind(null, tenant.id, !tenant.archived)}
+          action={archiveTenant.bind(
+            null,
+            tenant.id,
+            tenant.version,
+            !tenant.archived,
+          )}
           label={tenant.archived ? "Hiện lại khách này" : "Ẩn khách này"}
           question={
             tenant.archived

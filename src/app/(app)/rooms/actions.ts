@@ -22,7 +22,7 @@ const roomForm = z.object({
 });
 
 export async function saveRoom(
-  id: string | null,
+  target: { id: string; version: string } | null,
   _state: FormState,
   formData: FormData,
 ): Promise<FormState> {
@@ -30,8 +30,9 @@ export async function saveRoom(
     const user = await requirePermission("records:write");
     const actor = { id: user.id, source: "ui" as const };
     const values = roomForm.parse(Object.fromEntries(formData));
-    if (id) {
-      await updateRoom(getDatabase(), actor, id, values);
+    if (target) {
+      const { id, version } = target;
+      await updateRoom(getDatabase(), actor, id, values, version);
       return finish(`/rooms/${id}`, "Đã lưu phòng");
     }
     const added = await createRoom(getDatabase(), actor, values);
@@ -41,6 +42,7 @@ export async function saveRoom(
 
 export async function archiveRoom(
   id: string,
+  version: string,
   archived: boolean,
   _state: FormState,
   formData: FormData,
@@ -52,6 +54,7 @@ export async function archiveRoom(
       { id: user.id, source: "ui" },
       id,
       archived,
+      version,
     );
     return finish(
       archived ? "/rooms" : `/rooms/${id}`,

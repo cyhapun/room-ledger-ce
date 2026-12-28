@@ -118,6 +118,7 @@ function CurrentContract({
               <RenewButton
                 contractId={id}
                 roomNumber={contract.roomNumber}
+                currentEnd={contract.plannedEndDate}
                 suggestedEnd={renewedEnd(plannedEndDate, day)}
               />
             )}

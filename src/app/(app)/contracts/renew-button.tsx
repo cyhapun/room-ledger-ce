@@ -13,11 +13,13 @@ import { renew } from "./actions";
 export function RenewButton({
   contractId,
   roomNumber,
+  currentEnd,
   suggestedEnd,
   inList = false,
 }: {
   contractId: string;
   roomNumber: string;
+  currentEnd: string | null;
   suggestedEnd: string;
   /** Looks like the other actions of a row. */
   inList?: boolean;
@@ -55,7 +57,7 @@ export function RenewButton({
           <form
             action={(formData) =>
               startTransition(async () => {
-                const result = await renew(contractId, formData);
+                const result = await renew(contractId, currentEnd, formData);
                 setState(result);
                 setOpen(result.error !== undefined);
               })
