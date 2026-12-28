@@ -50,7 +50,7 @@ Add `--commit`. Everything is saved, or nothing is.
 
 Check the prices of electricity and water in the app. The import works them out from old readings and invoices.
 
-Then open "Dữ liệu cũ" in the menu. It lists the records to review, and each one can be checked off.
+Then open "Dữ liệu cũ" in the menu. It lists the records to review, and each one can be checked off. The item leaves the menu after the last one.
 
 Remove `LEGACY_DATA_ENCRYPTION_KEY` from `.env.local` afterwards.
 

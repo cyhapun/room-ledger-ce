@@ -12,7 +12,7 @@
 **Acceptance Scenarios**:
 
 1. **Given** imported data with issues, **When** the owner opens "Dữ liệu cũ", **Then** issues are grouped by kind, with room, month and a link to the record.
-2. **Given** no imported data, **When** the menu is shown, **Then** it has no such item.
+2. **Given** no issue left to check, **When** the menu is shown, **Then** it has no such item.
 
 ### User Story 2 - Check them off (Priority: P1)
 
