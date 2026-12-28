@@ -1,12 +1,13 @@
 "use client";
 
-import { DoorOpen, type LucideIcon } from "lucide-react";
+import { DoorOpen, type LucideIcon, Zap } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 
 const ITEMS: { href: string; label: string; icon: LucideIcon }[] = [
   { href: "/rooms", label: "Phòng", icon: DoorOpen },
+  { href: "/prices", label: "Giá điện nước", icon: Zap },
 ];
 
 function NavLinks({ className }: { className: string }) {
