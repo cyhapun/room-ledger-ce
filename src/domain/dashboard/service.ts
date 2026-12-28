@@ -1,5 +1,5 @@
 import type { Database } from "@/db/client";
-import { listInvoices } from "@/domain/billing/overview";
+import { contractsToBill, listInvoices } from "@/domain/billing/overview";
 import { addMonths, periodOf } from "@/domain/billing/period";
 import {
   type DayAmount,
@@ -10,7 +10,6 @@ import {
 } from "@/domain/billing/statistics";
 import { loadContracts } from "@/domain/contracts/queries";
 import { listRooms } from "@/domain/rooms/service";
-import { listTariffs } from "@/domain/tariffs/service";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const RECENT_DAYS = 30;
@@ -34,7 +33,7 @@ function recentDays(days: readonly DayAmount[], day: string): DayAmount[] {
 /** Everything on the first page, as it is on the given day. */
 export async function loadDashboard(db: Database, day: string) {
   const period = periodOf(day);
-  const [rooms, contracts, invoices, income, electricity, schedule, tariffs] =
+  const [rooms, contracts, invoices, income, electricity, schedule, toBill] =
     await Promise.all([
       listRooms(db, { archived: false }),
       loadContracts(db),
@@ -42,7 +41,7 @@ export async function loadDashboard(db: Database, day: string) {
       incomeByDay(db),
       electricityByMonth(db),
       monthSchedule(db, day),
-      listTariffs(db),
+      contractsToBill(db, period),
     ]);
 
   const moveIns = contracts.map(({ startDate }) => once(startDate));
@@ -59,16 +58,10 @@ export async function loadDashboard(db: Database, day: string) {
 
   const isRenting = ({ startDate, endedOn }: (typeof contracts)[number]) =>
     startDate <= day && (endedOn === null || endedOn > day);
-  const everyone = new Set(
-    contracts.flatMap(({ tenants }) => tenants.map(({ id }) => id)),
-  );
-  const current = contracts.filter(isRenting);
-  const renting = new Set(
-    current.flatMap(({ tenants }) => tenants.map(({ id }) => id)),
-  );
   const unpaid = invoices.filter(({ due }) => due > 0);
-  const rentedRooms = new Set(current.map(({ roomId }) => roomId));
-  const rented = rooms.filter(({ id }) => rentedRooms.has(id)).length;
+  const rentedRooms = new Set(
+    contracts.filter(isRenting).map(({ roomId }) => roomId),
+  );
   const firstElectricity = electricity.months[0]?.period ?? period;
   const electricityMonths = new Map(
     electricity.months.map((month) => [month.period, month]),
@@ -77,27 +70,12 @@ export async function loadDashboard(db: Database, day: string) {
   return {
     rooms: {
       total: rooms.length,
-      rented,
-      free: rooms.length - rented,
-      averagePrice:
-        rooms.length > 0
-          ? Math.round(
-              rooms.reduce((sum, { listPrice }) => sum + listPrice, 0) /
-                rooms.length,
-            )
-          : null,
+      rented: rooms.filter(({ id }) => rentedRooms.has(id)).length,
     },
-    tenants: { renting: renting.size, left: everyone.size - renting.size },
-    invoices: {
-      settled: invoices.length - unpaid.length,
-      unpaid: unpaid.length,
-      debt: unpaid.reduce((sum, { due }) => sum + due, 0),
-    },
-    tariff:
-      tariffs.find(
-        ({ roomNumber, effectiveFrom }) =>
-          roomNumber === null && effectiveFrom <= day,
-      ) ?? null,
+    toBill,
+    /** Invoices that are not fully paid, oldest first. */
+    unpaid: unpaid.reverse(),
+    debt: unpaid.reduce((sum, { due }) => sum + due, 0),
     income: {
       thisMonth: incomeByMonth.at(-1)?.amount ?? 0,
       days: recentDays(income, day),

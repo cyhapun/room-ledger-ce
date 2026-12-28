@@ -238,16 +238,14 @@ export function SchedulePanel({
       label: String(index + 1),
     };
   });
-  const shown = chosen
-    ? schedule.filter(({ dueOn }) => dueOn === chosen)
-    : schedule.filter(({ status }) => status !== "invoiced");
+  const shown = schedule.filter(({ dueOn }) => dueOn === chosen);
   return (
     <Panel
       icon={CalendarClock}
       title="Kỳ hạn tháng này"
       description="Số phòng tới hạn thu tiền trong từng ngày. Bấm vào một ngày để xem phòng."
     >
-      <div className="grid gap-5 xl:grid-cols-[2fr_1fr]">
+      <div className="space-y-4">
         <ColumnChart
           stacked
           points={points}
@@ -257,14 +255,10 @@ export function SchedulePanel({
           onSelect={(date) => setChosen(date === chosen ? null : date)}
           marker={{ key: today, label: "Hôm nay" }}
         />
-        <div className="min-w-0 max-xl:border-t max-xl:pt-4 xl:rounded-xl xl:border xl:bg-muted xl:p-3">
-          <div className="mb-2 flex min-h-7 items-center justify-between gap-2">
-            <h3 className="font-bold">
-              {chosen
-                ? `Ngày ${formatDate(chosen)}`
-                : `Chưa lập hóa đơn (${shown.length})`}
-            </h3>
-            {chosen && (
+        {chosen && (
+          <div className="border-t pt-4">
+            <div className="mb-2 flex min-h-7 items-center justify-between gap-2">
+              <h3 className="font-bold">Ngày {formatDate(chosen)}</h3>
               <button
                 type="button"
                 onClick={() => setChosen(null)}
@@ -272,16 +266,13 @@ export function SchedulePanel({
               >
                 Bỏ chọn
               </button>
+            </div>
+            {shown.length === 0 && (
+              <p className="py-4 text-center text-muted-foreground">
+                Không có phòng nào tới hạn.
+              </p>
             )}
-          </div>
-          {shown.length === 0 ? (
-            <p className="py-8 text-center text-muted-foreground">
-              {chosen
-                ? "Không có phòng nào tới hạn."
-                : "Mọi phòng đã có hóa đơn tháng này."}
-            </p>
-          ) : (
-            <ul className="max-h-96 gap-2 space-y-2 overflow-y-auto sm:max-xl:grid sm:max-xl:grid-cols-2 sm:max-xl:space-y-0 xl:max-h-64">
+            <ul className="grid gap-2 sm:grid-cols-2">
               {shown.map((room) => {
                 const status = STATUSES.find(
                   ({ value }) => value === room.status,
@@ -325,8 +316,8 @@ export function SchedulePanel({
                 );
               })}
             </ul>
-          )}
-        </div>
+          </div>
+        )}
       </div>
     </Panel>
   );
