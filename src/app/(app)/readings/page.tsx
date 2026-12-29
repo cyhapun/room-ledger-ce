@@ -11,7 +11,8 @@ import { listReadings } from "@/domain/billing/statistics";
 import { requireUser } from "@/lib/auth/session";
 import { today } from "@/lib/dates";
 import { formatNumber } from "@/lib/format";
-import { matches, searchText } from "@/lib/search";
+import { privateSearch } from "@/lib/private-search";
+import { matches } from "@/lib/search";
 
 const FILTERS = [
   { value: "month", label: "Tháng này" },
@@ -91,9 +92,9 @@ const COLUMNS: Column<Reading>[] = [
 export default async function ReadingsPage({
   searchParams,
 }: PageProps<"/readings">) {
-  await requireUser();
+  const user = await requireUser();
   const { time, q } = await searchParams;
-  const search = searchText(q);
+  const search = privateSearch(user.sessionId).read(q);
   const filter = FILTERS.find(({ value }) => value === time)?.value ?? "month";
   const period = periodOf(today());
   const readings = await listReadings(
@@ -116,9 +117,9 @@ export default async function ReadingsPage({
           param="time"
           filters={FILTERS}
           current={filter}
-          keep={search ? { q: search } : {}}
+          keep={search && typeof q === "string" ? { q } : {}}
         />
-        <SearchBox placeholder="Tìm phòng, tháng..." />
+        <SearchBox current={search} placeholder="Tìm phòng, tháng..." />
       </Toolbar>
       <DataTable rows={shown} columns={COLUMNS} empty="Không có số điện nào." />
     </>

@@ -1,3 +1,4 @@
+import sharp from "sharp";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Database } from "@/db/client";
 import { auditLog, contractPhotos } from "@/db/schema";
@@ -13,11 +14,12 @@ import {
 } from "./photos";
 
 const vault = createVault(Buffer.alloc(32, 1).toString("base64"));
-const jpeg = Buffer.concat([
-  Buffer.from([0xff, 0xd8, 0xff]),
-  Buffer.from("000000000001"),
-]);
-
+const jpeg = await sharp({
+  create: { width: 24, height: 32, channels: 3, background: "white" },
+})
+  .withExif({ IFD0: { Artist: "fixture" } })
+  .jpeg()
+  .toBuffer();
 let db: Database;
 let contractId: string;
 beforeEach(async () => {
@@ -26,11 +28,19 @@ beforeEach(async () => {
 });
 
 describe("photos of a contract", () => {
-  it("keeps them encrypted and gives them back unchanged", async () => {
+  it("encrypts normalized photos without camera metadata", async () => {
     const { id } = await addPhoto(db, vault, actor, contractId, jpeg);
     const [stored] = await db.select().from(contractPhotos);
     expect(Buffer.from(stored.encryptedImage).includes(jpeg)).toBe(false);
-    expect(await readPhoto(db, vault, contractId, id)).toEqual(jpeg);
+    const saved = await readPhoto(db, vault, contractId, id);
+    expect(saved).toBeDefined();
+    const meta = await sharp(saved).metadata();
+    expect(meta.exif).toBeUndefined();
+    expect(meta.width).toBe(24);
+    expect(meta.height).toBe(32);
+    expect(Buffer.from(stored.encryptedImage).equals(saved as Buffer)).toBe(
+      false,
+    );
     expect((await listPhotos(db, contractId)).map((p) => p.id)).toEqual([id]);
   });
 
@@ -59,6 +69,7 @@ describe("photos of a contract", () => {
   it("refuses other files, large ones and too many", async () => {
     const add = (image: Uint8Array) =>
       addPhoto(db, vault, actor, contractId, image);
+    await expect(add(jpeg.subarray(0, 12))).rejects.toThrow("Không đọc");
     await expect(add(Buffer.from("<svg/>"))).rejects.toThrow("không phải");
     await expect(
       add(Buffer.concat([jpeg, Buffer.alloc(2_500_000)])),

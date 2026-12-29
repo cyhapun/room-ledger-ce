@@ -52,26 +52,45 @@ export function LoginForm() {
   const [error, setError] = useState<string>();
   const [pending, setPending] = useState(false);
 
+  const [challenge, setChallenge] = useState<"totp" | "backup-code">();
   async function signIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     setPending(true);
     setError(undefined);
     try {
-      const response = await fetch("/api/auth/sign-in/username", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          username: form.get("username"),
-          password: form.get("password"),
-        }),
-      });
+      const response = await fetch(
+        challenge
+          ? `/api/auth/two-factor/verify-${challenge}`
+          : "/api/auth/sign-in/username",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(
+            challenge
+              ? { code: String(form.get("code")).trim() }
+              : {
+                  username: form.get("username"),
+                  password: form.get("password"),
+                },
+          ),
+        },
+      );
       if (response.ok) {
+        if ((await response.json()).twoFactorRedirect) {
+          setChallenge("totp");
+          setPending(false);
+          return;
+        }
         router.replace("/");
         router.refresh();
         return;
       }
-      setError(ERROR_MESSAGES[response.status] ?? UNKNOWN_ERROR);
+      setError(
+        challenge && response.status !== 429
+          ? "Mã không đúng hoặc đã hết hạn. Bạn có thể đăng nhập lại."
+          : (ERROR_MESSAGES[response.status] ?? UNKNOWN_ERROR),
+      );
     } catch {
       setError(UNKNOWN_ERROR);
     }
@@ -80,22 +99,62 @@ export function LoginForm() {
 
   return (
     <form method="post" onSubmit={signIn} className="space-y-5">
-      <IconField
-        icon={User}
-        label="Tên đăng nhập"
-        name="username"
-        autoComplete="username"
-        autoCapitalize="none"
-        placeholder="Nhập tên đăng nhập"
-      />
-      <IconField
-        icon={Lock}
-        label="Mật khẩu"
-        name="password"
-        type="password"
-        autoComplete="current-password"
-        placeholder="Nhập mật khẩu"
-      />
+      {challenge ? (
+        <>
+          <IconField
+            key={challenge}
+            icon={Lock}
+            label={challenge === "totp" ? "Mã xác thực 6 số" : "Mã dự phòng"}
+            name="code"
+            autoComplete="one-time-code"
+            inputMode={challenge === "totp" ? "numeric" : "text"}
+            autoCapitalize="none"
+          />
+          <Button
+            type="button"
+            variant="outline"
+            disabled={pending}
+            onClick={() => {
+              setError(undefined);
+              setChallenge(challenge === "totp" ? "backup-code" : "totp");
+            }}
+          >
+            {challenge === "totp"
+              ? "Dùng mã dự phòng"
+              : "Dùng ứng dụng xác thực"}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={pending}
+            onClick={() => {
+              setError(undefined);
+              setChallenge(undefined);
+            }}
+          >
+            Quay lại
+          </Button>
+        </>
+      ) : (
+        <>
+          <IconField
+            icon={User}
+            label="Tên đăng nhập"
+            name="username"
+            autoComplete="username"
+            autoCapitalize="none"
+            placeholder="Nhập tên đăng nhập"
+          />
+          <IconField
+            icon={Lock}
+            label="Mật khẩu"
+            name="password"
+            type="password"
+            autoComplete="current-password"
+            placeholder="Nhập mật khẩu"
+          />
+        </>
+      )}
       {error && (
         <p
           role="alert"

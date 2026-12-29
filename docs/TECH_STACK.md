@@ -41,3 +41,24 @@ A library is installed only when a feature uses it. The legacy app declared seve
 | Ruby on Rails      | A good fit for this kind of app, but adds a language next to JavaScript            |
 | FastAPI with React | Two applications and two sets of types to maintain                                 |
 | MongoDB            | The data is relational and needs foreign keys, unique constraints and transactions |
+
+## Account and deployment safeguards
+
+Use Better Auth with fixed 24-hour sessions and optional TOTP. Save recovery
+codes offline before enrollment. Password changes invalidate pending challenges.
+Use at least 15 characters for new account passwords. Keep provider MFA separate.
+The security page can end all other sessions. Treat the auth secret as a
+recovery dependency for enrolled accounts.
+
+A per-response nonce protects dynamic scripts. Search terms travel in POST
+bodies and use session-bound encrypted URLs for up to 30 minutes. Keep body
+logging off. Sharp decodes and normalizes new contract images before encryption.
+Existing files are unchanged.
+
+Apply migrations with a dedicated provisioning connection. Create an empty
+non-owner login without memberships, then apply scripts/cloud/demo-runtime.sql
+only on the demo. Verify TLS, no CREATE privilege on public, no legacy document
+access, insert-only audit and no DELETE on payments or invoices before switching
+the application URL. Review grants explicitly for each new migration. Never
+reuse demo credentials for live data. CODEOWNERS requests review where supported.
+It does not enforce branch protection. Keep live secrets outside ordinary CI.

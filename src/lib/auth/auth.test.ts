@@ -126,3 +126,77 @@ it("ends sessions when the user is removed", async () => {
   await db.delete(user).where(eq(user.username, "admin"));
   expect(await db.select().from(session)).toHaveLength(0);
 });
+
+it("requires a second factor and accepts a recovery code only once", async () => {
+  const { createOTP } = await import("@better-auth/utils/otp");
+  const { base32 } = await import("@better-auth/utils/base32");
+  const password = "a long password";
+  const login = () => signIn("admin", password);
+  const old = cookieFrom(await login());
+  const cookie = cookieFrom(await login());
+  const setup = await post("/two-factor/enable", { password }, { cookie });
+  expect(setup.status).toBe(200);
+  expect(setup.headers.get("cache-control")).toContain("no-store");
+  const { totpURI, backupCodes } = await setup.json();
+  const key = new URL(totpURI).searchParams.get("secret") ?? "";
+  const code = await createOTP(base32.decode(key)).totp();
+  const verified = await post("/two-factor/verify-totp", { code }, { cookie });
+  expect(verified.status).toBe(200);
+  expect(
+    await auth.api.getSession({ headers: new Headers({ cookie: old }) }),
+  ).toBeNull();
+  const challenge = await login();
+  expect(await challenge.json()).toEqual({ twoFactorRedirect: true });
+  const headers = { cookie: cookieFrom(challenge) };
+  expect(
+    await auth.api.getSession({ headers: new Headers(headers) }),
+  ).toBeNull();
+  expect(
+    (await post("/two-factor/verify-totp", { code: "invalid" }, headers)).ok,
+  ).toBe(false);
+  const recover = () =>
+    post("/two-factor/verify-backup-code", { code: backupCodes[0] }, headers);
+  const restored = await recover();
+  expect(restored.status).toBe(200);
+  expect(await restored.json()).not.toHaveProperty("token");
+  headers.cookie = cookieFrom(await login());
+  expect((await recover()).ok).toBe(false);
+  const pending = cookieFrom(await login());
+  const { setPassword } = await import("@/domain/accounts/service");
+  const [admin] = await db.select().from(user);
+  await setPassword(db, { id: null, source: "cli" }, admin.id, password);
+  expect(
+    (
+      await post(
+        "/two-factor/verify-backup-code",
+        { code: backupCodes[1] },
+        { cookie: pending },
+      )
+    ).ok,
+  ).toBe(false);
+  const secondDevice = { "X-Forwarded-For": "203.0.113.8" };
+  const fresh = await post(
+    "/two-factor/verify-backup-code",
+    { code: backupCodes[2] },
+    {
+      ...secondDevice,
+      cookie: cookieFrom(
+        await post(
+          "/sign-in/username",
+          { username: "admin", password },
+          secondDevice,
+        ),
+      ),
+    },
+  );
+  expect(fresh.status).toBe(200);
+  expect(
+    (
+      await post(
+        "/two-factor/disable",
+        { password },
+        { cookie: cookieFrom(fresh) },
+      )
+    ).status,
+  ).toBe(200);
+});

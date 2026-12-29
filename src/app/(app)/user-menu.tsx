@@ -1,7 +1,15 @@
 "use client";
 
 import { Menu } from "@base-ui/react/menu";
-import { Check, ChevronDown, LogOut, Monitor, Moon, Sun } from "lucide-react";
+import {
+  Check,
+  ChevronDown,
+  LogOut,
+  Monitor,
+  Moon,
+  ShieldCheck,
+  Sun,
+} from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { Theme } from "@/lib/theme";
@@ -77,6 +85,13 @@ export function UserMenu({
                 </Menu.RadioItem>
               ))}
             </Menu.RadioGroup>
+            <Menu.Item
+              onClick={() => router.push("/security")}
+              className="flex cursor-pointer items-center gap-2.5 px-4 py-2.5 outline-none data-highlighted:bg-muted"
+            >
+              <ShieldCheck className="size-4" aria-hidden />
+              Bảo mật và thiết bị
+            </Menu.Item>
             <Menu.Item
               closeOnClick={false}
               onClick={signOut}

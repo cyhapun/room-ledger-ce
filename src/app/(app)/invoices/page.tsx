@@ -18,7 +18,8 @@ import { formatPeriod, periodOf } from "@/domain/billing/period";
 import { canWrite, requireUser } from "@/lib/auth/session";
 import { today } from "@/lib/dates";
 import { formatMoney } from "@/lib/format";
-import { matches, searchText } from "@/lib/search";
+import { privateSearch } from "@/lib/private-search";
+import { matches } from "@/lib/search";
 import { CollectButton } from "./collect-button";
 import { InvoiceBadges, invoiceTitle } from "./labels";
 import { RoomsToBill } from "./rooms-to-bill";
@@ -140,9 +141,10 @@ function Actions({
 export default async function InvoicesPage({
   searchParams,
 }: PageProps<"/invoices">) {
-  const editable = canWrite(await requireUser());
+  const user = await requireUser();
+  const editable = canWrite(user);
   const { status, q } = await searchParams;
-  const search = searchText(q);
+  const search = privateSearch(user.sessionId).read(q);
   const filter =
     FILTERS.find(({ value }) => value === status)?.value ?? "month";
   const day = today();
@@ -182,9 +184,9 @@ export default async function InvoicesPage({
           filters={FILTERS}
           current={filter}
           counts={{ open: open.length }}
-          keep={search ? { q: search } : {}}
+          keep={search && typeof q === "string" ? { q } : {}}
         />
-        <SearchBox placeholder="Tìm tên, phòng..." />
+        <SearchBox current={search} placeholder="Tìm tên, phòng..." />
       </Toolbar>
       <DataTable
         rows={shown}

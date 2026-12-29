@@ -18,7 +18,12 @@ export function getAuth(): Auth {
   return auth;
 }
 
-export type CurrentUser = { id: string; name: string; role: Role };
+export type CurrentUser = {
+  sessionId: string;
+  id: string;
+  name: string;
+  role: Role;
+};
 
 export async function getCurrentUser(): Promise<CurrentUser | null> {
   // Read headers first: it marks the page as dynamic, so builds never get here.
@@ -28,7 +33,7 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
     return null;
   }
   const { id, name, role } = session.user;
-  return { id, name, role: role as Role };
+  return { sessionId: session.session.id, id, name, role: role as Role };
 }
 
 /** For pages: sends visitors without a session to the sign-in page. */

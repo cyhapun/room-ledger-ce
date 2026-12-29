@@ -9,7 +9,8 @@ import { Badge } from "@/components/ui/badge";
 import { getDatabase } from "@/db/client";
 import { listTenants } from "@/domain/tenants/service";
 import { canWrite, requireUser } from "@/lib/auth/session";
-import { matches, searchText } from "@/lib/search";
+import { privateSearch } from "@/lib/private-search";
+import { matches } from "@/lib/search";
 import { getVault } from "@/lib/vault";
 
 const FILTERS = [
@@ -82,7 +83,7 @@ export default async function TenantsPage({
 }: PageProps<"/tenants">) {
   const user = await requireUser();
   const { status, q } = await searchParams;
-  const search = searchText(q);
+  const search = privateSearch(user.sessionId).read(q);
   const filter =
     FILTERS.find(({ value }) => value === status)?.value ?? "renting";
   const tenants = await listTenants(getDatabase(), getVault(), {
@@ -114,9 +115,9 @@ export default async function TenantsPage({
           path="/tenants"
           filters={FILTERS}
           current={filter}
-          keep={search ? { q: search } : {}}
+          keep={search && typeof q === "string" ? { q } : {}}
         />
-        <SearchBox placeholder="Tìm tên, phòng..." />
+        <SearchBox current={search} placeholder="Tìm tên, phòng..." />
       </Toolbar>
       <DataTable
         rows={shown}
