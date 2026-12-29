@@ -53,3 +53,7 @@ next-env.d.ts
 
 # local database
 /.data/
+
+# Personal macOS launcher
+/Khoi-dong-Room-Ledger.command
+/scripts/launch-local.mjs
