@@ -2,13 +2,13 @@ import { randomUUID } from "node:crypto";
 import { and, eq, isNotNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "@/db/client";
-import { account, session, user, userRole } from "@/db/schema";
+import { account, session, user, userRole, verification } from "@/db/schema";
 import { type Actor, recordAudit } from "@/domain/audit/log";
 import { checkVersion } from "@/domain/edit-version";
 import { BusinessRuleError } from "@/domain/errors";
 import { hashPassword } from "@/lib/auth/password";
 
-export const PASSWORD_MIN = 10;
+export const PASSWORD_MIN = 15;
 const passwordSchema = z.string().min(PASSWORD_MIN).max(128);
 
 export const accountSchema = z.object({
@@ -181,6 +181,7 @@ function credentialOf(userId: string, password: string) {
 
 /** Ends every session and removes the password. */
 async function signOut(tx: Database, userId: string) {
+  await tx.delete(verification).where(eq(verification.value, userId));
   await tx.delete(session).where(eq(session.userId, userId));
   await tx
     .delete(account)
