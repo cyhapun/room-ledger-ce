@@ -634,3 +634,20 @@ describe("checkout decisions", () => {
     expect(preview.unusual).toEqual({ usage: 200, usual: 40 });
   });
 });
+
+it("accepts an unchanged serialized preview without optional notes or alerts", async () => {
+  const { contractId } = await addPaidContract();
+  const input = {
+    ...leave(contractId),
+    agreement: {
+      rent: "unchanged" as const,
+      rentAmount: 0,
+      retain: 0,
+      waiveElectricity: false,
+    },
+  };
+  const { debts: _, ...preview } = await previewSettlement(db, input);
+  await expect(
+    settleContract(db, actor, input, JSON.parse(JSON.stringify(preview))),
+  ).resolves.toHaveProperty("id");
+});
