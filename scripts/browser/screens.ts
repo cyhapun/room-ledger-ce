@@ -240,6 +240,49 @@ export async function checkScreens(
   await stale.button("Tiền mặt").click();
   await stale.see("Số tiền còn lại đã thay đổi");
   await stale.button("Thôi").click();
+  await go("/");
+  const ranking = page.locator('[data-slot="card"]').filter({
+    has: page.getByRole("heading", { name: "Doanh thu theo hợp đồng" }),
+  });
+  assert.equal(
+    await ranking
+      .getByRole("button", { name: "Tất cả", exact: true })
+      .getAttribute("aria-pressed"),
+    "true",
+  );
+  for (const title of [
+    "Doanh thu theo hợp đồng",
+    "Thời gian thuê theo phòng",
+  ]) {
+    const card = page
+      .locator('[data-slot="card"]')
+      .filter({ has: page.getByRole("heading", { name: title }) });
+    const row = card.locator("li button").filter({ hasText: signer });
+    if (phone) await row.tap();
+    else await row.hover();
+    const details = page.getByRole("dialog");
+    await details.getByText("Ngày bắt đầu").waitFor();
+    await details.getByText("Thời gian thuê", { exact: true }).waitFor();
+    assert.match(
+      (await details
+        .getByRole("link", { name: "Xem hợp đồng" })
+        .getAttribute("href")) ?? "",
+      /^\/contracts\//,
+    );
+    if (title.startsWith("Doanh"))
+      await details.getByText("Thực thu · Tất cả").waitFor();
+    if (phone) await button("Đóng chi tiết").tap();
+    else await page.keyboard.press("Escape");
+    await details.waitFor({ state: "hidden" });
+  }
+  await ranking.getByRole("button", { name: "30 ngày" }).click();
+  const entry = ranking.locator("li button").filter({ hasText: signer });
+  await entry.focus();
+  await page.keyboard.press("Enter");
+  await see("Thực thu · 30 ngày");
+  await page.keyboard.press("Escape");
+  await check("Contract details on hover, touch and keyboard");
+  await go(invoice);
   await button("Hủy hóa đơn này").click();
   await field("reason").fill("Nhầm");
   await button("Hủy hóa đơn").click();

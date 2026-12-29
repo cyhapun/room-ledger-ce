@@ -152,19 +152,50 @@ export function IncomePanel({ income }: { income: Dashboard["income"] }) {
 /** How many bars are shown until the rest is asked for. */
 const LISTED_BARS = 6;
 
-function barLabel({
-  contractId,
-  roomNumber,
-  tenantName,
-}: {
-  contractId: string;
-  roomNumber: string;
-  tenantName: string | null;
-}) {
+type RankingContract =
+  Dashboard["stays"][number] | Dashboard["incomeByContract"]["all"][number];
+
+function barLabel(contract: RankingContract, range?: Range) {
+  const {
+    contractId,
+    roomNumber,
+    tenantName,
+    startDate,
+    plannedEndDate,
+    endedOn,
+    length,
+    rent,
+    started,
+  } = contract;
+  const status = !started
+    ? "Chưa bắt đầu"
+    : endedOn
+      ? "Đã trả phòng"
+      : "Đang thuê";
+  const rows: [string, string][] = [["Ngày bắt đầu", formatDate(startDate)]];
+  if (endedOn) rows.push(["Ngày trả phòng", formatDate(endedOn)]);
+  else if (plannedEndDate)
+    rows.push(["Hạn hợp đồng", formatDate(plannedEndDate)]);
+  if (started) rows.push(["Thời gian thuê", formatStay(length, true)]);
+  rows.push(["Giá thuê / tháng", formatMoney(rent)]);
+  if ("amount" in contract) {
+    const { firstEntry, lastEntry } = contract;
+    const period = ALL_RANGES.find((item) => item.value === range)?.label;
+    rows.push([`Thực thu · ${period}`, formatMoney(contract.amount)]);
+    if (firstEntry && lastEntry) {
+      if (firstEntry === lastEntry)
+        rows.push(["Ngày ghi nhận", formatDate(firstEntry)]);
+      else
+        rows.push(
+          ["Ghi nhận từ", formatDate(firstEntry)],
+          ["Gần nhất", formatDate(lastEntry)],
+        );
+    } else rows.push(["Giao dịch", "Chưa phát sinh trong kỳ"]);
+  }
   return {
     key: contractId,
-    href: `/contracts/${contractId}`,
     label: `P.${roomNumber} · ${tenantName ?? "Chưa rõ khách thuê"}`,
+    details: { href: `/contracts/${contractId}`, status, rows },
   };
 }
 
@@ -173,12 +204,12 @@ export function IncomeByRoomPanel({
 }: {
   income: Dashboard["incomeByContract"];
 }) {
-  const [range, setRange] = useState<Range>("6");
+  const [range, setRange] = useState<Range>("all");
   return (
     <Panel
       icon={HandCoins}
-      title="Doanh thu theo phòng"
-      description="Tiền đã thu, theo người đứng tên hợp đồng"
+      title="Doanh thu theo hợp đồng"
+      description="Tiền thực thu theo phòng và người đứng tên"
       ranges={ALL_RANGES}
       range={range}
       onRange={setRange}
@@ -190,8 +221,12 @@ export function IncomeByRoomPanel({
       )}
       <BarList
         bars={income[range].map((contract) => ({
-          ...barLabel(contract),
-          note: contract.renting ? undefined : "đã trả phòng",
+          ...barLabel(contract, range),
+          note: contract.renting
+            ? undefined
+            : contract.started
+              ? "đã trả phòng"
+              : "chưa bắt đầu",
           value: contract.amount,
           text: formatMoney(contract.amount),
         }))}
@@ -202,7 +237,10 @@ export function IncomeByRoomPanel({
   );
 }
 
-function formatStay({ months, days }: { months: number; days: number }) {
+function formatStay(
+  { months, days }: { months: number; days: number },
+  precise = false,
+) {
   if (months === 0) {
     return `${days} ngày`;
   }
@@ -210,6 +248,7 @@ function formatStay({ months, days }: { months: number; days: number }) {
   return [
     years > 0 && `${years} năm`,
     months % 12 > 0 && `${months % 12} tháng`,
+    precise && days > 0 && `${days} ngày`,
   ]
     .filter(Boolean)
     .join(" ");
@@ -219,8 +258,8 @@ export function StaysPanel({ stays }: { stays: Dashboard["stays"] }) {
   return (
     <Panel
       icon={Hourglass}
-      title="Ở lâu nhất"
-      description="Khách đang thuê, tính từ ngày bắt đầu hợp đồng"
+      title="Thời gian thuê theo phòng"
+      description="Khách đang thuê, xếp từ thời gian thuê dài nhất"
     >
       {stays.length === 0 && (
         <p className="py-8 text-center text-muted-foreground">
