@@ -64,14 +64,44 @@ export async function loadDashboard(db: Database, day: string) {
 
   const isRenting = ({ startDate, endedOn }: (typeof contracts)[number]) =>
     startDate <= day && (endedOn === null || endedOn > day);
+  const summary = (contract: ContractSummary) => {
+    const ended =
+      contract.endedOn && contract.endedOn <= day ? contract.endedOn : null;
+    const started = contract.startDate <= day;
+    return {
+      ...labelOf(contract),
+      startDate: contract.startDate,
+      started,
+      plannedEndDate: contract.plannedEndDate,
+      endedOn: ended,
+      rent: contract.rent,
+      length: stayLength(
+        contract.startDate,
+        started ? (ended ?? day) : contract.startDate,
+      ),
+    };
+  };
+  const summaries = contracts.map((contract) => ({
+    ...summary(contract),
+    renting: isRenting(contract),
+  }));
   /** The money each contract brought in from that day on, the most first. */
   const incomeSince = (from: string) => {
     const sums = sumByContract(income, from);
-    return contracts
+    // loadIncome returns dated entries in ascending Vietnam date order.
+    const first = new Map<string, string>();
+    const last = new Map<string, string>();
+    for (const { date, amount, contractId } of income) {
+      if (date < from || amount === 0) continue;
+      if (!first.has(contractId)) first.set(contractId, date);
+      last.set(contractId, date);
+    }
+    return summaries
       .map((contract) => ({
-        ...labelOf(contract),
-        renting: isRenting(contract),
-        amount: sums.get(contract.id) ?? 0,
+        ...contract,
+        firstEntry: first.get(contract.contractId) ?? null,
+        lastEntry: last.get(contract.contractId) ?? null,
+        amount: sums.get(contract.contractId) ?? 0,
       }))
       .filter(({ renting, amount }) => renting || amount !== 0)
       .sort((a, b) => b.amount - a.amount);
@@ -112,9 +142,7 @@ export async function loadDashboard(db: Database, day: string) {
       .filter(isRenting)
       .sort((a, b) => a.startDate.localeCompare(b.startDate))
       .map((contract) => ({
-        ...labelOf(contract),
-        startDate: contract.startDate,
-        length: stayLength(contract.startDate, day),
+        ...summary(contract),
         totalDays: daysBetween(contract.startDate, day),
       })),
     moves: {
