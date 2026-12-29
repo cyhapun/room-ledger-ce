@@ -108,6 +108,7 @@ export function ContractForm({
         <TextField
           name="deposit"
           label="Tiền cọc (đ)"
+          hint="Kiểm tra số cọc thực giữ. Khi thanh lý, app sẽ trừ toàn bộ số này."
           state={state}
           defaultValue={formatNumber(initial.deposit ?? USUAL_DEPOSIT)}
           money
@@ -147,6 +148,23 @@ export function ContractForm({
             defaultValue={meterIndex?.toString()}
             inputMode="numeric"
             required
+          />
+        )}
+        {!billed && (
+          <SelectField
+            key={`reason-${roomId}`}
+            name="handoverReason"
+            label="Lý do nếu chỉ số bàn giao khác kỳ trước"
+            hint="Chỉ chọn khi đã đối chiếu công tơ."
+            state={roomState}
+            options={[
+              { value: "", label: "Không chênh lệch hoặc chưa có chỉ số" },
+              ...[
+                "Điện phòng trống",
+                "Thay công tơ",
+                "Đã đối chiếu lại chỉ số",
+              ].map((value) => ({ value, label: value })),
+            ]}
           />
         )}
       </div>
