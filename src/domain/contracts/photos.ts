@@ -1,4 +1,5 @@
 import { and, asc, eq, isNull } from "drizzle-orm";
+import sharp from "sharp";
 import { z } from "zod";
 import type { Database } from "@/db/client";
 import { contractPhotos } from "@/db/schema";
@@ -42,6 +43,26 @@ export async function addPhoto(
   if (!JPEG_START.equals(image.subarray(0, JPEG_START.length))) {
     throw new BusinessRuleError("Tệp này không phải là ảnh");
   }
+  // Decode and re-encode before opening a transaction. Strip EXIF and GPS.
+  let normalized: Buffer;
+  try {
+    normalized = await sharp(image, {
+      limitInputPixels: 16_000_000,
+      failOn: "warning",
+    })
+      .autoOrient()
+      .resize({
+        width: 2560,
+        height: 2560,
+        fit: "inside",
+        withoutEnlargement: true,
+      })
+      .jpeg({ quality: 90 })
+      .toBuffer();
+  } catch {
+    throw new BusinessRuleError("Không đọc được ảnh JPEG. Hãy chọn ảnh khác.");
+  }
+  if (normalized.length > MAX_BYTES) throw new BusinessRuleError("Ảnh quá lớn");
   return db.transaction(async (tx) => {
     await lockContract(tx, contractId);
     if ((await listPhotos(tx, contractId)).length >= MAX_PHOTOS) {
@@ -49,7 +70,7 @@ export async function addPhoto(
     }
     const [photo] = await tx
       .insert(contractPhotos)
-      .values({ contractId, encryptedImage: vault.encryptBytes(image) })
+      .values({ contractId, encryptedImage: vault.encryptBytes(normalized) })
       .returning({ id: contractPhotos.id });
     await recordAudit(tx, actor, "contract.photo_added", contractId, {
       photoId: photo.id,
