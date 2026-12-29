@@ -33,9 +33,8 @@ export function SendButtons({
           setFile(loaded);
         }
       })
-      .catch((reason) => {
+      .catch(() => {
         if (!request.signal.aborted) {
-          console.error(reason);
           setError("Không tải được ảnh hóa đơn. Hãy tải lại trang.");
         }
       });

@@ -14,6 +14,7 @@ export async function leaveNotice(text: string): Promise<void> {
   (await cookies()).set(NOTICE_COOKIE, `${randomUUID()}${text}`, {
     maxAge: MAX_AGE_SECONDS,
     sameSite: "lax",
+    httpOnly: true,
   });
 }
 
