@@ -9,6 +9,7 @@ import { NOTICE_COOKIE, readNotice } from "@/lib/notice";
 import { readTheme } from "@/lib/theme";
 import { MobileNav, SideNav } from "./nav";
 import { loadNavGroups } from "./nav-items";
+import { SessionActivity } from "./session-activity";
 import { UserMenu } from "./user-menu";
 
 export default async function AppLayout({
@@ -41,6 +42,7 @@ export default async function AppLayout({
           />
         </div>
       </header>
+      <SessionActivity />
       <SideNav groups={groups} />
       <main className="mx-auto max-w-400 space-y-5 p-4 pb-12 md:pr-6 md:pl-26 md:py-6 print:p-0">
         {children}
