@@ -72,6 +72,11 @@ export async function checkScreens(
     await button("Đóng menu").click();
   }
   await check("Sign in and navigation");
+  await go("/security");
+  await see("Phiên hiện tại");
+  await see("Hoạt động gần nhất lúc");
+  await see("Chưa xác định được vị trí");
+  await check("Personal session details");
   await go("/rooms/new");
   await field("number").fill(room);
   await field("listPrice").fill("1.5");
