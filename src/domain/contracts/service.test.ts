@@ -330,17 +330,15 @@ it("requires a reason for a handover gap and keeps the previous closing index", 
     .update(contracts)
     .set({ endedOn: "2027-06-20" })
     .where(eq(contracts.id, old.id));
-  await db
-    .insert(meterReadings)
-    .values({
-      roomId: input.roomId,
-      contractId: old.id,
-      period: "2027-06",
-      kind: "settlement",
-      previousIndex: 100,
-      currentIndex: 150,
-      unitPrice: 3000,
-    });
+  await db.insert(meterReadings).values({
+    roomId: input.roomId,
+    contractId: old.id,
+    period: "2027-06",
+    kind: "settlement",
+    previousIndex: 100,
+    currentIndex: 150,
+    unitPrice: 3000,
+  });
   const next = {
     ...input,
     startDate: "2027-06-21",
