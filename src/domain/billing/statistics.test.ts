@@ -224,3 +224,24 @@ it("deducts only the refund beyond the deposit, including installments and undo"
   await reversePayment(db, actor, { paymentId: refund.id, reason: "Nhầm" });
   expect(await totalIncome()).toBe(2_000_000);
 });
+
+it("counts a negotiated rent charge and retained deposit once, without waived power", async () => {
+  const { id: contractId } = await addContract(db);
+  const may = await issue(contractId, "2027-05");
+  await recordPayment(db, actor, payment(may.id, 2_000_000));
+  const result = await settleContract(db, actor, {
+    contractId,
+    endedOn: "2027-06-26",
+    reading: { currentIndex: 1100 },
+    waterPeriods: ["2027-05"],
+    agreement: {
+      rent: "charge",
+      rentAmount: 150000,
+      retain: 100000,
+      waiveElectricity: true,
+    },
+  });
+  expect(await totalIncome()).toBe(2300000);
+  await recordRefund(db, actor, payment(result.id, 700000));
+  expect(await totalIncome()).toBe(2300000);
+});
