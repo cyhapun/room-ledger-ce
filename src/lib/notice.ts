@@ -14,7 +14,8 @@ export async function leaveNotice(text: string): Promise<void> {
   (await cookies()).set(NOTICE_COOKIE, `${randomUUID()}${text}`, {
     maxAge: MAX_AGE_SECONDS,
     sameSite: "lax",
-    httpOnly: true,
+    // NoticeToast clears this non-sensitive message after rendering it.
+    secure: process.env.BETTER_AUTH_URL?.startsWith("https://") ?? false,
   });
 }
 
