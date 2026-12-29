@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { Logo } from "@/components/logo";
+import { StagingLabel } from "@/components/staging-label";
 import { getCurrentUser } from "@/lib/auth/session";
 import { LoginForm } from "./login-form";
 
@@ -15,6 +16,7 @@ export default async function LoginPage() {
             <Logo className="size-16" />
           </span>
           <h1 className="font-bold text-2xl">Quản lý nhà trọ</h1>
+          <StagingLabel />
           <p className="mt-1 text-muted-foreground text-sm">
             Đăng nhập để tiếp tục vào hệ thống
           </p>

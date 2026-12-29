@@ -2,6 +2,7 @@ import { Crown, Eye } from "lucide-react";
 import Link from "next/link";
 import { Logo } from "@/components/logo";
 import { NoticeToast } from "@/components/notice-toast";
+import { StagingLabel } from "@/components/staging-label";
 import { Badge } from "@/components/ui/badge";
 import { ROLE_LABELS } from "@/lib/auth/permissions";
 import { requireUser } from "@/lib/auth/session";
@@ -29,6 +30,7 @@ export default async function AppLayout({
           <Logo className="size-11 md:size-15" />
           <span className="whitespace-nowrap font-extrabold text-lg tracking-tight md:text-xl">
             Quản lý nhà trọ
+            <StagingLabel />
           </span>
         </Link>
         <div className="flex items-center gap-4 md:ml-auto">
