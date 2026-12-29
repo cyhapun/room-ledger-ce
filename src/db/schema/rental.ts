@@ -132,7 +132,9 @@ export const contracts = pgTable(
       .notNull()
       .references(() => rooms.id),
     rent: integer().notNull(),
+    /** Deposit held. An absent target on older leases means the same amount. */
     deposit: integer().notNull().default(0),
+    agreedDeposit: integer(),
     startDate: date().notNull(),
     /** Agreed end. It does not end the contract. */
     plannedEndDate: date(),
@@ -150,6 +152,10 @@ export const contracts = pgTable(
     check(
       "contracts_amounts_check",
       sql`${table.rent} >= 0 AND ${table.deposit} >= 0 AND ${table.startMeterIndex} >= 0`,
+    ),
+    check(
+      "contracts_deposit_limit",
+      sql`${table.agreedDeposit} IS NULL OR ${table.deposit} <= ${table.agreedDeposit}`,
     ),
     check("contracts_dates_check", sql`${table.endedOn} >= ${table.startDate}`),
   ],
