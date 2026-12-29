@@ -1,5 +1,10 @@
 # Release history
 
+## 1.0.2 — 2026-12-29
+
+Reserve Staging for one PR across CI runs. Check ownership before merging
+and hand off to the oldest eligible PR on release. No schema changes.
+
 ## 1.0.1 — 2026-12-29
 
 Guard local pushes and check the exact PR, CI result, Staging deployment,
