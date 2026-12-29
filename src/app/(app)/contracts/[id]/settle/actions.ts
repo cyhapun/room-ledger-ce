@@ -39,6 +39,10 @@ export async function settle(
     if (!state.preview) {
       throw new BusinessRuleError("Cần xem trước khi xác nhận thanh lý.");
     }
+    if (formData.get("reviewed") !== "on")
+      throw new BusinessRuleError(
+        "Hãy kiểm tra và xác nhận các khoản thanh lý.",
+      );
     const { id } = await settleContract(
       getDatabase(),
       { id: user.id, source: "ui" },

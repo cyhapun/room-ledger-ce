@@ -6,6 +6,11 @@ import { readReading } from "@/lib/reading-form";
 export const MAX_CHARGES = 10;
 
 const settlementForm = z.object({
+  rentChoice: z.enum(
+    ["unchanged", "waive", "charge", "refund"],
+    "Chọn cách xử lý tiền phòng",
+  ),
+  retain: wholeNumber(),
   endedOn: z.iso.date("Cần chọn ngày"),
   extraRefund: wholeNumber(),
   waterMonths: optional(wholeNumber(120)).optional(),
@@ -61,11 +66,21 @@ function readElectricity(data: FormData) {
 }
 
 export function readSettlement(contractId: string, formData: FormData) {
-  const { waterMonths, note, ...values } = settlementForm.parse(
-    Object.fromEntries(formData),
-  );
+  const { waterMonths, note, rentChoice, retain, ...values } =
+    settlementForm.parse(Object.fromEntries(formData));
   return {
     contractId,
+    agreement: {
+      rent: rentChoice,
+      retain,
+      waiveElectricity: formData.get("waiveElectricity") === "on",
+      rentAmount:
+        rentChoice === "refund" || rentChoice === "charge"
+          ? z
+              .object({ rentAmount: wholeNumber() })
+              .parse(Object.fromEntries(formData)).rentAmount
+          : 0,
+    },
     ...values,
     waterMonths: waterMonths ?? undefined,
     note: note || undefined,

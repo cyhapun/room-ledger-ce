@@ -445,6 +445,7 @@ export async function checkScreens(
   await see("Chưa có ảnh");
   assert.equal((await page.request.get(photoURL)).status(), 404);
   await go(`${contract}/settle`);
+  await field("rentChoice").selectOption({ index: 1 });
   await field("currentIndex").fill("1049");
   await button("Xem trước").click();
   await see("nhỏ hơn");
@@ -465,6 +466,7 @@ export async function checkScreens(
   await field("note").fill("Kiểm tra");
   assert.equal(await button("Xác nhận thanh lý").count(), 0);
   await button("Xem trước").click();
+  await field("reviewed").check();
   await button("Xác nhận thanh lý").click();
   await page.waitForURL(/invoices\/[a-f0-9-]{36}$/);
   const settlement = new URL(page.url()).pathname;
@@ -575,6 +577,7 @@ async function checkBilling(
   await check("Retain payment and recognize a separate credit");
   await go(`${contract}/settle`);
   await field("endedOn").fill(`${end}-15`);
+  await field("rentChoice").selectOption("waive");
   await field("currentIndex").fill("1140");
   await field("electricityMode").selectOption("common");
   await field("commonPrice").fill("3700");
@@ -600,6 +603,7 @@ async function checkBilling(
   assert.equal(await field("electricityMode").inputValue(), "monthly");
   await see("210.000 đ");
   await check("Compare shared and monthly prices and correct a falling index");
+  await field("reviewed").check();
   await button("Xác nhận thanh lý").click();
   await page.waitForURL(invoiceURL);
   const settlement = new URL(page.url()).pathname;
