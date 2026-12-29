@@ -131,11 +131,16 @@ async function neighbors(db: Database, contract: Contract, period: string) {
       )
       .orderBy(desc(meterReadings.voidedAt), desc(meterReadings.createdAt))
       .limit(1);
-    const missing = addMonths(
+    const firstGap = addMonths(
       previous?.period ?? periodOf(contract.startDate),
       1,
     );
-    if (!contract.legacyId && missing < period) {
+    // Earlier imported periods may be incomplete. Enforce restoration order
+    // from the first managed cycle even for a lease that predates cutover.
+    const managedFrom = firstManagedPeriod();
+    const missing =
+      contract.legacyId && firstGap < managedFrom ? managedFrom : firstGap;
+    if (missing < period) {
       throw new BusinessRuleError(
         `Cần lập lại hóa đơn tháng ${formatPeriod(missing)} trước để nối đúng chỉ số điện.`,
       );
@@ -452,4 +457,13 @@ function isOverlap(error: unknown): boolean {
     "code" in cause &&
     cause.code === "23P01"
   );
+}
+
+export function firstManagedPeriod() {
+  const period = process.env.LEDGER_FIRST_MANAGED_PERIOD;
+  if (!period) return "";
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) {
+    throw new Error("Invalid LEDGER_FIRST_MANAGED_PERIOD");
+  }
+  return period;
 }

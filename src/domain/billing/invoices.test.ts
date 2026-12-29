@@ -318,3 +318,29 @@ it("does not charge two missing periods in the later of consecutive voids", asyn
     2_000_000, 2_225_000, 2_225_000, 2_225_000,
   ]);
 });
+
+it("restores consecutive voids in order on a migrated contract", async () => {
+  const { id } = await addContract(db, {
+    legacyId: "imported-gap",
+    startDate: "2026-12-03",
+  });
+  await db
+    .insert(tariffs)
+    .values({
+      effectiveFrom: "2026-12-01",
+      waterFee: 50000,
+      electricityPrice: 3500,
+    });
+  await issue(id, "2026-12");
+  const jan = await issue(id, "2027-01", 1050);
+  const feb = await issue(id, "2027-02", 1100);
+  await issue(id, "2027-03", 1150);
+  for (const bill of [jan, feb])
+    await voidInvoice(db, actor, { invoiceId: bill.id, reason: "Sai kỳ" });
+  await expect(issue(id, "2027-02", 1100)).rejects.toThrow("01/2027");
+  await issue(id, "2027-01", 1050);
+  await issue(id, "2027-02", 1100);
+  expect((await contractInvoices(db, id)).map((i) => i.total)).toEqual([
+    2000000, 2225000, 2225000, 2225000,
+  ]);
+});
