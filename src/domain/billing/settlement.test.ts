@@ -562,3 +562,75 @@ it("requires a reload when another tab changed the displayed deposit", async () 
     "tải lại",
   );
 });
+
+describe("checkout decisions", () => {
+  it("requires a new preview after editing the agreement even when the amount stays zero", async () => {
+    const { contractId } = await addPaidContract();
+    const input = { ...leave(contractId), note: "Miễn nước", waterPeriods: [] };
+    const { debts: _, ...preview } = await previewSettlement(db, input);
+    await expect(
+      settleContract(db, actor, { ...input, note: "Thay đổi" }, preview),
+    ).rejects.toThrow("xem trước");
+    expect(preview.omittedWater).toEqual(["2027-05"]);
+  });
+  it("itemizes agreed rent refund and retained deposit without recording money twice", async () => {
+    const { contractId } = await addPaidContract();
+    const input = {
+      ...leave(contractId),
+      agreement: {
+        rent: "refund" as const,
+        rentAmount: 200000,
+        retain: 100000,
+        waiveElectricity: false,
+      },
+      note: "Thỏa thuận",
+    };
+    const { debts: _, ...preview } = await previewSettlement(db, input);
+    expect(preview.refund).toEqual(700000);
+    const result = await settleContract(db, actor, input, preview);
+    expect((await getInvoice(db, result.id)).due).toEqual(-700000);
+  });
+  it("retains actual meter usage for a waiver and charges only the agreed unbilled rent", async () => {
+    const { contractId } = await addPaidContract();
+    const input = {
+      ...leave(contractId, "2027-06-25"),
+      agreement: {
+        rent: "charge" as const,
+        rentAmount: 120000,
+        retain: 0,
+        waiveElectricity: true,
+      },
+      note: "Miễn điện",
+    };
+    const preview = await previewSettlement(db, input);
+    expect(preview.owed).toBe(220000);
+    expect(preview.reading.currentIndex).toBe(1100);
+    expect(preview.waivedElectricity).toBe(350000);
+    await expect(
+      previewSettlement(db, { ...input, endedOn: "2027-06-19" }),
+    ).rejects.toThrow("tiền phòng");
+    await expect(
+      previewSettlement(db, {
+        ...input,
+        agreement: { ...input.agreement, retain: 1000001 },
+      }),
+    ).rejects.toThrow("cọc");
+  });
+  it("warns when a closing reading spikes", async () => {
+    const { contractId } = await addPaidContract();
+    for (const [period, currentIndex] of [
+      ["2027-06", 1040],
+      ["2027-07", 1080],
+    ] as const)
+      await issueMonthlyInvoice(db, actor, {
+        contractId,
+        period,
+        reading: { currentIndex },
+      });
+    const preview = await previewSettlement(db, {
+      ...leave(contractId, "2027-07-31"),
+      reading: { currentIndex: 1280 },
+    });
+    expect(preview.unusual).toEqual({ usage: 200, usual: 40 });
+  });
+});

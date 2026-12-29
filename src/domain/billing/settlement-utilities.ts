@@ -180,6 +180,12 @@ export function settlementUtilities(basis: UtilityBasis, input: Input) {
   return {
     reading,
     utilities: [...electricity, ...waterCharges(water, input, basis.rates)],
+    omittedWater: water.filter(
+      (p) =>
+        input.waterMonths === 0 ||
+        (input.waterPeriods && !input.waterPeriods.includes(p)),
+    ),
+    electricityPeriods: periods,
     ...warnings,
   };
 }

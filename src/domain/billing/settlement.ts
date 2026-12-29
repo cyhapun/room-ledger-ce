@@ -5,9 +5,15 @@ import type { Database } from "@/db/client";
 import { contracts, invoices, payments } from "@/db/schema";
 import { type Actor, recordAudit } from "@/domain/audit/log";
 import { BusinessRuleError } from "@/domain/errors";
-import { settlementLines, settlementSummary } from "./calculate";
-import { saveInvoice } from "./invoices";
-import { PERIOD_PATTERN, periodOf } from "./period";
+import { agreedLines, agreementSchema } from "./agreement";
+import {
+  invoiceTotal,
+  settlementLines,
+  settlementSummary,
+  usageOf,
+} from "./calculate";
+import { saveInvoice, typicalUsageBefore } from "./invoices";
+import { addMonths, PERIOD_PATTERN, periodOf } from "./period";
 import {
   contractInvoices,
   contractReadings,
@@ -15,7 +21,7 @@ import {
   openRefunds,
   roomRates,
 } from "./queries";
-import { amount, readingSchema } from "./reading";
+import { amount, isUnusual, readingSchema } from "./reading";
 import {
   electricityChoice,
   settlementUtilities,
@@ -24,6 +30,7 @@ import {
 
 export const settlementSchema = z.object({
   contractId: z.uuid(),
+  agreement: agreementSchema.optional(),
   /** The tenant's last day. */
   endedOn: z.iso.date(),
   reading: readingSchema,
@@ -104,13 +111,38 @@ async function prepareSettlement(
     throw new BusinessRuleError(
       "Tiền cọc, chỉ số, kỳ thu hoặc giá đã thay đổi. Hãy tải lại trang để kiểm tra.",
     );
-  const { reading, utilities, unbilledRentPeriods, missingElectricity } =
-    settlementUtilities(basis, input);
+  const {
+    reading,
+    utilities,
+    unbilledRentPeriods,
+    missingElectricity,
+    omittedWater,
+    electricityPeriods,
+  } = settlementUtilities(basis, input);
   const debts = existing.filter(
     (invoice) => invoice.due > 0 && !invoice.needsReview,
   );
-  const lines = settlementLines({
+  const billedRent = invoiceTotal(
+    existing.flatMap((b) => b.lines.filter((l) => l.kind === "rent")),
+  );
+  const { lines: adjustments, waivedElectricity } = agreedLines(
+    input.agreement,
     utilities,
+    contract.deposit,
+    unbilledRentPeriods,
+    billedRent,
+  );
+  const usual = typicalUsageBefore(
+    await contractReadings(db, contract.id),
+    addMonths(periodOf(input.endedOn), 1),
+  );
+  const usage = usageOf(reading);
+  const unusual =
+    usual !== null && isUnusual(usage, usual * electricityPeriods.length)
+      ? { usage, usual: usual * electricityPeriods.length }
+      : undefined;
+  const lines = settlementLines({
+    utilities: [...utilities, ...adjustments],
     charges: input.charges,
     debts: debts.map(({ period, due }) => ({ period, amount: due })),
     extraRefund: input.extraRefund,
@@ -123,6 +155,11 @@ async function prepareSettlement(
     debts,
     otherRefunds: openRefunds(existing),
     missingElectricity,
+    unusual,
+    omittedWater,
+    waivedElectricity,
+    agreement: input.agreement,
+    note: input.note,
     endedOn: input.endedOn,
     ...settlementSummary(lines),
     /** The reminder that the tenant leaves before the agreed date. */
@@ -204,6 +241,12 @@ export async function settleContract(
       extraRefund: settlement.extraRefund,
       owed: settlement.owed,
       refund: settlement.refund,
+      agreement: settlement.agreement,
+      unbilledRentPeriods: settlement.unbilledRentPeriods,
+      missingElectricity: settlement.missingElectricity,
+      omittedWater: settlement.omittedWater,
+      waivedElectricity: settlement.waivedElectricity,
+      unusual: settlement.unusual,
     });
     return invoice;
   });
