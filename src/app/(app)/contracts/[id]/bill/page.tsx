@@ -35,6 +35,7 @@ export default async function BillPage({
   const billed = (await contractInvoices(db, id)).filter(
     (invoice) => invoice.kind === "monthly",
   );
+  const managedFrom = contract.legacyId ? firstManagedPeriod() : "";
   const months = billableMonths(
     contract,
     billed.map((invoice) => invoice.period),
@@ -80,6 +81,19 @@ export default async function BillPage({
             </LinkButton>
           ))}
         </nav>
+      )}
+      {months.some((value) => value < period && value >= managedFrom) && (
+        <p
+          role="alert"
+          className="rounded-lg bg-amber-100 p-3 text-amber-950 text-sm"
+        >
+          Còn thiếu hóa đơn tháng{" "}
+          {months
+            .filter((value) => value < period && value >= managedFrom)
+            .map(formatPeriod)
+            .join(", ")}
+          . Kiểm tra lại các kỳ này trước khi lập hóa đơn mới.
+        </p>
       )}
       <Card>
         <CardContent>
