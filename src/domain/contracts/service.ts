@@ -1,4 +1,4 @@
-import { and, eq, gt, inArray, isNull, ne, or } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, ne, or } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "@/db/client";
 import {
@@ -23,6 +23,9 @@ const amount = z.int().min(0).max(1_000_000_000);
 
 /** What can change at any time. A new rent applies to later invoices. */
 const terms = z.object({
+  handoverReason: z
+    .enum(["Điện phòng trống", "Thay công tơ", "Đã đối chiếu lại chỉ số"])
+    .optional(),
   rent: amount,
   deposit: amount,
   plannedEndDate: z.iso.date().nullable(),
@@ -93,10 +96,12 @@ export async function createContract(
   actor: Actor,
   input: z.input<typeof newContractSchema>,
 ): Promise<{ id: string }> {
-  const { tenantIds, ...values } = newContractSchema.parse(input);
+  const { tenantIds, handoverReason, ...values } =
+    newContractSchema.parse(input);
   assertDates(values);
   return db.transaction(async (tx) => {
     await assertRoomIsFree(tx, values);
+    const handover = await checkHandover(tx, values, handoverReason);
     await assertTenantsExist(tx, tenantIds);
     const [contract] = await tx
       .insert(contracts)
@@ -105,6 +110,7 @@ export async function createContract(
     await saveTenants(tx, contract.id, tenantIds);
     await recordAudit(tx, actor, "contract.created", contract.id, {
       ...values,
+      handover,
       tenantIds,
     });
     return contract;
@@ -146,6 +152,10 @@ export async function updateContract(
     if (moved) {
       await assertRoomIsFree(tx, after, id);
     }
+    const handover =
+      moved || after.startMeterIndex !== before.startMeterIndex
+        ? await checkHandover(tx, after, changes.handoverReason)
+        : undefined;
     const current = await tx
       .select({
         id: contractTenants.tenantId,
@@ -175,6 +185,7 @@ export async function updateContract(
         tenantIds: currentIds,
       },
       after: { ...after, tenantIds },
+      handover,
     });
   });
 }
@@ -380,4 +391,35 @@ async function saveTenants(
         before.find((person) => person.tenantId === tenantId)?.relation ?? null,
     })),
   );
+}
+
+/** A handover discrepancy must never silently become the next tenant's consumption. */
+async function checkHandover(
+  db: Database,
+  input: { roomId: string; startMeterIndex: number },
+  reason?: string,
+) {
+  const [previous] = await db
+    .select({ currentIndex: meterReadings.currentIndex })
+    .from(meterReadings)
+    .leftJoin(contracts, eq(contracts.id, meterReadings.contractId))
+    .where(
+      and(
+        eq(meterReadings.roomId, input.roomId),
+        isNull(meterReadings.voidedAt),
+      ),
+    )
+    .orderBy(
+      desc(meterReadings.period),
+      desc(contracts.startDate),
+      desc(meterReadings.kind),
+      desc(meterReadings.createdAt),
+    )
+    .limit(1);
+  if (!previous || previous.currentIndex === input.startMeterIndex) return;
+  if (!reason)
+    throw new BusinessRuleError(
+      `Chỉ số trước là ${previous.currentIndex}. Hãy kiểm tra số bàn giao và chọn lý do chênh lệch.`,
+    );
+  return { previousIndex: previous.currentIndex, reason };
 }
