@@ -59,4 +59,6 @@ An AI agent may merge its own pull request when all of these hold:
 2. The agent has reviewed the full diff and fixed what it found.
 3. The change does not touch production data, publish anything, or spend money.
 
+Never bypass a failed gate with a web merge or direct push.
+
 Anything else waits for the project owner.
