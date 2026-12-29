@@ -1,5 +1,10 @@
 # Release history
 
+## 1.0.3 — 2026-12-29
+
+Allow the queue to manage the reservation label on pull requests.
+Ordinary issue access is read-only.
+
 ## 1.0.2 — 2026-12-29
 
 Reserve Staging for one PR across CI runs. Check ownership before merging
