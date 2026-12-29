@@ -19,6 +19,7 @@ function controls(page: Page) {
   };
   const login = async (user: string, password: string) => {
     await go("/login");
+    await see("Thử nghiệm · Dữ liệu giả");
     await field("username").fill(user);
     await field("password").fill(password);
     await button("Đăng nhập").click();
@@ -67,6 +68,7 @@ export async function checkScreens(
     console.log(width, label);
   };
   await login("owner", password);
+  await see("Thử nghiệm · Dữ liệu giả");
   if (phone) {
     await button("Mở menu").click();
     await button("Đóng menu").click();

@@ -45,3 +45,5 @@ jobs:
         env:
           TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
       - run: npm run build
+      - name: Exercise billing and settlement on disposable data at two widths
+        run: npm run test:browser

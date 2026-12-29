@@ -54,6 +54,7 @@ async function run() {
         NODE_ENV: "production",
         DATABASE_URL: `postgresql://postgres:postgres@${socket.getServerConn()}/postgres`,
         BETTER_AUTH_URL: baseURL,
+        VERCEL_PROJECT_PRODUCTION_URL: "room-ledger-demo.vercel.app",
         BETTER_AUTH_SECRET: secret(),
         DATA_ENCRYPTION_KEY: secret(),
         NEXT_TELEMETRY_DISABLED: "1",
