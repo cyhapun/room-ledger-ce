@@ -78,6 +78,13 @@
       "when": 1798453902426,
       "tag": "0010_contract_photos",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798528857880,
+      "tag": "0011_account_mfa",
+      "breakpoints": true
     }
   ]
 }
