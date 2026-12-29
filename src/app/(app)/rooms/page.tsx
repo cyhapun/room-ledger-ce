@@ -9,7 +9,8 @@ import { getDatabase } from "@/db/client";
 import { listRooms } from "@/domain/rooms/service";
 import { canWrite, requireUser } from "@/lib/auth/session";
 import { formatMoney, formatNumber } from "@/lib/format";
-import { matches, searchText } from "@/lib/search";
+import { privateSearch } from "@/lib/private-search";
+import { matches } from "@/lib/search";
 import { cn } from "@/lib/utils";
 import { RoomStatus } from "./status";
 
@@ -96,7 +97,7 @@ const COLUMNS: Column<Room>[] = [
 export default async function RoomsPage({ searchParams }: PageProps<"/rooms">) {
   const user = await requireUser();
   const { status, q } = await searchParams;
-  const search = searchText(q);
+  const search = privateSearch(user.sessionId).read(q);
   const filter =
     FILTERS.find(({ value }) => value === status)?.value ?? "rented";
   const archived = filter === "archived";
@@ -130,9 +131,9 @@ export default async function RoomsPage({ searchParams }: PageProps<"/rooms">) {
           filters={FILTERS}
           current={filter}
           counts={archived ? {} : { empty: notRented }}
-          keep={search ? { q: search } : {}}
+          keep={search && typeof q === "string" ? { q } : {}}
         />
-        <SearchBox placeholder="Tìm phòng, khách thuê..." />
+        <SearchBox current={search} placeholder="Tìm phòng, khách thuê..." />
       </Toolbar>
       <DataTable
         rows={shown}

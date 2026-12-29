@@ -7,16 +7,18 @@ import { SearchBox } from "@/components/search-box";
 import { getDatabase } from "@/db/client";
 import { listContracts } from "@/domain/contracts/queries";
 import { canWrite, requireUser } from "@/lib/auth/session";
-import { matches, searchText } from "@/lib/search";
+import { privateSearch } from "@/lib/private-search";
+import { matches } from "@/lib/search";
 
 /** Chooses the room. The month and amounts come on the next screen. */
 export default async function NewInvoicePage({
   searchParams,
 }: PageProps<"/invoices/new">) {
-  if (!canWrite(await requireUser())) {
+  const user = await requireUser();
+  if (!canWrite(user)) {
     redirect("/invoices");
   }
-  const search = searchText((await searchParams).q);
+  const search = privateSearch(user.sessionId).read((await searchParams).q);
   const contracts = await listContracts(getDatabase(), { ended: false });
   const shown = contracts.filter(({ roomNumber, tenants }) =>
     matches(search, roomNumber, ...tenants.map(({ fullName }) => fullName)),
@@ -30,7 +32,7 @@ export default async function NewInvoicePage({
         description="Chọn phòng cần lập hóa đơn"
       />
       <Toolbar>
-        <SearchBox placeholder="Tìm tên, phòng..." />
+        <SearchBox current={search} placeholder="Tìm tên, phòng..." />
       </Toolbar>
       {shown.length === 0 ? (
         <p className="text-muted-foreground">Không có hợp đồng nào.</p>

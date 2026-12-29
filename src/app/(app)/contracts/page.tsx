@@ -31,7 +31,8 @@ import {
 import { canWrite, requireUser } from "@/lib/auth/session";
 import { today } from "@/lib/dates";
 import { formatDate, formatMoney } from "@/lib/format";
-import { matches, searchText } from "@/lib/search";
+import { privateSearch } from "@/lib/private-search";
+import { matches } from "@/lib/search";
 import { ContractsToRenew } from "./contracts-to-renew";
 import { RenewButton } from "./renew-button";
 import { PaymentBadge, TermBadges } from "./status";
@@ -177,9 +178,10 @@ function Actions({
 export default async function ContractsPage({
   searchParams,
 }: PageProps<"/contracts">) {
-  const editable = canWrite(await requireUser());
+  const user = await requireUser();
+  const editable = canWrite(user);
   const { status, q } = await searchParams;
-  const search = searchText(q);
+  const search = privateSearch(user.sessionId).read(q);
   const day = today();
   const filter = status === "ended" ? "ended" : "active";
   const contracts = await listContracts(getDatabase(), {
@@ -214,9 +216,9 @@ export default async function ContractsPage({
           path="/contracts"
           filters={FILTERS}
           current={filter}
-          keep={search ? { q: search } : {}}
+          keep={search && typeof q === "string" ? { q } : {}}
         />
-        <SearchBox placeholder="Tìm khách thuê, phòng..." />
+        <SearchBox current={search} placeholder="Tìm khách thuê, phòng..." />
       </Toolbar>
       <DataTable
         rows={shown}

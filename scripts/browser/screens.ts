@@ -261,13 +261,16 @@ export async function checkScreens(
   await check("Payment, protected cancellation, correction and reversal");
   await go("/readings");
   await page.getByRole("searchbox").fill(room);
-  await page.waitForURL(`**?q=${room}`);
+  await page.waitForURL(
+    (url) => url.searchParams.get("q")?.startsWith("v1.") === true,
+  );
   await see("50 kWh");
   await check("Reading history");
   for (const path of ["/rooms", "/tenants", "/contracts", "/invoices"]) {
     await go(path);
     await page.getByRole("searchbox").fill(`khach thu ${room}`);
     await page.waitForURL((url) => url.searchParams.has("q"));
+    assert.ok(!decodeURIComponent(page.url()).includes("khach"));
     await see(signer);
     await check(`Search ${path}`);
   }

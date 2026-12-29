@@ -3,16 +3,23 @@
 import { Search } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
+import { encodeSearch } from "@/app/(app)/search-action";
 import { Input } from "@/components/ui/input";
 
 const TYPING_PAUSE_MS = 250;
 
-/** Filters the list on the page while typing, through the `q` parameter. */
-export function SearchBox({ placeholder }: { placeholder: string }) {
+/** Only send search text in the action body. Ignore out-of-order replies. */
+export function SearchBox({
+  placeholder,
+  current,
+}: {
+  placeholder: string;
+  current: string;
+}) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
-  const current = params.get("q") ?? "";
+  const [failed, setFailed] = useState(false);
   const [text, setText] = useState(current);
   const [pending, startTransition] = useTransition();
 
@@ -20,20 +27,31 @@ export function SearchBox({ placeholder }: { placeholder: string }) {
     if (text.trim() === current) {
       return;
     }
-    const timer = setTimeout(() => {
-      const next = new URLSearchParams(params);
-      if (text.trim()) {
-        next.set("q", text.trim());
-      } else {
-        next.delete("q");
+    let stale = false;
+    const timer = setTimeout(async () => {
+      try {
+        const next = new URLSearchParams(params);
+        if (text.trim()) {
+          const token = await encodeSearch(text.trim());
+          if (stale) return;
+          next.set("q", token);
+        } else {
+          next.delete("q");
+        }
+        setFailed(false);
+        startTransition(() =>
+          router.replace(next.size > 0 ? `${pathname}?${next}` : pathname, {
+            scroll: false,
+          }),
+        );
+      } catch {
+        if (!stale) setFailed(true);
       }
-      startTransition(() =>
-        router.replace(next.size > 0 ? `${pathname}?${next}` : pathname, {
-          scroll: false,
-        }),
-      );
     }, TYPING_PAUSE_MS);
-    return () => clearTimeout(timer);
+    return () => {
+      stale = true;
+      clearTimeout(timer);
+    };
   }, [text, current, params, pathname, router]);
 
   return (
@@ -44,6 +62,7 @@ export function SearchBox({ placeholder }: { placeholder: string }) {
       />
       <Input
         type="search"
+        maxLength={120}
         value={text}
         onChange={(event) => setText(event.target.value)}
         aria-label={placeholder}
@@ -51,6 +70,7 @@ export function SearchBox({ placeholder }: { placeholder: string }) {
         autoComplete="off"
         className="rounded-full pl-10"
       />
+      {failed && <p role="alert">Không thể tìm kiếm. Hãy thử lại.</p>}
     </div>
   );
 }
