@@ -44,6 +44,8 @@ export const session = pgTable(
     expiresAt: timestamp({ withTimezone: true }).notNull(),
     ipAddress: text(),
     userAgent: text(),
+    lastActiveAt: timestamp({ withTimezone: true }),
+    lastLocation: text(),
     createdAt,
     updatedAt,
   },
