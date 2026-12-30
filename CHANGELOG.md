@@ -2,7 +2,7 @@
 
 ## 1.1.0 — 2026-12-30
 
-Require an explanation for meter handover gaps. Restore cancelled readings in order from the first managed period, including migrated contracts. Review rent, deposit, waived utilities and unusually high consumption at checkout. Save the choices in the audit log. No schema changes or historical edits.
+Require an explanation for meter handover gaps. Restore cancelled readings in order from the first managed period, including migrated contracts. Review rent, deposit, waived utilities and unusually high consumption at checkout. Save the choices in the audit log. Track promised and received deposits separately. Apply migration 0013 before serving this release. It adds a nullable agreement amount without changing existing balances.
 
 ## 1.0.3 — 2026-12-29
 
