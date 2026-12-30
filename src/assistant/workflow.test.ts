@@ -127,3 +127,23 @@ it("requires an explicit, current button across all synthetic rooms and Vietname
       }
     }
 });
+
+it("understands a colloquial correction and checks the corrected reading again", () => {
+  const low = send("12111", bill);
+  const corrected = send("tui nhầm á, 12333", low);
+  expect(corrected.status).toBe("falling");
+  expect(corrected.index).toBe(12333);
+  expect(corrected.message).toContain("12.333");
+  expect(corrected.actions).not.toContain("confirm");
+  expect(send("mình nhập nhầm rồi, 12548", corrected).draft?.total).toBe(
+    2373600,
+  );
+  expect(send("em nhầm, 12.548", low).status).toBe("meterFormat");
+  for (const text of [
+    "tui nhầm á, 12333 hay 12548",
+    "tui nhầm á, 12333k",
+    "tui nhầm á, 12333 chuyển khoản",
+  ])
+    expect(send(text, low).actions).not.toContain("confirm");
+  expect(send("tui nhầm á, 12333").index).toBeUndefined();
+});

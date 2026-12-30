@@ -114,6 +114,19 @@ export async function checkScreens(
   await button("Tạo hóa đơn phòng 9").click();
   await see("Chỉ số trước là 12.450");
   await see("Cần chỉ số điện");
+  for (const value of ["12111", "tui nhầm á, 12333"]) {
+    await field("message").fill(value);
+    await button("Gửi").click();
+    await see(
+      value === "12111" ? "Chỉ số vừa nhập 12.111" : "Chỉ số vừa nhập 12.333",
+    );
+    assert.equal(
+      await page
+        .getByRole("button", { name: "Xác nhận mô phỏng", exact: true })
+        .count(),
+      0,
+    );
+  }
   await field("message").fill("12.548");
   await button("Gửi").click();
   await see("Bạn muốn ghi chỉ số 12548 đúng không?");

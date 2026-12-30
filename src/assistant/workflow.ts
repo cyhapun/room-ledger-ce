@@ -220,11 +220,20 @@ export function step(
     const command = requestedPeriod
       ? text.slice(0, requestedPeriod.index).trim()
       : text;
-    const parsed = command
+    // Interpret a correction only with a room already selected. The ordinary
+    // parser still requires a single index and validates all remaining input.
+    const correction =
+      s.room === undefined
+        ? command
+        : command.replace(
+            /^(?:(?:toi|tui|minh|em|anh|chi) )?(?:nhap |go )?nham(?: (?:a|roi|nhe))?[,:]? +/,
+            "",
+          );
+    const parsed = correction
       ? interpret(
           s.status === "meterFormat"
-            ? command.replace(/^khong,? /, "")
-            : command,
+            ? correction.replace(/^khong,? /, "")
+            : correction,
         )
       : requestedPeriod && s.room !== undefined
         ? {}
@@ -381,7 +390,7 @@ export function step(
     if (input.index < month.utilities.previousIndex)
       return ask(
         "falling",
-        "Chỉ số thấp hơn kỳ trước. Bạn nhập nhầm hay đã thay đồng hồ? Nhập lại số hoặc dùng biểu mẫu thay đồng hồ.",
+        `Chỉ số vừa nhập ${formatNumber(input.index)} thấp hơn kỳ trước (${formatNumber(month.utilities.previousIndex)}). Bạn nhập nhầm hay đã thay đồng hồ? Nhập lại số hoặc dùng biểu mẫu thay đồng hồ.`,
       );
   }
   let draft: MonthlyDraft;

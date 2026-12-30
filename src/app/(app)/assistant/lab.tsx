@@ -48,7 +48,10 @@ type Event = { text: string } | { button: keyof typeof buttons };
 
 function Preview({ state }: { state: Thread["state"] }) {
   const draft = state.draft;
-  if (state.room === undefined || (!draft && state.index === undefined))
+  if (
+    state.room === undefined ||
+    (!draft && (state.index === undefined || state.status !== "preview"))
+  )
     return null;
   return (
     <div className="max-w-xl space-y-2 rounded-2xl border bg-card px-4 py-3 text-sm tabular-nums">
