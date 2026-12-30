@@ -48,7 +48,7 @@ describe.skipIf(!serverUrl)("simultaneous writes", () => {
       ),
     );
     expect(succeeded(results)).toBe(2);
-    expect((await getInvoice(db, invoiceId)).due).toBe(200_000);
+    expect((await getInvoice(db, invoiceId)).due).toBe(250_000);
   });
 
   it("records one payment for a request sent five times", async () => {
@@ -84,6 +84,6 @@ describe.skipIf(!serverUrl)("simultaneous writes", () => {
     const [may, settlement] = await contractInvoices(db, contractId);
     const debt = settlement.lines.find((line) => line.kind === "debt")?.amount;
     expect(may.due).toBe(0);
-    expect(debt).toBe(paid.status === "fulfilled" ? 1_500_000 : 2_000_000);
+    expect(debt).toBe(paid.status === "fulfilled" ? 1_550_000 : 2_050_000);
   });
 });

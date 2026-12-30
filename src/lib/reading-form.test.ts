@@ -13,11 +13,12 @@ function form(fields: Record<string, string>) {
 const month = {
   rent: 2000000,
   period: "2027-06",
+  waterFee: 50000,
   utilities: {
     usedIn: "2027-05",
     previousIndex: 1000,
     electricityPrice: 3000,
-    waterFee: 50000,
+
     usualUsage: null,
   },
 };

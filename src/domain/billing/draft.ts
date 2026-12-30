@@ -21,13 +21,14 @@ import {
 /** What a monthly invoice is calculated from, apart from the new index. */
 export type MonthToBill = {
   rent: number;
+  waterFee: number;
   period: string;
   /** Null for the first month, when nothing has been used yet. */
   utilities: {
     usedIn: string;
     previousIndex: number;
     electricityPrice: number;
-    waterFee: number;
+
     usualUsage: number | null;
     /** A later bill may already depend on the index being re-entered. */
     next?: { previousIndex: number; period: string };
@@ -43,18 +44,20 @@ export type MonthlyDraft = {
 };
 
 /**
- * A month of rent and the utilities used in the month before it. The form
+ * Prepaid rent and water plus electricity consumed in the preceding period. The form
  * calls this while an index is typed, and the server calls it again on saving.
  */
 export function draftMonthlyInvoice(
-  { rent, period, utilities }: MonthToBill,
+  { rent, period, utilities, waterFee }: MonthToBill,
   input?: ReadingInput,
 ): MonthlyDraft {
   const lines = [rentLine(rent, period)];
+  const water = waterLine({ months: 1, fee: waterFee }, period);
   if (!utilities) {
+    lines.push(water);
     if (input) {
       throw new BusinessRuleError(
-        "Hóa đơn tháng đầu chỉ có tiền phòng. Điện nước được tính vào tháng sau",
+        "Hóa đơn tháng đầu gồm tiền phòng và nước. Điện được tính vào tháng sau",
       );
     }
     return { lines, total: invoiceTotal(lines) };
@@ -62,7 +65,7 @@ export function draftMonthlyInvoice(
   if (!input) {
     throw new BusinessRuleError("Cần nhập chỉ số điện");
   }
-  const { usedIn, previousIndex, electricityPrice, waterFee } = utilities;
+  const { usedIn, previousIndex, electricityPrice } = utilities;
   const reading = buildReading(input, previousIndex, electricityPrice);
   const { next } = utilities;
   if (next && next.previousIndex !== reading.currentIndex) {
@@ -70,10 +73,7 @@ export function draftMonthlyInvoice(
       `Chỉ số mới phải là ${next.previousIndex} để khớp với tháng ${formatPeriod(next.period)}`,
     );
   }
-  lines.push(
-    electricityLine(reading, usedIn),
-    waterLine({ months: 1, fee: waterFee }, usedIn),
-  );
+  lines.push(electricityLine(reading, usedIn), water);
   const usage = usageOf(reading);
   const usual = utilities.usualUsage;
   return {

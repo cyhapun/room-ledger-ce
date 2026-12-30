@@ -38,6 +38,8 @@ export async function GET(
   if (!invoice || invoice.voidedAt) {
     return new Response(null, { status: 404 });
   }
+  if (new URL(_request.url).searchParams.get("note") !== "1")
+    invoice.note = null;
   const bank = getBankAccount();
   return new ImageResponse(
     <InvoiceImage invoice={invoice} bank={bank} scale={SCALE} />,

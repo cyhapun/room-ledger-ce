@@ -16,6 +16,7 @@ import { PageHeader } from "@/components/page-header";
 import { SearchBox } from "@/components/search-box";
 import { Badge } from "@/components/ui/badge";
 import { getDatabase } from "@/db/client";
+import { depositShortfall } from "@/domain/billing/calculate";
 import { paymentStatuses } from "@/domain/billing/overview";
 import type { PaymentStatus } from "@/domain/billing/payment-status";
 import {
@@ -80,10 +81,17 @@ function columns(
       ),
     },
     {
-      header: "Tiền cọc",
+      header: "Cọc đã nhận",
       align: "right",
-      cell: ({ deposit }) => (
-        <span className="tabular-nums">{formatMoney(deposit)}</span>
+      cell: (contract) => (
+        <span className="tabular-nums">
+          {formatMoney(contract.deposit)}
+          {!contract.endedOn && depositShortfall(contract) > 0 && (
+            <span className="block text-sm text-amber-700 dark:text-amber-300">
+              Thiếu {formatMoney(depositShortfall(contract))}
+            </span>
+          )}
+        </span>
       ),
     },
     {

@@ -13,10 +13,10 @@ export function invoiceTitle(invoice: {
 }
 
 const STATUS = {
-  unpaid: { label: "Chưa đóng", variant: "destructive", icon: Clock },
-  partial: { label: "Chưa đóng đủ", variant: "warning", icon: Clock },
-  paid: { label: "Đã đóng", variant: "success", icon: CircleCheck },
-  refund_due: { label: "Phải trả khách", variant: "secondary", icon: Undo2 },
+  unpaid: { label: "Chờ thanh toán", variant: "warning", icon: Clock },
+  partial: { label: "Chờ thanh toán", variant: "warning", icon: Clock },
+  paid: { label: "Hoàn tất", variant: "success", icon: CircleCheck },
+  refund_due: { label: "Chờ hoàn tiền", variant: "secondary", icon: Undo2 },
 } as const;
 
 export function InvoiceBadges({
@@ -31,22 +31,12 @@ export function InvoiceBadges({
   };
 }) {
   const { label, variant, icon: Icon } = STATUS[invoice.status];
+  if (invoice.voidedAt) return <Badge variant="muted">Đã hủy</Badge>;
   return (
-    <span className="flex flex-wrap gap-1">
-      {invoice.voidedAt ? (
-        <Badge variant="muted">Đã hủy</Badge>
-      ) : invoice.movedToSettlement > 0 ? (
-        <Badge variant="muted">Đã chuyển sang thanh lý</Badge>
-      ) : (
-        <Badge variant={variant}>
-          <Icon aria-hidden />
-          {invoice.status === "paid" && invoice.total < 0
-            ? "Đã trả khách"
-            : label}
-        </Badge>
-      )}
-      {invoice.needsReview && <Badge variant="destructive">Cần kiểm tra</Badge>}
-    </span>
+    <Badge variant={variant}>
+      <Icon aria-hidden />
+      {label}
+    </Badge>
   );
 }
 

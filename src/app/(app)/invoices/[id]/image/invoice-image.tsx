@@ -5,6 +5,7 @@ import { formatPeriod } from "@/domain/billing/period";
 import { type BankAccount, vietQr } from "@/domain/billing/vietqr";
 import { vietnamDate } from "@/lib/dates";
 import { formatDate, formatMoney } from "@/lib/format";
+import { breakdown } from "../../breakdown";
 import { lineDetail } from "../../lines";
 
 type Invoice = NonNullable<Awaited<ReturnType<typeof findInvoice>>>;
@@ -43,7 +44,9 @@ function displayedReading(invoice: Invoice) {
 
 /** The image format has a fixed height, so every part has a known one. */
 export function imageHeight(invoice: Invoice, hasBank: boolean): number {
-  const lines = invoice.lines
+  const { rows, groups } = breakdown(invoice);
+  const lines = groups
+    .flatMap((group) => group.lines)
     .map(
       (line) =>
         LINE + (lineDetail(line, displayedReading(invoice)) ? DETAIL : 0),
@@ -53,6 +56,7 @@ export function imageHeight(invoice: Invoice, hasBank: boolean): number {
     HEADER +
     PADDING * 2 +
     INFO +
+    (rows.length + groups.length + noteRows(invoice).length) * SUMMARY +
     lines +
     summary(invoice).length * SUMMARY +
     TOTAL +
@@ -61,10 +65,29 @@ export function imageHeight(invoice: Invoice, hasBank: boolean): number {
   );
 }
 
+function noteRows(invoice: Invoice) {
+  if (!invoice.note) return [];
+  // Preserve words while reserving a predictable height for long unbroken text.
+  const words = `Ghi chú: ${invoice.note}`.normalize("NFC").split(/\s+/u);
+  const rows: string[] = [];
+  for (const word of words) {
+    const last = rows.at(-1);
+    if (last && Array.from(`${last} ${word}`).length <= 30) {
+      rows[rows.length - 1] = `${last} ${word}`;
+    } else {
+      rows.push(...(word.match(/.{1,30}/gu) ?? []));
+    }
+  }
+  return rows;
+}
 function summary(invoice: Invoice): [string, string][] {
   const rows: [string, string][] = [];
+  if (invoice.due === 0 && invoice.movedToSettlement === 0) return rows;
   if (invoice.paid !== 0 || invoice.movedToSettlement > 0) {
-    rows.push(["Tổng cộng", formatMoney(invoice.total)]);
+    rows.push([
+      invoice.total < 0 ? "Tổng trả khách" : "Tổng cộng",
+      formatMoney(Math.abs(invoice.total)),
+    ]);
   }
   if (invoice.paid > 0) {
     rows.push(["Đã thu", formatMoney(invoice.paid)]);
@@ -100,6 +123,7 @@ export function InvoiceImage({
   bank: Bank | null;
   scale: number;
 }) {
+  const { rows, groups } = breakdown(invoice);
   const px = (value: number) => value * scale;
   const { contract } = invoice;
   const settlement = invoice.kind === "settlement";
@@ -158,37 +182,79 @@ export function InvoiceImage({
             </div>
           ))}
         </div>
-        {invoice.lines.map((line) => {
-          const detail = lineDetail(line, displayedReading(invoice));
-          return (
+        {rows.map(([label, value]) => (
+          <div
+            key={label}
+            style={{
+              display: "flex",
+              height: px(SUMMARY),
+              justifyContent: "space-between",
+              color: GRAY,
+            }}
+          >
+            <div>{label}</div>
+            <div>{value}</div>
+          </div>
+        ))}
+        {groups.map((group) => (
+          <div
+            key={group.title}
+            style={{ display: "flex", flexDirection: "column" }}
+          >
             <div
-              key={line.id}
               style={{
                 display: "flex",
                 justifyContent: "space-between",
-                alignItems: "center",
-                height: px(LINE + (detail ? DETAIL : 0)),
-                borderTop: `${px(1)}px solid ${BORDER}`,
+                color: BLUE,
+                height: px(SUMMARY),
+                fontWeight: 700,
               }}
             >
-              <div style={{ display: "flex", flexDirection: "column" }}>
-                <div style={oneLine(px(360))}>{line.description}</div>
-                {detail ? (
-                  <div
-                    style={{
-                      ...oneLine(px(360)),
-                      color: GRAY,
-                      fontSize: px(13),
-                    }}
-                  >
-                    {detail}
-                  </div>
-                ) : null}
-              </div>
-              <div>{formatMoney(line.amount)}</div>
+              <div>{group.title}</div>
+              {settlement ? <div>{formatMoney(group.subtotal)}</div> : null}
             </div>
-          );
-        })}
+            {group.lines.map((line) => {
+              const detail = lineDetail(line, displayedReading(invoice));
+              return (
+                <div
+                  key={line.id}
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    height: px(LINE + (detail ? DETAIL : 0)),
+                    borderTop: `${px(1)}px solid ${BORDER}`,
+                  }}
+                >
+                  <div style={{ display: "flex", flexDirection: "column" }}>
+                    <div style={oneLine(px(360))}>{line.description}</div>
+                    {detail ? (
+                      <div
+                        style={{
+                          ...oneLine(px(360)),
+                          color: GRAY,
+                          fontSize: px(13),
+                        }}
+                      >
+                        {detail}
+                      </div>
+                    ) : null}
+                  </div>
+                  <div>{formatMoney(line.amount)}</div>
+                </div>
+              );
+            })}
+          </div>
+        ))}
+        {noteRows(invoice).map((note, index) => (
+          <div
+            // biome-ignore lint/suspicious/noArrayIndexKey: Static image rows keep their order.
+            key={`note-${index}-${note}`}
+            style={{ height: px(SUMMARY), color: GRAY }}
+          >
+            {note}
+          </div>
+        ))}
         {summary(invoice).map(([label, value]) => (
           <div
             key={label}

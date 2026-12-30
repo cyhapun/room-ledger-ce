@@ -48,6 +48,7 @@ const newTenantForm = z
 const termsForm = z.object({
   rent: wholeNumber(),
   deposit: wholeNumber(),
+  agreedDeposit: wholeNumber(),
   plannedEndDate: optional(z.iso.date(DATE_ERROR)),
 });
 
@@ -55,6 +56,13 @@ const startForm = z.object({
   roomId: z.uuid("Cần chọn phòng"),
   startDate: z.iso.date(DATE_ERROR),
   startMeterIndex: wholeNumber(MAX_METER_INDEX),
+  handoverReason: z
+    .enum(
+      ["", "Điện phòng trống", "Thay công tơ", "Đã đối chiếu lại chỉ số"],
+      "Chọn lý do chênh lệch",
+    )
+    .optional()
+    .transform((value) => value || undefined),
 });
 
 /** Fields named `newTenants.<row>.<field>`, by row. */

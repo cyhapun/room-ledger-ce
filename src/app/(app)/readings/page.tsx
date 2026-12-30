@@ -6,11 +6,11 @@ import { PageHeader } from "@/components/page-header";
 import { SearchBox } from "@/components/search-box";
 import { Badge } from "@/components/ui/badge";
 import { getDatabase } from "@/db/client";
+import { meterHistory } from "@/domain/billing/meter-history";
 import { formatPeriod, periodOf } from "@/domain/billing/period";
-import { listReadings } from "@/domain/billing/statistics";
 import { requireUser } from "@/lib/auth/session";
 import { today } from "@/lib/dates";
-import { formatNumber } from "@/lib/format";
+import { formatDate, formatNumber } from "@/lib/format";
 import { privateSearch } from "@/lib/private-search";
 import { matches } from "@/lib/search";
 
@@ -20,7 +20,7 @@ const FILTERS = [
   { value: "all", label: "Tất cả" },
 ] as const;
 
-type Reading = Awaited<ReturnType<typeof listReadings>>[number];
+type Reading = Awaited<ReturnType<typeof meterHistory>>[number];
 
 const COLUMNS: Column<Reading>[] = [
   {
@@ -35,7 +35,20 @@ const COLUMNS: Column<Reading>[] = [
     ),
   },
   {
-    header: "Kỳ hóa đơn",
+    header: "Sự kiện",
+    cell: ({ event, day }) => (
+      <span>
+        {event}
+        {day && (
+          <span className="block text-xs text-muted-foreground">
+            {formatDate(day)}
+          </span>
+        )}
+      </span>
+    ),
+  },
+  {
+    header: "Tháng",
     align: "center",
     inCard: "hidden",
     cell: ({ period }) => <PeriodLabel>{formatPeriod(period)}</PeriodLabel>,
@@ -44,7 +57,9 @@ const COLUMNS: Column<Reading>[] = [
     header: "Số cũ",
     align: "right",
     cell: ({ previousIndex }) => (
-      <span className="tabular-nums">{formatNumber(previousIndex)}</span>
+      <span className="tabular-nums">
+        {previousIndex === null ? "—" : formatNumber(previousIndex)}
+      </span>
     ),
   },
   {
@@ -60,19 +75,21 @@ const COLUMNS: Column<Reading>[] = [
     header: "Đã dùng",
     align: "center",
     inCard: "corner",
-    cell: ({ usage }) => (
-      <Badge variant="warning">
-        <Zap aria-hidden />
-        {formatNumber(usage)} kWh
-      </Badge>
-    ),
+    cell: ({ usage }) =>
+      usage === null ? null : (
+        <Badge variant="warning">
+          <Zap aria-hidden />
+          {formatNumber(usage)} kWh
+        </Badge>
+      ),
   },
   {
     header: "Ghi chú",
     inCard: "full",
-    cell: ({ needsReview, replacedMeterUsage }) =>
-      (needsReview || replacedMeterUsage > 0) && (
+    cell: ({ needsReview, replacedMeterUsage, note }) =>
+      (note || needsReview || replacedMeterUsage > 0) && (
         <span className="flex flex-wrap gap-1">
+          {note && <span className="text-sm">{note}</span>}
           {needsReview && (
             <Badge variant="destructive">
               <TriangleAlert aria-hidden />
@@ -97,7 +114,7 @@ export default async function ReadingsPage({
   const search = privateSearch(user.sessionId).read(q);
   const filter = FILTERS.find(({ value }) => value === time)?.value ?? "month";
   const period = periodOf(today());
-  const readings = await listReadings(
+  const readings = await meterHistory(
     getDatabase(),
     { month: period, year: period.slice(0, 4), all: undefined }[filter],
   );
@@ -109,7 +126,7 @@ export default async function ReadingsPage({
       <PageHeader
         icon={Zap}
         title="Chỉ số điện"
-        description="Số điện đã chốt hàng tháng của các phòng. Số mới được nhập khi lập hóa đơn."
+        description="Lịch sử ghi điện, bàn giao và điện phòng trống theo từng phòng."
       />
       <Toolbar>
         <FilterLinks

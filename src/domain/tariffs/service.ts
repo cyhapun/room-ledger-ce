@@ -1,7 +1,7 @@
 import { and, desc, eq, gte, isNull } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "@/db/client";
-import { meterReadings, rooms, tariffs } from "@/db/schema";
+import { contracts, invoices, rooms, tariffs } from "@/db/schema";
 import { type Actor, recordAudit } from "@/domain/audit/log";
 import {
   firstDayOf,
@@ -78,14 +78,15 @@ export async function removeTariff(
       throw new BusinessRuleError("Không tìm thấy bảng giá");
     }
     const [used] = await tx
-      .select({ id: meterReadings.id })
-      .from(meterReadings)
+      .select({ id: invoices.id })
+      .from(invoices)
+      .innerJoin(contracts, eq(contracts.id, invoices.contractId))
       .where(
         and(
-          isNull(meterReadings.voidedAt),
-          gte(meterReadings.period, periodOf(tariff.effectiveFrom)),
-          gte(meterReadings.createdAt, tariff.createdAt),
-          tariff.roomId ? eq(meterReadings.roomId, tariff.roomId) : undefined,
+          isNull(invoices.voidedAt),
+          gte(invoices.period, periodOf(tariff.effectiveFrom)),
+          gte(invoices.createdAt, tariff.createdAt),
+          tariff.roomId ? eq(contracts.roomId, tariff.roomId) : undefined,
         ),
       )
       .limit(1);

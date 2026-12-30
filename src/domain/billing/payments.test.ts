@@ -40,14 +40,14 @@ describe("payments", () => {
   it("refuses a stale balance even if the new balance covers the request", async () => {
     const invoiceId = await addInvoice();
     const { id } = await recordPayment(db, actor, payment(invoiceId, 500_000));
-    const request = payment(invoiceId, 1_500_000);
+    const request = payment(invoiceId, 1_550_000);
     await reversePayment(db, actor, { paymentId: id, reason: "Nhầm" });
-    await expect(recordPayment(db, actor, request, 1_500_000)).rejects.toThrow(
+    await expect(recordPayment(db, actor, request, 1_550_000)).rejects.toThrow(
       "đã thay đổi",
     );
-    expect((await getInvoice(db, invoiceId)).due).toBe(2_000_000);
-    const saved = await recordPayment(db, actor, request, 2_000_000);
-    expect(await recordPayment(db, actor, request, 2_000_000)).toEqual(saved);
+    expect((await getInvoice(db, invoiceId)).due).toBe(2_050_000);
+    const saved = await recordPayment(db, actor, request, 2_050_000);
+    expect(await recordPayment(db, actor, request, 2_050_000)).toEqual(saved);
   });
 
   it("adds up partial payments", async () => {
@@ -55,10 +55,10 @@ describe("payments", () => {
     await recordPayment(db, actor, payment(id, 500_000));
     expect(await getInvoice(db, id)).toMatchObject({
       paid: 500_000,
-      due: 1_500_000,
+      due: 1_550_000,
       status: "partial",
     });
-    await recordPayment(db, actor, payment(id, 1_500_000));
+    await recordPayment(db, actor, payment(id, 1_550_000));
     expect(await getInvoice(db, id)).toMatchObject({ due: 0, status: "paid" });
   });
 
@@ -75,7 +75,7 @@ describe("payments", () => {
   it("refuses more than is due", async () => {
     const id = await addInvoice();
     await expect(
-      recordPayment(db, actor, payment(id, 2_000_001)),
+      recordPayment(db, actor, payment(id, 2_050_001)),
     ).rejects.toThrow("vượt quá");
   });
 
@@ -113,7 +113,7 @@ describe("payments", () => {
     const reversal = await reverse(paymentId);
 
     const invoice = await getInvoice(db, id);
-    expect(invoice).toMatchObject({ due: 2_000_000, status: "unpaid" });
+    expect(invoice).toMatchObject({ due: 2_050_000, status: "unpaid" });
     expect(invoice.payments).toHaveLength(2);
     await expect(reverse(paymentId)).rejects.toThrow("trước đó");
     await expect(reverse(reversal.id)).rejects.toThrow("hoàn tác");
@@ -128,5 +128,5 @@ it("does not report a reversed payment as a new success on retry", async () => {
   await expect(recordPayment(db, actor, request)).rejects.toThrow(
     "đã được hoàn tác",
   );
-  expect((await getInvoice(db, invoiceId)).due).toBe(2_000_000);
+  expect((await getInvoice(db, invoiceId)).due).toBe(2_050_000);
 });

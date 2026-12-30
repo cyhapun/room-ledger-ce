@@ -92,6 +92,20 @@
       "when": 1798549197047,
       "tag": "0012_session_details",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798568027560,
+      "tag": "0013_deposit_agreement",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1798599349721,
+      "tag": "0014_invoice_context",
+      "breakpoints": true
     }
   ]
 }

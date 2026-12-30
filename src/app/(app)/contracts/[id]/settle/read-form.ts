@@ -6,6 +6,10 @@ import { readReading } from "@/lib/reading-form";
 export const MAX_CHARGES = 10;
 
 const settlementForm = z.object({
+  rentAmount: wholeNumber(),
+  depositRefund: wholeNumber(),
+  waterRefund: wholeNumber().default(0),
+  debtWaiver: wholeNumber().default(0),
   endedOn: z.iso.date("Cần chọn ngày"),
   extraRefund: wholeNumber(),
   waterMonths: optional(wholeNumber(120)).optional(),
@@ -13,10 +17,10 @@ const settlementForm = z.object({
 });
 
 /** The charges are numbered fields. A row left empty is ignored. */
-function readCharges(formData: FormData) {
+function readCharges(formData: FormData, prefix: string) {
   return Array.from({ length: MAX_CHARGES }, (_, row) => {
-    const description = `chargeDescription-${row}`;
-    const amount = `chargeAmount-${row}`;
+    const description = `${prefix}Description-${row}`;
+    const amount = `${prefix}Amount-${row}`;
     if (!formData.get(description) && !formData.get(amount)) {
       return [];
     }
@@ -60,12 +64,45 @@ function readElectricity(data: FormData) {
   return { mode: electricityMode, indexes, replacementPeriod };
 }
 
-export function readSettlement(contractId: string, formData: FormData) {
-  const { waterMonths, note, ...values } = settlementForm.parse(
-    Object.fromEntries(formData),
-  );
+export function readSettlement(
+  contractId: string,
+  formData: FormData,
+  deposit = 0,
+) {
+  const {
+    waterMonths,
+    note,
+    rentAmount,
+    depositRefund,
+    waterRefund,
+    debtWaiver,
+    ...values
+  } = settlementForm.parse(Object.fromEntries(formData));
+  if (depositRefund > deposit)
+    throw new z.ZodError([
+      {
+        code: "custom",
+        path: ["depositRefund"],
+        message: "Tiền hoàn cọc vượt quá cọc đã nhận.",
+      },
+    ]);
+  const rent = formData.has("missingRent")
+    ? rentAmount
+      ? "charge"
+      : "waive"
+    : rentAmount
+      ? "refund"
+      : "unchanged";
   return {
     contractId,
+    agreement: {
+      rent: rent as "charge" | "waive" | "refund" | "unchanged",
+      retain: deposit - depositRefund,
+      waterRefund,
+      debtWaiver,
+      rentAmount,
+      waiveElectricity: formData.get("waiveElectricity") === "on",
+    },
     ...values,
     waterMonths: waterMonths ?? undefined,
     note: note || undefined,
@@ -76,6 +113,7 @@ export function readSettlement(contractId: string, formData: FormData) {
           .filter((k) => k.startsWith("water-"))
           .map((k) => k.slice(6))
       : undefined,
-    charges: readCharges(formData),
+    charges: readCharges(formData, "charge"),
+    allowances: readCharges(formData, "allowance"),
   };
 }

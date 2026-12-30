@@ -1,4 +1,5 @@
 import { ImageDown } from "lucide-react";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/page-header";
 import { getDatabase } from "@/db/client";
@@ -11,6 +12,7 @@ import { SendButtons } from "./send-buttons";
 
 export default async function SendInvoicePage({
   params,
+  searchParams,
 }: PageProps<"/invoices/[id]/send">) {
   const user = await requireUser();
   const invoice = await findInvoice(getDatabase(), (await params).id);
@@ -18,7 +20,8 @@ export default async function SendInvoicePage({
     notFound();
   }
   const title = `${invoiceTitle(invoice)}, phòng ${invoice.contract.roomNumber}`;
-  const image = `/invoices/${invoice.id}/image`;
+  const showNote = !!invoice.note && (await searchParams).note === "1";
+  const image = `/invoices/${invoice.id}/image${showNote ? "?note=1" : ""}`;
   return (
     <>
       <div className="mx-auto max-w-md space-y-4 print:hidden">
@@ -28,9 +31,18 @@ export default async function SendInvoicePage({
           title="Gửi khách"
           description={title}
         />
+        {invoice.note && (
+          <Link
+            className="block text-primary underline"
+            href={showNote ? `/invoices/${invoice.id}/send` : "?note=1"}
+          >
+            {showNote ? "Ẩn ghi chú trên ảnh" : "Thêm ghi chú vào ảnh"}
+          </Link>
+        )}
         <SendButtons
+          key={image}
           image={image}
-          fileName={`hoa-don-${invoice.contract.roomNumber}-${invoice.period}.png`}
+          fileName={`${invoice.kind === "settlement" ? "thanh-ly" : "hoa-don"}-${invoice.contract.roomNumber}-${invoice.period}.png`}
         />
         <NextRoom invoice={invoice} editable={canWrite(user)} />
         {!getBankAccount() && (

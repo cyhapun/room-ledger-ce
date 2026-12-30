@@ -5,9 +5,23 @@ import type { Database } from "@/db/client";
 import { contracts, invoices, payments } from "@/db/schema";
 import { type Actor, recordAudit } from "@/domain/audit/log";
 import { BusinessRuleError } from "@/domain/errors";
-import { settlementLines, settlementSummary } from "./calculate";
-import { saveInvoice } from "./invoices";
-import { PERIOD_PATTERN, periodOf } from "./period";
+import { agreedLines, agreementSchema } from "./agreement";
+import {
+  depositShortfall,
+  invoiceTotal,
+  settlementLines,
+  settlementSummary,
+  usageOf,
+} from "./calculate";
+import { saveInvoice, typicalUsageBefore } from "./invoices";
+import { daysBetween } from "./payment-status";
+import {
+  addMonths,
+  dueDate,
+  lastRentPeriod,
+  PERIOD_PATTERN,
+  periodOf,
+} from "./period";
 import {
   contractInvoices,
   contractReadings,
@@ -15,7 +29,7 @@ import {
   openRefunds,
   roomRates,
 } from "./queries";
-import { amount, readingSchema } from "./reading";
+import { amount, isUnusual, readingSchema } from "./reading";
 import {
   electricityChoice,
   settlementUtilities,
@@ -24,6 +38,7 @@ import {
 
 export const settlementSchema = z.object({
   contractId: z.uuid(),
+  agreement: agreementSchema.optional(),
   /** The tenant's last day. */
   endedOn: z.iso.date(),
   reading: readingSchema,
@@ -38,6 +53,15 @@ export const settlementSchema = z.object({
     .default([]),
   /** Returned on top of the deposit, such as unused rent. */
   extraRefund: amount.default(0),
+  allowances: z
+    .array(
+      z.object({
+        description: z.string().trim().min(1).max(200),
+        amount: amount.positive(),
+      }),
+    )
+    .max(10)
+    .default([]),
   note: z.string().trim().max(1000).optional(),
 });
 
@@ -64,9 +88,8 @@ export async function utilityBasis(
   contract: typeof contracts.$inferSelect,
   existing?: Awaited<ReturnType<typeof contractInvoices>>,
 ): Promise<UtilityBasis> {
-  const monthly = (
-    existing ?? (await contractInvoices(db, contract.id))
-  ).filter((b) => b.kind === "monthly");
+  const bills = existing ?? (await contractInvoices(db, contract.id));
+  const monthly = bills.filter((b) => b.kind === "monthly");
   const start = periodOf(contract.startDate);
   const firstKnown = contract.legacyId
     ? (monthly.findLast((b) => b.legacyId)?.period ??
@@ -76,8 +99,22 @@ export async function utilityBasis(
   const last = (await contractReadings(db, contract.id)).at(-1);
   return {
     deposit: contract.deposit,
+    uncollectedDeposit: depositShortfall(contract),
     startDate: contract.startDate,
     firstKnown,
+    debt: bills.reduce(
+      (sum, bill) => sum + (bill.needsReview ? 0 : Math.max(0, bill.due)),
+      0,
+    ),
+    collected: monthly
+      .filter((bill) => !bill.needsReview && bill.paid > 0)
+      .map((bill) => ({
+        period: bill.period,
+        total: bill.total,
+        paid: Math.min(bill.paid, Math.max(0, bill.total)),
+        rent: invoiceTotal(bill.lines.filter((l) => l.kind === "rent")),
+        water: invoiceTotal(bill.lines.filter((l) => l.kind === "water")),
+      })),
     billed: monthly.map((b) => b.period),
     lastReading: last?.period ?? null,
     previousIndex: last?.currentIndex ?? contract.startMeterIndex,
@@ -104,25 +141,70 @@ async function prepareSettlement(
     throw new BusinessRuleError(
       "Tiền cọc, chỉ số, kỳ thu hoặc giá đã thay đổi. Hãy tải lại trang để kiểm tra.",
     );
-  const { reading, utilities, unbilledRentPeriods, missingElectricity } =
-    settlementUtilities(basis, input);
+  const {
+    reading,
+    utilities,
+    unbilledRentPeriods,
+    missingElectricity,
+    omittedWater,
+    electricityPeriods,
+  } = settlementUtilities(basis, input);
   const debts = existing.filter(
     (invoice) => invoice.due > 0 && !invoice.needsReview,
   );
-  const lines = settlementLines({
+  const cycle = lastRentPeriod(contract.startDate, input.endedOn);
+  const collected = basis.collected?.find((bill) => bill.period === cycle);
+  const { lines: adjustments, waivedElectricity } = agreedLines(
+    input.agreement,
     utilities,
+    contract.deposit,
+    unbilledRentPeriods,
+    collected,
+    basis.debt ?? 0,
+  );
+  const usual = typicalUsageBefore(
+    await contractReadings(db, contract.id),
+    addMonths(periodOf(input.endedOn), 1),
+  );
+  const usage = usageOf(reading);
+  const unusual =
+    usual !== null && isUnusual(usage, usual * electricityPeriods.length)
+      ? { usage, usual: usual * electricityPeriods.length }
+      : undefined;
+  const lines = settlementLines({
+    utilities: [
+      ...utilities,
+      ...adjustments,
+      ...input.allowances.map(({ description, amount }) => ({
+        kind: "refund" as const,
+        description,
+        quantity: 1,
+        unitPrice: -amount,
+        amount: -amount,
+      })),
+    ],
     charges: input.charges,
     debts: debts.map(({ period, due }) => ({ period, amount: due })),
     extraRefund: input.extraRefund,
     deposit: contract.deposit,
   });
 
+  const cycleStart = dueDate(contract.startDate, cycle);
   return {
+    cycleStart,
+    collected: collected ?? null,
+    stayDays: daysBetween(cycleStart, input.endedOn) + 1,
     reading,
     lines,
     debts,
     otherRefunds: openRefunds(existing),
     missingElectricity,
+    unusual: unusual ?? null,
+    omittedWater,
+    waivedElectricity,
+    agreement: input.agreement ?? null,
+    uncollectedDeposit: basis.uncollectedDeposit,
+    note: input.note ?? null,
     endedOn: input.endedOn,
     ...settlementSummary(lines),
     /** The reminder that the tenant leaves before the agreed date. */
@@ -178,6 +260,12 @@ export async function settleContract(
       contract,
       period: periodOf(endedOn),
       kind: "settlement",
+      checkout: {
+        endedOn,
+        deposit: settlement.deposit,
+        retain: settlement.agreement?.retain ?? 0,
+        collected: settlement.collected,
+      },
       lines: settlement.lines,
       reading: settlement.reading,
       note,
@@ -199,11 +287,19 @@ export async function settleContract(
       .where(eq(contracts.id, contractId));
     await recordAudit(tx, actor, "contract.settled", contractId, {
       invoiceId: invoice.id,
+      collected: settlement.collected,
       endedOn,
       deposit: settlement.deposit,
+      uncollectedDeposit: settlement.uncollectedDeposit,
       extraRefund: settlement.extraRefund,
       owed: settlement.owed,
       refund: settlement.refund,
+      agreement: settlement.agreement,
+      unbilledRentPeriods: settlement.unbilledRentPeriods,
+      missingElectricity: settlement.missingElectricity,
+      omittedWater: settlement.omittedWater,
+      waivedElectricity: settlement.waivedElectricity,
+      unusual: settlement.unusual,
     });
     return invoice;
   });

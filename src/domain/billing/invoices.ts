@@ -40,16 +40,17 @@ import { assertUsageConfirmed, readingSchema, usualUsage } from "./reading";
 
 export const monthlyInvoiceSchema = z.object({
   contractId: z.uuid(),
-  /** The month of the rent. Utilities are those of the month before. */
+  /** The month of the rent. Electricity is billed in arrears. */
   period: z.string().regex(PERIOD_PATTERN),
   /** Left out for the first month only: nothing has been used yet. */
   reading: readingSchema.optional(),
+  note: z.string().trim().max(1000).optional(),
   confirmedUsage: z.int().nonnegative().optional(),
 });
 
 type Contract = typeof contracts.$inferSelect;
 
-/** Bills a month of rent and the utilities used in the month before. */
+/** Bills rent and water in advance and electricity in arrears. */
 export async function issueMonthlyInvoice(
   db: Database,
   actor: Actor,
@@ -63,6 +64,7 @@ export async function issueMonthlyInvoice(
     return saveInvoice(tx, actor, {
       contract,
       period: request.period,
+      note: request.note || undefined,
       kind: "monthly",
       ...(await prepareMonthlyInvoice(tx, contract, request, expectedMonth)),
     });
@@ -131,11 +133,16 @@ async function neighbors(db: Database, contract: Contract, period: string) {
       )
       .orderBy(desc(meterReadings.voidedAt), desc(meterReadings.createdAt))
       .limit(1);
-    const missing = addMonths(
+    const firstGap = addMonths(
       previous?.period ?? periodOf(contract.startDate),
       1,
     );
-    if (!contract.legacyId && missing < period) {
+    // Earlier imported periods may be incomplete. Enforce restoration order
+    // from the first managed cycle even for a lease that predates cutover.
+    const managedFrom = firstManagedPeriod();
+    const missing =
+      contract.legacyId && firstGap < managedFrom ? managedFrom : firstGap;
+    if (missing < period) {
       throw new BusinessRuleError(
         `Cần lập lại hóa đơn tháng ${formatPeriod(missing)} trước để nối đúng chỉ số điện.`,
       );
@@ -158,8 +165,9 @@ export async function describeMonth(
   contract: Contract,
   period: string,
 ): Promise<MonthToBill> {
+  const { waterFee } = await findTariff(db, contract.roomId, period);
   if (period === periodOf(contract.startDate)) {
-    return { rent: contract.rent, period, utilities: null };
+    return { rent: contract.rent, period, waterFee, utilities: null };
   }
   const usedIn = addMonths(period, -1);
   const { previousIndex, readings, next } = await neighbors(
@@ -167,20 +175,17 @@ export async function describeMonth(
     contract,
     period,
   );
-  const { electricityPrice, waterFee } = await findTariff(
-    db,
-    contract.roomId,
-    usedIn,
-  );
+  const { electricityPrice } = await findTariff(db, contract.roomId, usedIn);
   return {
     rent: contract.rent,
     period,
+    waterFee,
     utilities: {
       usedIn,
       previousIndex,
       ...(next ? { next } : {}),
       electricityPrice,
-      waterFee,
+
       usualUsage: typicalUsageBefore(readings, period),
     },
   };
@@ -256,6 +261,8 @@ export async function saveInvoice(
     lines: InvoiceLine[];
     reading?: MeterReading;
     note?: string;
+    checkout?: typeof invoices.$inferSelect.checkout;
+    previousInvoiceId?: string;
   },
 ): Promise<{ id: string }> {
   const { contract, period, kind, lines, reading, note } = input;
@@ -275,7 +282,15 @@ export async function saveInvoice(
   }
   const [invoice] = await tx
     .insert(invoices)
-    .values({ contractId: contract.id, period, kind, readingId, note })
+    .values({
+      contractId: contract.id,
+      period,
+      kind,
+      readingId,
+      note,
+      checkout: input.checkout,
+      previousInvoiceId: input.previousInvoiceId,
+    })
     .returning({ id: invoices.id });
   await tx.insert(invoiceLines).values(
     lines.map((line, position) => ({
@@ -452,4 +467,13 @@ function isOverlap(error: unknown): boolean {
     "code" in cause &&
     cause.code === "23P01"
   );
+}
+
+export function firstManagedPeriod() {
+  const period = process.env.LEDGER_FIRST_MANAGED_PERIOD;
+  if (!period) return "";
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) {
+    throw new Error("Invalid LEDGER_FIRST_MANAGED_PERIOD");
+  }
+  return period;
 }

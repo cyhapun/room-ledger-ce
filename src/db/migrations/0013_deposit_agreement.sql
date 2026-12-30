@@ -1,0 +1,2 @@
+ALTER TABLE "contracts" ADD COLUMN "agreed_deposit" integer;--> statement-breakpoint
+ALTER TABLE "contracts" ADD CONSTRAINT "contracts_deposit_limit" CHECK ("contracts"."agreed_deposit" IS NULL OR "contracts"."deposit" <= "contracts"."agreed_deposit");

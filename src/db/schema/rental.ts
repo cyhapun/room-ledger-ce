@@ -132,13 +132,16 @@ export const contracts = pgTable(
       .notNull()
       .references(() => rooms.id),
     rent: integer().notNull(),
+    /** Deposit held. An absent target on older leases means the same amount. */
     deposit: integer().notNull().default(0),
+    agreedDeposit: integer(),
     startDate: date().notNull(),
     /** Agreed end. It does not end the contract. */
     plannedEndDate: date(),
     /** Last day of the contract. Null while it is active. */
     endedOn: date(),
     startMeterIndex: integer().notNull(),
+    handover: jsonb().$type<{ previousIndex: number; reason: string }>(),
     /** Imported free text, such as "6 tháng". Shown and never used in rules. */
     legacyTerm: text(),
     needsReview: needsReview(),
@@ -150,6 +153,10 @@ export const contracts = pgTable(
     check(
       "contracts_amounts_check",
       sql`${table.rent} >= 0 AND ${table.deposit} >= 0 AND ${table.startMeterIndex} >= 0`,
+    ),
+    check(
+      "contracts_deposit_limit",
+      sql`${table.agreedDeposit} IS NULL OR ${table.deposit} <= ${table.agreedDeposit}`,
     ),
     check("contracts_dates_check", sql`${table.endedOn} >= ${table.startDate}`),
   ],
@@ -258,6 +265,19 @@ export const invoices = pgTable(
     period: text().notNull(),
     kind: billingKind().notNull(),
     readingId: uuid().references(() => meterReadings.id),
+    previousInvoiceId: uuid(),
+    checkout: jsonb().$type<{
+      endedOn: string;
+      deposit: number;
+      retain: number;
+      collected: {
+        period: string;
+        total: number;
+        rent: number;
+        water: number;
+        paid: number;
+      } | null;
+    }>(),
     issuedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     voidedAt: timestamp({ withTimezone: true }),
     voidReason: text(),

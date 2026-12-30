@@ -12,6 +12,7 @@ import { LinkButton } from "@/components/link-button";
 import { PageHeader } from "@/components/page-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getDatabase } from "@/db/client";
+import { depositShortfall } from "@/domain/billing/calculate";
 import { paymentStatuses } from "@/domain/billing/overview";
 import { contractInvoices } from "@/domain/billing/queries";
 import { listPhotos } from "@/domain/contracts/photos";
@@ -43,7 +44,19 @@ export default async function ContractPage({
   );
   const facts = [
     { label: "Tiền thuê", value: `${formatMoney(contract.rent)}/tháng` },
-    { label: "Tiền cọc", value: formatMoney(contract.deposit) },
+    {
+      label: "Cọc thỏa thuận",
+      value: formatMoney(contract.agreedDeposit ?? contract.deposit),
+    },
+    { label: "Cọc đã nhận", value: formatMoney(contract.deposit) },
+    ...(!contract.endedOn && depositShortfall(contract) > 0
+      ? [
+          {
+            label: "Cọc còn thiếu",
+            value: formatMoney(depositShortfall(contract)),
+          },
+        ]
+      : []),
     { label: "Bắt đầu", value: formatDate(contract.startDate) },
     {
       label: "Kết thúc dự kiến",

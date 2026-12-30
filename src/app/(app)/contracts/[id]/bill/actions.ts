@@ -22,6 +22,7 @@ export async function billContract(
       {
         contractId,
         period: month.period,
+        note: String(formData.get("note") ?? ""),
         confirmedUsage: formData.has("confirmedUsage")
           ? Number(formData.get("confirmedUsage"))
           : undefined,

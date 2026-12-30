@@ -3,7 +3,9 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { Database } from "@/db/client";
 import { contracts, meterReadings } from "@/db/schema";
 import { createTestDatabase } from "@/db/testing";
+
 import { issueMonthlyInvoice, voidInvoice } from "./invoices";
+import { meterHistory } from "./meter-history";
 import { recordPayment, recordRefund, reversePayment } from "./payments";
 import { settleContract } from "./settlement";
 import {
@@ -223,4 +225,52 @@ it("deducts only the refund beyond the deposit, including installments and undo"
   expect(await totalIncome()).toBe(1_800_000);
   await reversePayment(db, actor, { paymentId: refund.id, reason: "Nhầm" });
   expect(await totalIncome()).toBe(2_000_000);
+});
+
+it("counts a negotiated rent charge and retained deposit once, without waived power", async () => {
+  const { id: contractId } = await addContract(db);
+  const may = await issue(contractId, "2027-05");
+  await recordPayment(db, actor, payment(may.id, 2_000_000));
+  const result = await settleContract(db, actor, {
+    contractId,
+    endedOn: "2027-06-26",
+    reading: { currentIndex: 1100 },
+    waterPeriods: ["2027-06"],
+    agreement: {
+      rent: "charge",
+      rentAmount: 150000,
+      retain: 100000,
+      waiveElectricity: true,
+    },
+  });
+  expect(await totalIncome()).toBe(2350000);
+  await recordRefund(db, actor, payment(result.id, 650000));
+  expect(await totalIncome()).toBe(2350000);
+});
+
+it("keeps vacancy consumption out of both leases in a same-month handover", async () => {
+  const lease = await addContract(db);
+  await issue(lease.id, "2027-05");
+  await issue(lease.id, "2027-06", 1100);
+  await settleContract(db, actor, {
+    contractId: lease.id,
+    endedOn: "2027-06-23",
+    reading: { currentIndex: 1130 },
+  });
+  const next = await addContract(db, {
+    roomId: lease.roomId,
+    startDate: "2027-06-25",
+    startMeterIndex: 1135,
+    handover: { previousIndex: 1130, reason: "Điện phòng trống" },
+  });
+  await issue(next.id, "2027-06");
+  await issue(next.id, "2027-07", 1215);
+  expect(
+    (await meterHistory(db, "2027-06")).map((r) => [r.event, r.usage, r.note]),
+  ).toEqual([
+    ["Nhận phòng", null, "Chủ trọ chịu 5 kWh khi phòng trống"],
+    ["Trả phòng", 30, undefined],
+    ["Định kỳ", 100, undefined],
+  ]);
+  expect((await listReadings(db, "2027-07"))[0].usage).toBe(80);
 });

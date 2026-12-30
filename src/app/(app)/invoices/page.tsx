@@ -41,9 +41,9 @@ const COLUMNS: Column<Invoice>[] = [
         name={invoice.contract.tenants[0]?.fullName ?? "Chưa rõ khách thuê"}
       >
         <span className="mt-1 flex flex-wrap gap-1">
-          {invoice.kind === "settlement" && (
-            <Badge variant="destructive">Thanh lý</Badge>
-          )}
+          <Badge variant="muted">
+            {invoice.kind === "monthly" ? "Tiền phòng" : "Thanh lý"}
+          </Badge>
           <Badge variant="outline">Phòng {invoice.contract.roomNumber}</Badge>
         </span>
       </Person>
@@ -58,27 +58,31 @@ const COLUMNS: Column<Invoice>[] = [
     header: "Tổng tiền",
     align: "right",
     cell: ({ total }) => (
-      <span className="font-semibold tabular-nums">{formatMoney(total)}</span>
-    ),
-  },
-  {
-    header: "Đã thu",
-    align: "right",
-    cell: ({ paid }) => (
-      <span className="font-semibold text-emerald-700 tabular-nums">
-        {formatMoney(paid)}
+      <span className="font-semibold tabular-nums">
+        {total < 0 ? "Trả " : ""}
+        {formatMoney(Math.abs(total))}
       </span>
     ),
   },
   {
-    header: "Còn nợ",
+    header: "Đã thu / trả",
+    align: "right",
+    cell: ({ paid }) => (
+      <span className="font-semibold text-emerald-700 tabular-nums">
+        {paid < 0 ? "Trả " : ""}
+        {formatMoney(Math.abs(paid))}
+      </span>
+    ),
+  },
+  {
+    header: "Còn lại",
     align: "right",
     cell: ({ voidedAt, due }) =>
       !voidedAt &&
       due !== 0 && (
         <span className="font-bold text-red-700 tabular-nums">
           {due > 0
-            ? formatMoney(due)
+            ? `Thu ${formatMoney(due)}`
             : `Trả khách ${formatMoney(Math.abs(due))}`}
         </span>
       ),
@@ -143,7 +147,7 @@ export default async function InvoicesPage({
 }: PageProps<"/invoices">) {
   const user = await requireUser();
   const editable = canWrite(user);
-  const { status, q } = await searchParams;
+  const { status, q, kind } = await searchParams;
   const search = privateSearch(user.sessionId).read(q);
   const filter =
     FILTERS.find(({ value }) => value === status)?.value ?? "month";
@@ -154,12 +158,17 @@ export default async function InvoicesPage({
     listInvoices(getDatabase(), "open", period),
     contractsToBill(getDatabase(), period),
   ]);
-  const shown = invoices.filter(({ contract }) =>
-    matches(
-      search,
-      contract.roomNumber,
-      ...contract.tenants.map(({ fullName }) => fullName),
-    ),
+  const type = kind === "monthly" || kind === "settlement" ? kind : "all";
+  const query: Record<string, string> =
+    search && typeof q === "string" ? { q } : {};
+  const shown = invoices.filter(
+    ({ contract, kind }) =>
+      (type === "all" || type === kind) &&
+      matches(
+        search,
+        contract.roomNumber,
+        ...contract.tenants.map(({ fullName }) => fullName),
+      ),
   );
 
   return (
@@ -183,8 +192,23 @@ export default async function InvoicesPage({
           path="/invoices"
           filters={FILTERS}
           current={filter}
-          counts={{ open: open.length }}
-          keep={search && typeof q === "string" ? { q } : {}}
+          counts={{
+            open: open.filter((row) => type === "all" || row.kind === type)
+              .length,
+          }}
+          keep={{ ...query, kind: type }}
+        />
+        <FilterLinks
+          path="/invoices"
+          param="kind"
+          label="Loại hóa đơn"
+          filters={[
+            { value: "all", label: "Cả hai loại" },
+            { value: "monthly", label: "Tiền phòng" },
+            { value: "settlement", label: "Thanh lý" },
+          ]}
+          current={type}
+          keep={{ ...query, status: filter }}
         />
         <SearchBox current={search} placeholder="Tìm tên, phòng..." />
       </Toolbar>

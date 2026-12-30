@@ -27,9 +27,18 @@ export type Rate = {
 };
 export type UtilityBasis = {
   deposit: number;
+  uncollectedDeposit?: number;
   startDate: string;
   firstKnown: string;
   billed: string[];
+  debt?: number;
+  collected?: {
+    period: string;
+    rent: number;
+    water: number;
+    total: number;
+    paid: number;
+  }[];
   lastReading: string | null;
   previousIndex: number;
   rates: Rate[];
@@ -58,16 +67,18 @@ function range(from: string, to: string) {
   );
 }
 
-/** A bill pays for the preceding month's water. A missing bill does not. */
+/** Water is prepaid. Only electricity is billed in arrears. */
 export function utilityPeriods(basis: UtilityBasis, endedOn: string) {
   const last = lastRentPeriod(basis.startDate, endedOn);
   const periods = range(basis.firstKnown, last);
   const billed = new Set(basis.billed);
-  const water = periods.filter((p) => !billed.has(addMonths(p, 1)));
+  const water = periods.filter((p) => !billed.has(p));
   const from = basis.lastReading ?? basis.firstKnown;
   const electricity = from < last ? range(from, last) : [last];
   // Consumption before the most recent reading cannot be reconstructed from the final index.
-  const missingElectricity = water.filter((p) => p < from);
+  const missingElectricity = periods.filter(
+    (p) => p < from && !billed.has(addMonths(p, 1)),
+  );
   return {
     water,
     electricity,
@@ -180,6 +191,12 @@ export function settlementUtilities(basis: UtilityBasis, input: Input) {
   return {
     reading,
     utilities: [...electricity, ...waterCharges(water, input, basis.rates)],
+    omittedWater: water.filter(
+      (p) =>
+        input.waterMonths === 0 ||
+        (input.waterPeriods && !input.waterPeriods.includes(p)),
+    ),
+    electricityPeriods: periods,
     ...warnings,
   };
 }

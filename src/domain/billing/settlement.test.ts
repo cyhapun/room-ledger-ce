@@ -32,7 +32,7 @@ async function addPaidContract(
     contractId: contract.id,
     period: "2027-05",
   });
-  await recordPayment(db, actor, payment(may.id, 2_000_000));
+  await recordPayment(db, actor, payment(may.id, 2_050_000));
   return { contractId: contract.id, roomId: contract.roomId, mayId: may.id };
 }
 
@@ -56,7 +56,7 @@ describe("settleContract", () => {
       "xem trước",
     );
     expect(await getInvoice(db, may.id)).toMatchObject({
-      due: 1600000,
+      due: 1650000,
       movedToSettlement: 0,
     });
     const { debts: _updated, ...fresh } = await previewSettlement(db, input);
@@ -76,8 +76,8 @@ describe("settleContract", () => {
       kind: "settlement",
       period: "2027-05",
       note: "Trả phòng, đã nhận chìa khóa",
-      // 350,000 electricity + 50,000 water - 1,000,000 deposit
-      total: -600_000,
+      // 350,000 electricity - 1,000,000 deposit
+      total: -650_000,
       status: "refund_due",
     });
   });
@@ -92,23 +92,23 @@ describe("settleContract", () => {
     expect(await previewSettlement(db, input)).toMatchObject({
       deposit: 1_000_000,
       extraRefund: 200_000,
-      owed: 500_000,
-      refund: 700_000,
+      owed: 450_000,
+      refund: 750_000,
     });
 
     const { id } = await settleContract(db, actor, input);
-    const refund = await recordRefund(db, actor, payment(id, 700_000));
+    const refund = await recordRefund(db, actor, payment(id, 750_000));
     expect(await getInvoice(db, id)).toMatchObject({ due: 0, status: "paid" });
     await expect(recordRefund(db, actor, payment(id, 1))).rejects.toThrow();
     await reversePayment(db, actor, { paymentId: refund.id, reason: "Nhầm" });
-    expect((await getInvoice(db, id)).due).toBe(-700_000);
+    expect((await getInvoice(db, id)).due).toBe(-750_000);
   });
 
   it("lets the tenant pay what the deposit does not cover", async () => {
     const { contractId } = await addPaidContract({ deposit: 100_000 });
     const { id } = await settleContract(db, actor, leave(contractId));
-    expect((await getInvoice(db, id)).due).toBe(300_000);
-    await recordPayment(db, actor, payment(id, 300_000));
+    expect((await getInvoice(db, id)).due).toBe(250_000);
+    await recordPayment(db, actor, payment(id, 250_000));
     expect((await getInvoice(db, id)).status).toBe("paid");
   });
 
@@ -128,7 +128,7 @@ describe("settleContract", () => {
     const settlement = await getInvoice(db, id);
     expect(settlement.lines.map(({ kind, amount }) => [kind, amount])).toEqual([
       ["electricity", 35_000],
-      ["water", 50_000],
+
       ["debt", 2_000_000],
       ["deposit", -1_000_000],
     ]);
@@ -139,7 +139,7 @@ describe("settleContract", () => {
       paid: 400_000,
       movedToSettlement: 2_000_000,
     });
-    expect((await outstandingDebt(db, contractId)).total).toBe(1_085_000);
+    expect((await outstandingDebt(db, contractId)).total).toBe(1_035_000);
     await expect(
       reversePayment(db, actor, {
         paymentId: closed.payments[1].id,
@@ -158,9 +158,9 @@ describe("settleContract", () => {
         })
       ).lines.find((line) => line.kind === "water")?.quantity;
 
-    expect(await waterMonths("2027-05-31")).toBe(1);
-    expect(await waterMonths("2027-06-20")).toBe(1);
-    expect(await waterMonths("2027-06-21")).toBe(2);
+    expect(await waterMonths("2027-05-31")).toBeUndefined();
+    expect(await waterMonths("2027-06-20")).toBeUndefined();
+    expect(await waterMonths("2027-06-21")).toBe(1);
     expect(await waterMonths("2027-06-21", 0)).toBeUndefined();
 
     await issueMonthlyInvoice(db, actor, {
@@ -169,7 +169,7 @@ describe("settleContract", () => {
       reading: { currentIndex: 1050 },
     });
     expect(await waterMonths("2027-06-20")).toBeUndefined();
-    expect(await waterMonths("2027-06-21")).toBe(1);
+    expect(await waterMonths("2027-06-21")).toBeUndefined();
   });
 
   it("warns about a voided month even if a later month is billed", async () => {
@@ -264,7 +264,7 @@ describe("voiding a settlement", () => {
     ).rejects.toThrow("hủy thanh lý");
 
     await voidInvoice(db, actor, { invoiceId: id, reason: "Khách ở tiếp" });
-    expect((await getInvoice(db, may.id)).due).toBe(2_000_000);
+    expect((await getInvoice(db, may.id)).due).toBe(2_050_000);
     const [reopened] = await db
       .select()
       .from(contracts)
@@ -324,10 +324,10 @@ it("keeps the settlement and debt offsets until the room and people are restored
     .set({ archivedAt: null })
     .where(eq(tenants.id, person.id));
   await undo();
-  expect((await getInvoice(db, may.id)).due).toBe(2_000_000);
+  expect((await getInvoice(db, may.id)).due).toBe(2_050_000);
 });
 
-it.each([600_000, 2_000_000])(
+it.each([600_000, 2_050_000])(
   "protects the original payment of %i after settlement until reopened",
   async (amount) => {
     const { id: contractId } = await addContract(db);
@@ -343,7 +343,7 @@ it.each([600_000, 2_000_000])(
     expect((await getInvoice(db, may.id)).due).toBe(0);
     await voidInvoice(db, actor, { invoiceId: settlement.id, reason: "Nhầm" });
     await undo();
-    expect((await getInvoice(db, may.id)).due).toBe(2_000_000);
+    expect((await getInvoice(db, may.id)).due).toBe(2_050_000);
   },
 );
 
@@ -369,22 +369,22 @@ it("keeps an overpayment on the corrected invoice, including after checkout and 
     period: "2027-06",
     amount: 210_000,
   };
-  // 10 kWh at 3,500 plus 50,000 water. The separate 210,000 is not added to this refund.
-  expect(preview).toMatchObject({ refund: 915_000, otherRefunds: [credit] });
+  // 10 kWh at 3,500. The separate 210,000 is not added to this refund.
+  expect(preview).toMatchObject({ refund: 965_000, otherRefunds: [credit] });
   await recordRefund(db, actor, payment(corrected.id, 10_000));
   await expect(settleContract(db, actor, input, preview)).rejects.toThrow(
     "xem trước",
   );
   const { id } = await settleContract(db, actor, input);
   expect(await findInvoice(db, id)).toMatchObject({
-    due: -915_000,
+    due: -965_000,
     otherRefunds: [{ ...credit, amount: 200_000 }],
   });
   const refund = await recordRefund(db, actor, payment(corrected.id, 200_000));
   expect((await findInvoice(db, id))?.otherRefunds).toEqual([]);
   await reversePayment(db, actor, { paymentId: refund.id, reason: "Nhầm" });
   expect((await getInvoice(db, corrected.id)).due).toBe(-200_000);
-  expect((await getInvoice(db, id)).due).toBe(-915_000);
+  expect((await getInvoice(db, id)).due).toBe(-965_000);
 });
 
 it("prices water by month of use across room tariff changes and rechecks the preview", async () => {
@@ -399,8 +399,8 @@ it("prices water by month of use across room tariff changes and rechecks the pre
   await add("2027-06", 60_000);
   const input = leave(contractId, "2027-07-25");
   const { debts: _, ...preview } = await previewSettlement(db, input);
-  // May 50,000 plus June and July at 60,000, and 350,000 power.
-  expect(preview.owed).toBe(520_000);
+  // June and July at 60,000, and 350,000 power.
+  expect(preview.owed).toBe(470_000);
   await add("2027-07", 70_000);
   await expect(settleContract(db, actor, input, preview)).rejects.toThrow(
     "xem trước",
@@ -410,10 +410,10 @@ it("prices water by month of use across room tariff changes and rechecks the pre
   );
   const { id } = await settleContract(db, actor, input);
   const invoice = await getInvoice(db, id);
-  expect(invoice.due).toBe(-470_000);
+  expect(invoice.due).toBe(-520_000);
   expect(
     invoice.lines.filter((l) => l.kind === "water").map((l) => l.amount),
-  ).toEqual([50_000, 60_000, 70_000]);
+  ).toEqual([60_000, 70_000]);
 });
 
 it("charges the water of a voided month exactly once and reports its missing electricity", async () => {
@@ -435,13 +435,13 @@ it("charges the water of a voided month exactly once and reports its missing ele
     unbilledRentPeriods: ["2027-06"],
     missingElectricity: ["2027-05"],
   });
-  // Water for May and July. June water is already in July's debt.
+  // Only June is missing. July water is already in July's debt.
   expect(
     preview.lines.filter((l) => l.kind === "water").map((l) => l.amount),
-  ).toEqual([50_000, 50_000]);
+  ).toEqual([50_000]);
   const { id } = await settleContract(db, actor, input);
   expect((await getInvoice(db, id)).due).toBe(
-    2_155_000 + 140_000 + 100_000 - 1_000_000,
+    2_155_000 + 140_000 + 50_000 - 1_000_000,
   );
 });
 
@@ -462,20 +462,20 @@ it("lets the owner choose individual readings or one explicit price for a multi-
     ...input,
     electricity: { mode: "common", price: 3700 },
   });
-  expect(common).toMatchObject({ owed: 480_000, refund: 520_000 });
+  expect(common).toMatchObject({ owed: 430_000, refund: 570_000 });
   const request = {
     ...input,
     electricity: { mode: "monthly" as const, indexes: { "2027-05": 1040 } },
   };
   const { debts: _, ...preview } = await previewSettlement(db, request);
-  expect(preview).toMatchObject({ owed: 490_000, refund: 510_000 });
+  expect(preview).toMatchObject({ owed: 440_000, refund: 560_000 });
   expect(preview.lines.map((l) => l.amount)).toEqual([
-    140_000, 240_000, 50_000, 60_000, -1_000_000,
+    140_000, 240_000, 60_000, -1_000_000,
   ]);
   const { id } = await settleContract(db, actor, request, preview);
-  expect((await getInvoice(db, id)).due).toBe(-510_000);
+  expect((await getInvoice(db, id)).due).toBe(-560_000);
   await voidInvoice(db, actor, { invoiceId: id, reason: "Nhầm" });
-  expect((await previewSettlement(db, request)).refund).toBe(510_000);
+  expect((await previewSettlement(db, request)).refund).toBe(560_000);
 });
 
 it("validates each month and every water selection before saving", async () => {
@@ -494,7 +494,7 @@ it("validates each month and every water selection before saving", async () => {
     "nước",
   );
   await expect(preview(readings, ["2027-04"])).rejects.toThrow("nước");
-  expect((await preview(readings, ["2027-05"])).owed).toBe(430_000);
+  expect((await preview(readings, ["2027-06"])).owed).toBe(440_000);
   expect((await preview(readings, [])).owed).toBe(380_000);
 });
 
@@ -515,7 +515,7 @@ it("allocates the old and new meters to the replacement month exactly once", asy
     electricity,
   });
   expect(preview.lines.slice(0, 2).map((l) => l.quantity)).toEqual([40, 40]);
-  expect(preview.owed).toBe(410_000);
+  expect(preview.owed).toBe(360_000);
   expect(preview.reading).toMatchObject({
     currentIndex: 25,
     previousIndex: 5,
@@ -561,4 +561,204 @@ it("requires a reload when another tab changed the displayed deposit", async () 
   await expect(previewSettlement(db, leave(contractId), basis)).rejects.toThrow(
     "tải lại",
   );
+});
+
+describe("checkout decisions", () => {
+  it("requires a new preview after editing the agreement even when the amount stays zero", async () => {
+    const { contractId } = await addPaidContract();
+    const input = { ...leave(contractId), note: "Miễn nước", waterPeriods: [] };
+    const { debts: _, ...preview } = await previewSettlement(db, input);
+    await expect(
+      settleContract(db, actor, { ...input, note: "Thay đổi" }, preview),
+    ).rejects.toThrow("xem trước");
+    expect(preview.omittedWater).toEqual([]);
+  });
+  it("itemizes agreed rent refund and retained deposit without recording money twice", async () => {
+    const { contractId } = await addPaidContract();
+    const input = {
+      ...leave(contractId),
+      agreement: {
+        rent: "refund" as const,
+        rentAmount: 200000,
+        retain: 100000,
+        waiveElectricity: false,
+      },
+      note: "Thỏa thuận",
+    };
+    const { debts: _, ...preview } = await previewSettlement(db, input);
+    expect(preview.refund).toEqual(750000);
+    const result = await settleContract(db, actor, input, preview);
+    expect((await getInvoice(db, result.id)).due).toEqual(-750000);
+  });
+  it("retains actual meter usage for a waiver and charges only the agreed unbilled rent", async () => {
+    const { contractId } = await addPaidContract();
+    const input = {
+      ...leave(contractId, "2027-06-25"),
+      agreement: {
+        rent: "charge" as const,
+        rentAmount: 120000,
+        retain: 0,
+        waiveElectricity: true,
+      },
+      note: "Miễn điện",
+    };
+    const preview = await previewSettlement(db, input);
+    expect(preview.owed).toBe(170000);
+    expect(preview.reading.currentIndex).toBe(1100);
+    expect(preview.waivedElectricity).toBe(350000);
+    await expect(
+      previewSettlement(db, { ...input, endedOn: "2027-06-19" }),
+    ).rejects.toThrow("tiền phòng");
+    await expect(
+      previewSettlement(db, {
+        ...input,
+        agreement: { ...input.agreement, retain: 1000001 },
+      }),
+    ).rejects.toThrow("cọc");
+  });
+  it("warns when a closing reading spikes", async () => {
+    const { contractId } = await addPaidContract();
+    for (const [period, currentIndex] of [
+      ["2027-06", 1040],
+      ["2027-07", 1080],
+    ] as const)
+      await issueMonthlyInvoice(db, actor, {
+        contractId,
+        period,
+        reading: { currentIndex },
+      });
+    const preview = await previewSettlement(db, {
+      ...leave(contractId, "2027-07-31"),
+      reading: { currentIndex: 1280 },
+    });
+    expect(preview.unusual).toEqual({ usage: 200, usual: 40 });
+  });
+});
+
+it("accepts an unchanged serialized preview without optional notes or alerts", async () => {
+  const { contractId } = await addPaidContract();
+  const input = {
+    ...leave(contractId),
+    agreement: {
+      rent: "unchanged" as const,
+      rentAmount: 0,
+      retain: 0,
+      waiveElectricity: false,
+    },
+  };
+  const { debts: _, ...preview } = await previewSettlement(db, input);
+  await expect(
+    settleContract(db, actor, input, JSON.parse(JSON.stringify(preview))),
+  ).resolves.toHaveProperty("id");
+});
+
+it("uses only the deposit actually received and reports the shortfall separately", async () => {
+  const { contractId } = await addPaidContract({
+    agreedDeposit: 1000000,
+    deposit: 300000,
+  });
+  const preview = await previewSettlement(db, leave(contractId));
+  expect(preview).toMatchObject({
+    deposit: 300000,
+    uncollectedDeposit: 700000,
+    owed: 350000,
+    refund: -50000,
+  });
+});
+
+it.each([
+  [0, 0, 1000000],
+  [1000000, 0, 0],
+  [0, 185000, 1185000],
+  [1000000, 185000, 185000],
+  [200000, 185000, 985000],
+])(
+  "keeps deposit retention %i independent of support %i on a fifth to tenth checkout",
+  async (retain, extraRefund, refund) => {
+    const { contractId } = await addPaidContract({ startDate: "2027-05-05" });
+    const input = {
+      contractId,
+      endedOn: "2027-05-10",
+      reading: { currentIndex: 1000 },
+      waterPeriods: [],
+      extraRefund,
+      agreement: {
+        rent: "unchanged" as const,
+        rentAmount: 0,
+        retain,
+        waiveElectricity: false,
+      },
+    };
+    const { debts: _, ...preview } = await previewSettlement(db, input);
+    expect(preview).toMatchObject({ refund, stayDays: 6 });
+    const { id } = await settleContract(db, actor, input, preview);
+    expect((await getInvoice(db, id)).due).toEqual(-refund || 0);
+  },
+);
+
+it("caps split refunds at actual receipts and offsets only the remaining debt", async () => {
+  const contract = await addContract(db);
+  const contractId = contract.id;
+  const invoice = await issueMonthlyInvoice(db, actor, {
+    contractId,
+    period: "2027-05",
+  });
+  await recordPayment(db, actor, payment(invoice.id, 1000000));
+  const input = {
+    ...leave(contractId, "2027-05-25"),
+    reading: { currentIndex: 1000 },
+    agreement: {
+      rent: "refund" as const,
+      rentAmount: 950000,
+      waterRefund: 50000,
+      debtWaiver: 50000,
+      retain: 0,
+      waiveElectricity: false,
+    },
+  };
+  for (const change of [
+    { rentAmount: 950001 },
+    { waterRefund: 50001, rentAmount: 1 },
+    { debtWaiver: 1050001 },
+  ])
+    await expect(
+      previewSettlement(db, {
+        ...input,
+        agreement: { ...input.agreement, ...change },
+      }),
+    ).rejects.toThrow(/vượt quá/);
+  const preview = await previewSettlement(db, input);
+  expect(preview.refund).toBe(1000000);
+  const result = await settleContract(db, actor, {
+    ...input,
+    agreement: { ...input.agreement, debtWaiver: 1050000 },
+  });
+  expect((await getInvoice(db, result.id)).due).toBe(-2000000);
+  expect((await getInvoice(db, invoice.id)).due).toBe(0);
+  await voidInvoice(db, actor, { invoiceId: result.id, reason: "Nhầm" });
+  expect((await getInvoice(db, invoice.id)).due).toBe(1050000);
+});
+
+it("records itemized charges and allowances with the paid period at checkout", async () => {
+  const { contractId } = await addPaidContract();
+  const { id } = await settleContract(db, actor, {
+    ...leave(contractId),
+    charges: [{ description: "Khóa", amount: 50000 }],
+    allowances: [
+      { description: "Vận chuyển", amount: 30000 },
+      { description: "Sửa cửa", amount: 10000 },
+    ],
+  });
+  const invoice = await findInvoice(db, id);
+  expect(invoice?.due).toBe(-640000);
+  expect(invoice?.checkout?.collected).toMatchObject({
+    paid: 2050000,
+    rent: 2000000,
+    water: 50000,
+  });
+  expect(
+    invoice?.lines
+      .filter((line) => line.kind === "refund")
+      .map((line) => line.amount),
+  ).toEqual([-30000, -10000]);
 });

@@ -2,7 +2,13 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { assert, beforeAll, describe, expect, it } from "vitest";
 import type { Database } from "@/db/client";
-import { auditLog, contracts, tenants } from "@/db/schema";
+import {
+  auditLog,
+  contracts,
+  meterReadings,
+  tariffs,
+  tenants,
+} from "@/db/schema";
 import { createTestDatabase } from "@/db/testing";
 import { issueMonthlyInvoice } from "@/domain/billing/invoices";
 import { getInvoice } from "@/domain/billing/queries";
@@ -21,6 +27,11 @@ import {
 let db: Database;
 beforeAll(async () => {
   db = await createTestDatabase();
+  await db.insert(tariffs).values({
+    effectiveFrom: "2027-01-01",
+    waterFee: 0,
+    electricityPrice: 3500,
+  });
 });
 
 async function addTenant(fullName: string, archivedAt?: Date) {
@@ -321,4 +332,77 @@ it("preserves new occupants and renewals when a stale form is saved", async () =
     "đã thay đổi",
   );
   expect((await findContract(db, id))?.plannedEndDate).toEqual("2028-01-01");
+});
+
+it("requires a reason for a handover gap and keeps the previous closing index", async () => {
+  const input = await validInput();
+  const old = await createContract(db, actor, input);
+  await db
+    .update(contracts)
+    .set({ endedOn: "2027-06-20" })
+    .where(eq(contracts.id, old.id));
+  await db.insert(meterReadings).values({
+    roomId: input.roomId,
+    contractId: old.id,
+    period: "2027-06",
+    kind: "settlement",
+    previousIndex: 100,
+    currentIndex: 150,
+    unitPrice: 3000,
+  });
+  const next = {
+    ...input,
+    startDate: "2027-06-21",
+    startMeterIndex: 151,
+    tenantIds: [await addTenant("Khách mới")],
+  };
+  await expect(createContract(db, actor, next)).rejects.toThrow("150");
+  const added = await createContract(db, actor, {
+    ...next,
+    handoverReason: "Điện phòng trống",
+  });
+  const [event] = await db
+    .select()
+    .from(auditLog)
+    .where(eq(auditLog.entityId, added.id));
+  expect(event.details).toMatchObject({
+    handover: { previousIndex: 150, reason: "Điện phòng trống" },
+  });
+  await expect(
+    updateContract(db, actor, added.id, { ...next, startMeterIndex: 12 }),
+  ).rejects.toThrow("150");
+});
+
+it("tracks a promised deposit separately and rejects collecting above it", async () => {
+  const input = {
+    ...(await validInput()),
+    agreedDeposit: 1000000,
+    deposit: 300000,
+  };
+  const { id } = await createContract(db, actor, input);
+  const first = await findContract(db, id);
+  expect(first).toMatchObject({ agreedDeposit: 1000000, deposit: 300000 });
+  await expect(
+    updateContract(db, actor, id, { ...input, deposit: 1100000 }),
+  ).rejects.toThrow("cọc");
+  await updateContract(
+    db,
+    actor,
+    id,
+    { ...input, deposit: 700000 },
+    first?.version,
+  );
+  await expect(
+    updateContract(
+      db,
+      actor,
+      id,
+      { ...input, deposit: 900000 },
+      first?.version,
+    ),
+  ).rejects.toThrow("thay đổi");
+  expect(await findContract(db, id)).toMatchObject({
+    deposit: 700000,
+    agreedDeposit: 1000000,
+  });
 });

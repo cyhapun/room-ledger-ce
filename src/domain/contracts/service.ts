@@ -1,4 +1,4 @@
-import { and, eq, gt, inArray, isNull, ne, or } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, ne, or } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "@/db/client";
 import {
@@ -23,8 +23,12 @@ const amount = z.int().min(0).max(1_000_000_000);
 
 /** What can change at any time. A new rent applies to later invoices. */
 const terms = z.object({
+  handoverReason: z
+    .enum(["Điện phòng trống", "Thay công tơ", "Đã đối chiếu lại chỉ số"])
+    .optional(),
   rent: amount,
   deposit: amount,
+  agreedDeposit: amount.optional(),
   plannedEndDate: z.iso.date().nullable(),
   /** The first one is named on invoices. */
   tenantIds: z
@@ -54,6 +58,7 @@ function editVersion(
     contract.startMeterIndex,
     contract.rent,
     contract.deposit,
+    contract.agreedDeposit,
     contract.plannedEndDate,
     people.map((p) => p.id + (p.isPrimary ? "*" : "")).sort(),
   ]);
@@ -93,18 +98,22 @@ export async function createContract(
   actor: Actor,
   input: z.input<typeof newContractSchema>,
 ): Promise<{ id: string }> {
-  const { tenantIds, ...values } = newContractSchema.parse(input);
+  const { tenantIds, handoverReason, ...values } =
+    newContractSchema.parse(input);
+  checkDeposit(values);
   assertDates(values);
   return db.transaction(async (tx) => {
     await assertRoomIsFree(tx, values);
+    const handover = await checkHandover(tx, values, handoverReason);
     await assertTenantsExist(tx, tenantIds);
     const [contract] = await tx
       .insert(contracts)
-      .values(values)
+      .values({ ...values, handover })
       .returning({ id: contracts.id });
     await saveTenants(tx, contract.id, tenantIds);
     await recordAudit(tx, actor, "contract.created", contract.id, {
       ...values,
+      handover,
       tenantIds,
     });
     return contract;
@@ -130,8 +139,10 @@ export async function updateContract(
       startMeterIndex: changes.startMeterIndex ?? before.startMeterIndex,
       rent: changes.rent,
       deposit: changes.deposit,
+      agreedDeposit: changes.agreedDeposit ?? before.agreedDeposit,
       plannedEndDate: changes.plannedEndDate,
     };
+    checkDeposit(after);
     assertDates(after);
     const moved =
       after.roomId !== before.roomId || after.startDate !== before.startDate;
@@ -146,6 +157,10 @@ export async function updateContract(
     if (moved) {
       await assertRoomIsFree(tx, after, id);
     }
+    const handover =
+      moved || after.startMeterIndex !== before.startMeterIndex
+        ? await checkHandover(tx, after, changes.handoverReason)
+        : undefined;
     const current = await tx
       .select({
         id: contractTenants.tenantId,
@@ -159,7 +174,10 @@ export async function updateContract(
       tx,
       tenantIds.filter((tenantId) => !currentIds.includes(tenantId)),
     );
-    await tx.update(contracts).set(after).where(eq(contracts.id, id));
+    await tx
+      .update(contracts)
+      .set({ ...after, handover })
+      .where(eq(contracts.id, id));
     if (after.plannedEndDate !== before.plannedEndDate) {
       await correctLastRenewal(tx, id, after.plannedEndDate);
     }
@@ -171,10 +189,12 @@ export async function updateContract(
         startMeterIndex: before.startMeterIndex,
         rent: before.rent,
         deposit: before.deposit,
+        agreedDeposit: before.agreedDeposit,
         plannedEndDate: before.plannedEndDate,
         tenantIds: currentIds,
       },
       after: { ...after, tenantIds },
+      handover,
     });
   });
 }
@@ -380,4 +400,53 @@ async function saveTenants(
         before.find((person) => person.tenantId === tenantId)?.relation ?? null,
     })),
   );
+}
+
+/** A handover discrepancy must never silently become the next tenant's consumption. */
+async function checkHandover(
+  db: Database,
+  input: { roomId: string; startMeterIndex: number },
+  reason?: string,
+) {
+  const [previous] = await db
+    .select({ currentIndex: meterReadings.currentIndex })
+    .from(meterReadings)
+    .leftJoin(contracts, eq(contracts.id, meterReadings.contractId))
+    .where(
+      and(
+        eq(meterReadings.roomId, input.roomId),
+        isNull(meterReadings.voidedAt),
+      ),
+    )
+    .orderBy(
+      desc(meterReadings.period),
+      desc(contracts.startDate),
+      desc(meterReadings.kind),
+      desc(meterReadings.createdAt),
+    )
+    .limit(1);
+  if (!previous || previous.currentIndex === input.startMeterIndex) return null;
+  if (
+    reason === "Điện phòng trống" &&
+    input.startMeterIndex < previous.currentIndex
+  )
+    throw new BusinessRuleError(
+      "Chỉ số nhận phòng thấp hơn chỉ số trả phòng. Hãy kiểm tra lại hoặc chọn thay công tơ.",
+    );
+  if (!reason)
+    throw new BusinessRuleError(
+      `Chỉ số trước là ${previous.currentIndex}. Hãy kiểm tra số bàn giao và chọn lý do chênh lệch.`,
+    );
+  return { previousIndex: previous.currentIndex, reason };
+}
+
+function checkDeposit({
+  deposit,
+  agreedDeposit,
+}: {
+  deposit: number;
+  agreedDeposit?: number | null;
+}) {
+  if (agreedDeposit != null && deposit > agreedDeposit)
+    throw new BusinessRuleError("Số tiền cọc đã nhận vượt quá cọc thỏa thuận.");
 }
