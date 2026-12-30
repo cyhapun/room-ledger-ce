@@ -104,7 +104,10 @@ export async function checkScreens(
   await see("Thử nghiệm · Dữ liệu giả");
   if (phone) {
     await button("Mở menu").click();
-    await button("Đóng menu").click();
+    const menu = page.getByRole("dialog", { name: "Menu", exact: true });
+    await menu.waitFor();
+    await page.keyboard.press("Escape");
+    await menu.waitFor({ state: "hidden" });
   }
   await check("Sign in and navigation");
   await go("/assistant");
