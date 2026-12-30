@@ -22,10 +22,12 @@ const THEMES = [
 ] as const;
 
 export function UserMenu({
+  guest,
   userName,
   roleLabel,
   theme,
 }: {
+  guest?: boolean;
   userName: string;
   roleLabel: string;
   theme: Theme;
@@ -34,11 +36,16 @@ export function UserMenu({
   const [failed, setFailed] = useState(false);
 
   async function signOut() {
-    const response = await fetch("/api/auth/sign-out", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: "{}",
-    }).catch(() => null);
+    const response = await fetch(
+      guest ? "/api/demo?exit=1" : "/api/auth/sign-out",
+      {
+        method: "POST",
+        headers: guest
+          ? { "x-room-demo": "1" }
+          : { "Content-Type": "application/json" },
+        body: "{}",
+      },
+    ).catch(() => null);
     if (!response?.ok) {
       setFailed(true);
       return;
@@ -85,13 +92,15 @@ export function UserMenu({
                 </Menu.RadioItem>
               ))}
             </Menu.RadioGroup>
-            <Menu.Item
-              onClick={() => router.push("/security")}
-              className="flex cursor-pointer items-center gap-2.5 px-4 py-2.5 outline-none data-highlighted:bg-muted"
-            >
-              <ShieldCheck className="size-4" aria-hidden />
-              Bảo mật và thiết bị
-            </Menu.Item>
+            {!guest && (
+              <Menu.Item
+                onClick={() => router.push("/security")}
+                className="flex cursor-pointer items-center gap-2.5 px-4 py-2.5 outline-none data-highlighted:bg-muted"
+              >
+                <ShieldCheck className="size-4" aria-hidden />
+                Bảo mật và thiết bị
+              </Menu.Item>
+            )}
             <Menu.Item
               closeOnClick={false}
               onClick={signOut}

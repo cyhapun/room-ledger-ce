@@ -2,6 +2,7 @@ import { and, desc, eq, gt } from "drizzle-orm";
 import { Clock3, MapPin, Monitor, Smartphone } from "lucide-react";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
+import { redirect } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { getDatabase } from "@/db/client";
 import { session, user } from "@/db/schema";
@@ -17,12 +18,14 @@ import { Authenticator } from "./authenticator";
 async function revoke() {
   "use server";
   const actor = await requireUser();
+  if (actor.guest) redirect("/");
   await endOtherSessions(getDatabase(), actor.id, actor.sessionId);
   revalidatePath("/security");
 }
 
 export default async function SecurityPage() {
   const actor = await requireUser();
+  if (actor.guest) redirect("/");
   const db = getDatabase();
   const [account] = await db
     .select({ enabled: user.twoFactorEnabled })
