@@ -13,7 +13,7 @@ import {
   type UtilityBasis,
   utilityPeriods,
 } from "@/domain/billing/settlement-utilities";
-import { formatDate, formatMoney } from "@/lib/format";
+import { formatDate, formatMoney, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { SettleState } from "./actions";
 import { UtilityFields } from "./utility-fields";
@@ -106,7 +106,7 @@ export function SettleForm({
           <TextField
             state={state}
             name="depositRefund"
-            defaultValue={String(basis.deposit)}
+            defaultValue={formatNumber(basis.deposit)}
             label="Tiền cọc hoàn lại (đ)"
             hint="Nhập trước khi trừ điện và nợ. Nhập 0 nếu giữ hết cọc."
             money
