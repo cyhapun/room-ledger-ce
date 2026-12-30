@@ -1,244 +1,464 @@
 "use client";
-import { ArrowUp, Plus, Trash2 } from "lucide-react";
-import { useState, useTransition } from "react";
+
+import {
+  ArrowUp,
+  ChevronDown,
+  FileText,
+  History,
+  LoaderCircle,
+  Plus,
+  Trash2,
+  X,
+  Zap,
+} from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import type { Thread } from "@/assistant/history";
 import { buttons } from "@/assistant/labels";
+import { Logo } from "@/components/logo";
 import { Button } from "@/components/ui/button";
 import { formatMoney, formatNumber } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { runRehearsal } from "./actions";
 
 const examples = [
-  "Tạo hóa đơn phòng 9",
-  "P8 điện 12548",
-  "Lên bill P3",
-  "Tạo hóa đơn phòng 4",
+  { title: "Lập hóa đơn", text: "Tạo hóa đơn phòng 9", icon: FileText },
+  { title: "Ghi chỉ số điện", text: "P8 điện 12548", icon: Zap },
+  { title: "Xem hóa đơn đã có", text: "Lên bill P3", icon: History },
 ];
+
+const statuses: Record<Thread["state"]["status"], string> = {
+  idle: "Sẵn sàng",
+  reading: "Cần chỉ số điện",
+  room: "Cần chọn phòng",
+  choice: "Chờ chọn thao tác",
+  preview: "Chờ bạn xác nhận",
+  early: "Chờ xác nhận lập sớm",
+  unusual: "Chỉ số cần kiểm tra",
+  meterFormat: "Chờ xác nhận cách đọc số",
+  blocked: "Cần xem lại",
+  falling: "Chỉ số thấp hơn kỳ trước",
+  switch: "Đã giữ tác vụ hiện tại",
+  unclear: "Cần làm rõ yêu cầu",
+  complete: "Đã xác nhận mô phỏng",
+  cancelled: "Đã hủy",
+  expired: "Tác vụ đã hết hạn",
+};
+
+type Event = { text: string } | { button: keyof typeof buttons };
+
+function Preview({ state }: { state: Thread["state"] }) {
+  const draft = state.draft;
+  if (state.room === undefined || (!draft && state.index === undefined))
+    return null;
+  return (
+    <div className="max-w-xl space-y-2 rounded-2xl border bg-card px-4 py-3 text-sm tabular-nums">
+      <p className="font-semibold">Phòng {state.room} · 01/2027</p>
+      {draft?.reading ? (
+        <p className="text-muted-foreground">
+          Điện {formatNumber(draft.reading.previousIndex)} →{" "}
+          {formatNumber(draft.reading.currentIndex)} ·{" "}
+          {formatMoney(draft.reading.unitPrice)}/kWh
+        </p>
+      ) : (
+        state.index !== undefined && (
+          <p>Chỉ số mới {formatNumber(state.index)} kWh</p>
+        )
+      )}
+      {draft?.lines.map((line) => (
+        <div key={line.kind} className="flex justify-between gap-2">
+          <span>{line.description}</span>
+          <span className="shrink-0">{formatMoney(line.amount)}</span>
+        </div>
+      ))}
+      {draft && (
+        <div className="flex justify-between gap-2 border-t pt-2 font-semibold">
+          <span>Tổng cộng</span>
+          <span>{formatMoney(draft.total)}</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function Lab({ initial }: { initial: Thread[] }) {
   const [threads, setThreads] = useState(initial);
   const [selected, select] = useState<string | undefined>(initial[0]?.id);
   const [text, edit] = useState("");
   const [error, notify] = useState("");
   const [removing, remove] = useState(false);
-  const [busy, run] = useTransition();
-  const current = threads.find((t) => t.id === selected);
+  const [pending, setPending] = useState<{
+    caption: string;
+    message?: string;
+  }>();
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const inFlight = useRef(false);
+  const scroll = useRef<HTMLDivElement>(null);
+  const current = threads.find((thread) => thread.id === selected);
   const state = current?.state;
-  const draft = state?.draft;
+  const finished = state?.actions.length === 0;
+  const busy = pending !== undefined;
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: scroll after a thread changes or a request adds a provisional turn
+  useEffect(() => {
+    if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight;
+  }, [selected, current?.revision, pending]);
+
   function open(id?: string) {
     select(id);
     edit("");
     notify("");
     remove(false);
+    setHistoryOpen(false);
   }
-  function send(
-    event: { text: string } | { button: keyof typeof buttons } | null,
-  ) {
-    if (busy) return;
-    const id = current?.id ?? crypto.randomUUID();
-    run(async () => {
-      try {
-        const result = await runRehearsal({
-          id,
-          revision: current?.revision ?? 0,
-          ...(event ? { event } : { remove: true }),
-        });
-        if (!result.threads) {
-          notify(result.error);
-          return;
-        }
-        setThreads(result.threads);
-        open(event ? id : undefined);
-      } catch {
-        notify("Mất kết nối. Hãy tải lại để kiểm tra trước khi thử lại.");
-      }
+
+  async function send(event: Event | null, newThread = false) {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    if (newThread) open();
+    const target = newThread ? undefined : current;
+    const id = target?.id ?? crypto.randomUUID();
+    const message = event
+      ? "text" in event
+        ? event.text
+        : buttons[event.button]
+      : undefined;
+    notify("");
+    setPending({
+      caption: event ? "Đang kiểm tra yêu cầu…" : "Đang xóa cuộc trò chuyện…",
+      message,
     });
+    try {
+      const result = await runRehearsal({
+        id,
+        revision: target?.revision ?? 0,
+        ...(event ? { event } : { remove: true }),
+      });
+      if (!result.threads) {
+        notify(result.error);
+        return;
+      }
+      setThreads(result.threads);
+      open(event ? id : undefined);
+    } catch {
+      notify("Mất kết nối. Hãy tải lại để kiểm tra trước khi thử lại.");
+    } finally {
+      inFlight.current = false;
+      setPending(undefined);
+    }
   }
+
+  function submit() {
+    if (text.trim() && !removing) void send({ text }, finished);
+  }
+
   return (
-    <section className="mx-auto max-w-3xl space-y-4 rounded-2xl border bg-card p-4 sm:p-6">
-      <div className="flex flex-wrap items-center gap-2">
-        <select
-          className="h-10 min-w-0 flex-1 truncate rounded-xl border bg-card px-2 text-sm"
-          disabled={busy}
-          aria-label="Chọn cuộc trò chuyện"
-          value={selected ?? ""}
-          onChange={(e) => open(e.target.value || undefined)}
-        >
-          <option value="">Cuộc trò chuyện mới</option>
-          {threads.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.turns[0].question.slice(0, 36)}
-            </option>
-          ))}
-        </select>
+    <section
+      aria-label="Trợ lý Room Ledger"
+      className="relative mx-auto grid h-[calc(100dvh-6.5rem)] min-h-72 max-w-350 overflow-hidden rounded-2xl border bg-background md:grid-cols-[15rem_minmax(0,1fr)]"
+    >
+      {historyOpen && (
+        <button
+          type="button"
+          aria-label="Đóng lịch sử"
+          className="absolute inset-0 z-10 bg-black/45 md:hidden"
+          onClick={() => setHistoryOpen(false)}
+        />
+      )}
+      <aside
+        id="assistant-history"
+        aria-label="Lịch sử trò chuyện"
+        className={cn(
+          "min-h-0 w-64 flex-col border-r bg-card/95 p-3 md:static md:flex md:w-auto md:bg-card/50",
+          historyOpen ? "absolute inset-y-0 left-0 z-20 flex" : "hidden",
+        )}
+      >
         <Button
-          size="icon"
           disabled={busy}
-          variant="secondary"
-          aria-label="Trò chuyện mới"
+          variant="outline"
+          className="w-full justify-start rounded-xl"
           onClick={() => open()}
         >
-          <Plus />
+          <Plus /> Cuộc trò chuyện mới
         </Button>
-        {current && (
-          <Button
-            size="icon"
-            disabled={busy}
-            variant="ghost"
-            aria-label="Xóa hội thoại"
-            onClick={() => remove(!removing)}
-          >
-            <Trash2 />
-          </Button>
-        )}
-      </div>
-      {removing && (
-        <div className="flex flex-wrap gap-2">
-          <Button
-            disabled={busy}
-            variant="destructive"
-            onClick={() => send(null)}
-          >
-            Xóa cuộc trò chuyện này
-          </Button>
-          <Button disabled={busy} variant="ghost" onClick={() => remove(false)}>
-            Giữ lại
-          </Button>
-        </div>
-      )}
-      {!current && (
-        <div className="space-y-4 py-5">
-          <h2 className="font-semibold text-lg">
-            Thử ghi điện hoặc lập hóa đơn
-          </h2>
-          <p className="text-muted-foreground text-sm">
-            Dùng phòng mẫu từ 1 đến 99. Phòng 9 đang chờ chỉ số, phòng 3 đã có
-            hóa đơn, phòng 4 mới nhận phòng.
-          </p>
-          <div className="flex flex-wrap gap-2">
-            {examples.map((sample) => (
-              <Button
-                key={sample}
-                variant="outline"
-                disabled={busy}
-                onClick={() => send({ text: sample })}
-              >
-                {sample}
-              </Button>
-            ))}
-          </div>
-        </div>
-      )}
-      {current && (
-        <div className="space-y-4 wrap-anywhere" aria-live="polite">
-          {current.turns.map((turn) => (
-            <div className="space-y-2" key={turn.sequence}>
-              <p className="ml-auto w-fit max-w-11/12 rounded-2xl rounded-br-sm bg-primary px-4 py-2 text-primary-foreground">
-                {turn.question}
-              </p>
-              <p className="w-fit max-w-11/12 rounded-2xl rounded-bl-sm bg-muted px-4 py-2">
-                {turn.answer}
-              </p>
-            </div>
-          ))}
-        </div>
-      )}
-      {state?.room !== undefined && (
-        <div className="space-y-2 rounded-xl border p-4 text-sm tabular-nums">
-          <strong>Phòng {state.room} · 01/2027</strong>
-          {state.index !== undefined && (
-            <p>Chỉ số mới {formatNumber(state.index)} kWh</p>
-          )}
-          {draft?.reading && (
-            <p className="text-muted-foreground">
-              Điện {formatNumber(draft.reading.previousIndex)} →{" "}
-              {formatNumber(draft.reading.currentIndex)} ·{" "}
-              {formatMoney(draft.reading.unitPrice)}/kWh
+        <p className="mt-6 px-2 pb-2 font-medium text-muted-foreground text-xs">
+          Gần đây
+        </p>
+        <div className="min-h-0 flex-1 overflow-auto">
+          {threads.length === 0 && (
+            <p className="px-2 text-muted-foreground text-sm">
+              Chưa có cuộc trò chuyện
             </p>
           )}
-          {draft?.lines.map((line) => (
-            <div key={line.kind} className="flex justify-between gap-3">
-              <span>{line.description}</span>
-              <span className="whitespace-nowrap">
-                {formatMoney(line.amount)}
-              </span>
-            </div>
-          ))}
-          {draft && (
-            <div className="flex justify-between border-t pt-3 font-bold">
-              <span>Tổng cộng</span>
-              <span>{formatMoney(draft.total)}</span>
-            </div>
-          )}
+          {threads.map((thread) => {
+            const title = thread.turns[0]?.question ?? "Cuộc trò chuyện";
+            return (
+              <button
+                key={thread.id}
+                type="button"
+                disabled={busy}
+                aria-current={selected === thread.id ? "true" : undefined}
+                onClick={() => open(thread.id)}
+                title={title}
+                className="mb-1 block h-10 w-full truncate rounded-lg px-3 text-left text-sm outline-offset-[-2px] hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring aria-current:bg-muted aria-current:font-medium"
+              >
+                {title}
+              </button>
+            );
+          })}
         </div>
-      )}
-      {current?.guidance && (
-        <details className="text-muted-foreground text-sm">
-          <summary className="cursor-pointer">
-            {current.guidance.domain} · {current.guidance.title}
-          </summary>
-          <ul className="list-disc space-y-1 pl-5 pt-2">
-            {current.guidance.rules.map((rule) => (
-              <li key={rule.id}>{rule.label}</li>
-            ))}
-          </ul>
-        </details>
-      )}
-      {error && (
-        <p role="alert" className="text-destructive">
-          {error}
+        <p className="px-2 pt-3 text-muted-foreground text-xs">
+          Lịch sử lưu trong 30 ngày
         </p>
-      )}
-      {!removing && (
-        <div className="flex flex-wrap gap-2">
-          {state?.actions.map((key) => (
-            <Button
-              key={key}
-              variant={key === "cancel" ? "outline" : "default"}
-              disabled={busy || !!text.trim()}
-              onClick={() => send({ button: key })}
-            >
-              {buttons[key]}
-            </Button>
-          ))}
-        </div>
-      )}
-      {state?.actions.length === 0 ? (
-        <Button disabled={busy} onClick={() => open()}>
-          Thử yêu cầu khác
-        </Button>
-      ) : (
-        <form
-          className="flex items-center gap-2 rounded-2xl border p-2 focus-within:border-primary"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (text.trim()) send({ text });
-          }}
-        >
-          <input
-            className="h-11 min-w-0 flex-1 px-2 outline-none"
-            name="message"
-            aria-label="Tin nhắn"
-            autoComplete="off"
-            maxLength={180}
-            disabled={busy || removing}
-            placeholder="Nhập yêu cầu…"
-            value={text}
-            onChange={(e) => edit(e.target.value)}
-          />
+      </aside>
+      <div className="grid min-h-0 min-w-0 grid-rows-[auto_minmax(0,1fr)_auto]">
+        <header className="flex min-w-0 items-center gap-2 border-b px-2 py-2 sm:px-4">
           <Button
-            aria-label="Gửi"
-            type="submit"
-            disabled={busy || removing || !text.trim()}
+            variant="ghost"
             size="icon"
-            className="size-11"
+            className="size-11 md:hidden"
+            aria-label="Mở lịch sử"
+            aria-expanded={historyOpen}
+            aria-controls="assistant-history"
+            onClick={() => setHistoryOpen(!historyOpen)}
           >
-            <ArrowUp />
+            <History />
           </Button>
-        </form>
-      )}
-      <p className="text-muted-foreground text-xs">
-        Chỉ nhập dữ liệu giả. Lịch sử riêng trong 30 ngày. Tác vụ hết hạn sau 15
-        phút.
-      </p>
+          <div className="min-w-0 flex-1">
+            <h1 className="truncate font-semibold">Trợ lý Room Ledger</h1>
+            <p className="truncate text-muted-foreground text-xs">
+              Thử nghiệm · Dữ liệu mẫu
+            </p>
+          </div>
+          {current && (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-11"
+              aria-label="Xóa hội thoại"
+              disabled={busy}
+              onClick={() => remove(!removing)}
+            >
+              <Trash2 />
+            </Button>
+          )}
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-11 md:hidden"
+            aria-label="Trò chuyện mới"
+            disabled={busy}
+            onClick={() => open()}
+          >
+            <Plus />
+          </Button>
+        </header>
+        <div
+          ref={scroll}
+          className="min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-8"
+        >
+          <div
+            className={cn(
+              "mx-auto flex min-h-full w-full max-w-3xl flex-col gap-5 py-5",
+              !current && !pending && "justify-center",
+            )}
+          >
+            {!current && !pending && (
+              <div className="space-y-5">
+                <Logo className="size-12" />
+                <div className="space-y-2">
+                  <h2 className="font-semibold text-2xl tracking-tight sm:text-3xl">
+                    Hôm nay bạn cần làm gì?
+                  </h2>
+                  <p className="text-muted-foreground text-sm">
+                    Thử ghi điện và lập hóa đơn bằng dữ liệu mẫu.
+                  </p>
+                </div>
+                <div className="grid gap-2 sm:grid-cols-3">
+                  {examples.map(({ title, text, icon: Icon }) => (
+                    <button
+                      type="button"
+                      key={text}
+                      aria-label={text}
+                      onClick={() => void send({ text })}
+                      className="flex min-h-16 items-center gap-3 rounded-2xl border bg-card p-3 text-left text-sm hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring sm:flex-col sm:items-start"
+                    >
+                      <Icon
+                        aria-hidden
+                        className="size-5 shrink-0 text-primary"
+                      />
+                      <span className="font-medium">{title}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {current?.turns.map((turn) => (
+              <div key={turn.sequence} className="space-y-4 wrap-anywhere">
+                <p className="ml-auto w-fit max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-muted px-4 py-2.5">
+                  {turn.question}
+                </p>
+                <div className="flex items-start gap-2.5 sm:gap-3">
+                  <Logo className="mt-0.5 size-8" />
+                  <div className="min-w-0 flex-1 space-y-2.5 leading-relaxed">
+                    <p className="whitespace-pre-wrap">{turn.answer}</p>
+                    {turn.sequence === current.revision && state && (
+                      <>
+                        <details className="text-sm">
+                          <summary className="group flex w-fit cursor-pointer list-none items-center gap-2 rounded-lg bg-card px-2.5 py-1.5 font-medium text-muted-foreground hover:text-foreground">
+                            <span
+                              aria-hidden
+                              className={cn(
+                                "size-2 rounded-full bg-primary",
+                                finished && "bg-muted-foreground",
+                              )}
+                            />
+                            <span>{statuses[state.status]}</span>
+                            {current.guidance && (
+                              <ChevronDown
+                                aria-hidden
+                                className="size-4 group-open:rotate-180"
+                              />
+                            )}
+                          </summary>
+                          {current.guidance && (
+                            <div className="mt-2 max-w-xl rounded-xl border bg-card p-3 text-muted-foreground">
+                              <p className="font-medium text-foreground">
+                                {current.guidance.domain} ·{" "}
+                                {current.guidance.title}
+                              </p>
+                              <ul className="mt-2 list-disc space-y-1 pl-4">
+                                {current.guidance.rules.map(({ id, label }) => (
+                                  <li key={id}>{label}</li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+                        </details>
+                        <Preview state={state} />
+                        {!removing && state.actions.length > 0 && (
+                          <div className="flex flex-wrap gap-2">
+                            {state.actions.map((key) => (
+                              <Button
+                                key={key}
+                                size="sm"
+                                variant={
+                                  key === "cancel"
+                                    ? "ghost"
+                                    : key === "confirm"
+                                      ? "default"
+                                      : "outline"
+                                }
+                                className="h-auto min-h-10 max-w-full whitespace-normal text-left"
+                                disabled={
+                                  busy || (key !== "cancel" && !!text.trim())
+                                }
+                                onClick={() => void send({ button: key })}
+                              >
+                                {buttons[key]}
+                              </Button>
+                            ))}
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ))}
+            {pending && (
+              <div className="space-y-4 wrap-anywhere">
+                {pending.message && (
+                  <p className="ml-auto w-fit max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-muted px-4 py-2.5">
+                    {pending.message}
+                  </p>
+                )}
+                <p
+                  className="flex items-center gap-2 text-muted-foreground text-sm"
+                  role="status"
+                >
+                  <LoaderCircle
+                    className="size-4 motion-safe:animate-spin"
+                    aria-hidden
+                  />{" "}
+                  {pending.caption}
+                </p>
+              </div>
+            )}
+          </div>
+        </div>
+        <footer className="px-3 pb-3 sm:px-6">
+          <div className="mx-auto max-w-3xl space-y-2">
+            {error && (
+              <p role="alert" className="text-destructive text-sm">
+                {error}
+              </p>
+            )}
+            {removing && (
+              <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-card p-2">
+                <Button
+                  disabled={busy}
+                  variant="destructive"
+                  onClick={() => void send(null)}
+                >
+                  Xóa cuộc trò chuyện này
+                </Button>
+                <Button
+                  disabled={busy}
+                  variant="ghost"
+                  onClick={() => remove(false)}
+                >
+                  <X /> Giữ lại
+                </Button>
+              </div>
+            )}
+            <form
+              className="flex items-end gap-2 rounded-2xl border bg-card p-2 focus-within:border-primary/70"
+              onSubmit={(e) => {
+                e.preventDefault();
+                submit();
+              }}
+            >
+              <textarea
+                rows={2}
+                className="min-h-11 min-w-0 flex-1 resize-none bg-transparent px-2 py-1.5 outline-none"
+                name="message"
+                aria-label="Tin nhắn"
+                maxLength={180}
+                disabled={busy || removing}
+                placeholder={
+                  finished
+                    ? "Nhập để bắt đầu cuộc trò chuyện mới…"
+                    : "Nhắn cho trợ lý…"
+                }
+                value={text}
+                onChange={(e) => edit(e.target.value)}
+                onKeyDown={(e) => {
+                  if (
+                    e.key === "Enter" &&
+                    !e.shiftKey &&
+                    !e.nativeEvent.isComposing
+                  ) {
+                    e.preventDefault();
+                    submit();
+                  }
+                }}
+              />
+              <Button
+                aria-label="Gửi"
+                type="submit"
+                disabled={busy || removing || !text.trim()}
+                size="icon"
+                className="size-11"
+              >
+                <ArrowUp />
+              </Button>
+            </form>
+            <p className="text-center text-muted-foreground text-xs">
+              Mô phỏng tháng 01/2027 · Không ghi vào sổ trọ
+            </p>
+          </div>
+        </footer>
+      </div>
     </section>
   );
 }

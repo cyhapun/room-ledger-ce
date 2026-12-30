@@ -113,9 +113,11 @@ export async function checkScreens(
   await go("/assistant");
   await button("Tạo hóa đơn phòng 9").click();
   await see("Chỉ số trước là 12.450");
+  await see("Cần chỉ số điện");
   await field("message").fill("12.548");
   await button("Gửi").click();
   await see("Bạn muốn ghi chỉ số 12548 đúng không?");
+  await see("Chờ xác nhận cách đọc số");
   assert.equal(
     await page
       .getByRole("button", { name: "Xác nhận mô phỏng", exact: true })
@@ -123,7 +125,8 @@ export async function checkScreens(
     0,
   );
   await button("Đúng, dùng chỉ số này").click();
-  await page.getByText("Hóa đơn · Lập hóa đơn tháng", { exact: true }).click();
+  await page.getByText("Chờ bạn xác nhận", { exact: true }).click();
+  await see("Hóa đơn · Lập hóa đơn tháng");
   await see("Kiểm tra hóa đơn đã có");
   await see("2.373.600 đ");
   await check("Assistant preview");
@@ -131,6 +134,15 @@ export async function checkScreens(
   await see("2.373.600 đ");
   await button("Xác nhận mô phỏng").click();
   await see("Đã xác nhận mô phỏng");
+  await field("message").waitFor();
+  if (phone) await button("Mở lịch sử").click();
+  const history = page.getByRole("complementary", {
+    name: "Lịch sử trò chuyện",
+  });
+  await history
+    .getByRole("button", { name: "Tạo hóa đơn phòng 9", exact: true })
+    .click();
+  if (phone) await history.waitFor({ state: "hidden" });
   await button("Xóa hội thoại").click();
   await button("Xóa cuộc trò chuyện này").click();
   await button("Tạo hóa đơn phòng 9").waitFor();
