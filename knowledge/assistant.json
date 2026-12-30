@@ -1,0 +1,72 @@
+[
+  {
+    "id": "invoice",
+    "version": 1,
+    "sources": ["002", "041"],
+    "terms": ["tạo hóa đơn", "lên bill", "lập hd", "tính tiền", "xuất bill"],
+    "rule": "One room per request. Resolve the contract anniversary. Prepay room and water, charge electricity in arrears. Omit usage in the initial period. Never roll old debt into a new bill.",
+    "example": "Lên bill phòng 14"
+  },
+  {
+    "id": "existing",
+    "version": 1,
+    "sources": ["002", "019", "041"],
+    "terms": ["đã tạo", "trùng", "có hóa đơn", "đã thu", "đóng chưa"],
+    "rule": "Check existing bills before requesting readings. Distinguish open and paid bills. Never silently duplicate or correct a bill.",
+    "example": "P11 đã tạo hóa đơn rồi à"
+  },
+  {
+    "id": "reading",
+    "version": 1,
+    "sources": ["016", "041"],
+    "terms": ["ghi điện", "số điện", "điện mới", "công tơ", "điện"],
+    "rule": "Ask for a cumulative index. Offer reading only or a combined rehearsal. Never bill vacant intervals. Reuse validated readings and refuse silent overwrites.",
+    "example": "P10 điện mới 12572"
+  },
+  {
+    "id": "replacement",
+    "version": 1,
+    "sources": ["029", "041"],
+    "terms": [
+      "thay đồng hồ",
+      "đổi công tơ",
+      "điện giảm",
+      "số nhỏ hơn",
+      "thay công tơ"
+    ],
+    "rule": "A decrease needs clarification. For replacement use the existing form with old final and new starting indices. Never invent missing usage.",
+    "example": "P15 thay công tơ hôm qua"
+  },
+  {
+    "id": "warning",
+    "version": 1,
+    "sources": ["016"],
+    "terms": ["tăng vọt", "bất thường", "cao quá", "tăng mạnh", "đột biến"],
+    "rule": "Ask the owner to verify unusual consumption. This acknowledgement never replaces final confirmation.",
+    "example": "Sao điện phòng 10 tăng vọt"
+  },
+  {
+    "id": "missing",
+    "version": 1,
+    "sources": ["029", "041"],
+    "terms": ["thiếu kỳ", "sót tháng", "thiếu tháng", "quên lập", "bỏ sót"],
+    "rule": "Stop the rehearsal and request a history check. Never synthesize readings or debt for a skipped month.",
+    "example": "P12 thiếu kỳ trước"
+  },
+  {
+    "id": "payment",
+    "version": 1,
+    "sources": ["041"],
+    "terms": ["thu tiền", "chuyển khoản", "đóng tiền", "trả trước", "trả đủ"],
+    "rule": "Outside Phase 0. Do not infer bank verification. Never collect above the remaining balance.",
+    "example": "Phòng 14 trả đủ rồi"
+  },
+  {
+    "id": "settlement",
+    "version": 1,
+    "sources": ["029", "041"],
+    "terms": ["trả phòng", "thanh lý", "hoàn cọc", "tiền cọc"],
+    "rule": "Outside Phase 0. Deposit return, rent, water, support and waivers need separate owner choices. No automatic allocation.",
+    "example": "P17 xin trả phòng"
+  }
+]
