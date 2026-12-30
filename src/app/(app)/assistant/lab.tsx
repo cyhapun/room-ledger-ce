@@ -25,7 +25,7 @@ import { runRehearsal } from "./actions";
 const examples = [
   { title: "Lập hóa đơn", text: "Tạo hóa đơn phòng 9", icon: FileText },
   { title: "Ghi chỉ số điện", text: "P8 điện 12548", icon: Zap },
-  { title: "Xem hóa đơn đã có", text: "Lên bill P3", icon: History },
+  { title: "Xem hóa đơn đã có", text: "Xem hóa đơn phòng 3", icon: History },
 ];
 
 const statuses: Record<Thread["state"]["status"], string> = {
@@ -334,43 +334,48 @@ export function Lab({
                     <p className="whitespace-pre-wrap">{turn.answer}</p>
                     {turn.sequence === current.revision && state && (
                       <>
-                        <details className="text-sm">
-                          <summary className="group flex w-fit cursor-pointer list-none items-center gap-2 rounded-lg bg-card px-2.5 py-1.5 font-medium text-muted-foreground hover:text-foreground">
-                            <span
-                              aria-hidden
-                              className={cn(
-                                "size-2 rounded-full bg-primary",
-                                finished && "bg-muted-foreground",
-                              )}
-                            />
-                            <span>
-                              {state.receipt
-                                ? "Đã ghi vào Staging"
-                                : state.context?.existingInvoiceId
-                                  ? "Đã tìm thấy hóa đơn"
-                                  : statuses[state.status]}
-                            </span>
-                            {current.guidance && (
-                              <ChevronDown
+                        {state.list && <InvoiceResults list={state.list} />}
+                        {state.status !== "idle" && (
+                          <details className="text-sm">
+                            <summary className="group flex w-fit cursor-pointer list-none items-center gap-2 rounded-lg bg-card px-2.5 py-1.5 font-medium text-muted-foreground hover:text-foreground">
+                              <span
                                 aria-hidden
-                                className="size-4 group-open:rotate-180"
+                                className={cn(
+                                  "size-2 rounded-full bg-primary",
+                                  finished && "bg-muted-foreground",
+                                )}
                               />
+                              <span>
+                                {state.receipt
+                                  ? "Đã ghi vào Staging"
+                                  : state.context?.existingInvoiceId
+                                    ? "Đã tìm thấy hóa đơn"
+                                    : statuses[state.status]}
+                              </span>
+                              {current.guidance && (
+                                <ChevronDown
+                                  aria-hidden
+                                  className="size-4 group-open:rotate-180"
+                                />
+                              )}
+                            </summary>
+                            {current.guidance && (
+                              <div className="mt-2 max-w-xl rounded-xl border bg-card p-3 text-muted-foreground">
+                                <p className="font-medium text-foreground">
+                                  {current.guidance.domain} ·{" "}
+                                  {current.guidance.title}
+                                </p>
+                                <ul className="mt-2 list-disc space-y-1 pl-4">
+                                  {current.guidance.rules.map(
+                                    ({ id, label }) => (
+                                      <li key={id}>{label}</li>
+                                    ),
+                                  )}
+                                </ul>
+                              </div>
                             )}
-                          </summary>
-                          {current.guidance && (
-                            <div className="mt-2 max-w-xl rounded-xl border bg-card p-3 text-muted-foreground">
-                              <p className="font-medium text-foreground">
-                                {current.guidance.domain} ·{" "}
-                                {current.guidance.title}
-                              </p>
-                              <ul className="mt-2 list-disc space-y-1 pl-4">
-                                {current.guidance.rules.map(({ id, label }) => (
-                                  <li key={id}>{label}</li>
-                                ))}
-                              </ul>
-                            </div>
-                          )}
-                        </details>
+                          </details>
+                        )}
                         <Preview state={state} />
                         {state.status === "preview" &&
                           state.mode === "invoice" &&
@@ -523,13 +528,64 @@ export function Lab({
               </Button>
             </form>
             <p className="text-center text-muted-foreground text-xs">
-              {ledger
-                ? "Staging · Ghi vào sổ dữ liệu mẫu khi xác nhận"
-                : "Mô phỏng tháng 01/2027 · Không ghi vào sổ trọ"}
+              {ledger && gemini
+                ? "Staging · Gemini nhận nguyên văn tin nhắn. Chỉ nhập dữ liệu giả."
+                : ledger
+                  ? "Staging · Ghi vào sổ dữ liệu mẫu khi xác nhận"
+                  : "Mô phỏng tháng 01/2027 · Không ghi vào sổ trọ"}
             </p>
           </div>
         </footer>
       </div>
     </section>
+  );
+}
+
+function InvoiceResults({
+  list,
+}: {
+  list: NonNullable<Thread["state"]["list"]>;
+}) {
+  const labels = {
+    open: "Còn phải thu",
+    unpaid: "Chưa đóng",
+    partial: "Đã đóng một phần",
+    paid: "Đã thanh toán",
+    refund_due: "Cần hoàn",
+    all: "Tất cả trạng thái",
+  };
+  const { filter } = list;
+  return (
+    <div className="rounded-xl border bg-card p-3 text-sm">
+      <p>
+        {filter.room ? `Phòng ${filter.room}` : "Tất cả phòng"} ·{" "}
+        {filter.period ? formatPeriod(filter.period) : "Tất cả kỳ"} ·{" "}
+        {labels[filter.status ?? "all"]}
+      </p>
+      <p className="py-2 font-medium">
+        {list.count} hóa đơn · Còn phải thu {formatMoney(list.totalDue)}
+      </p>
+      {list.rows.map((row) => (
+        <Link
+          key={row.id}
+          href={`/invoices/${row.id}`}
+          className="flex flex-wrap justify-between gap-x-3 border-t py-3 hover:underline"
+        >
+          <span className="text-primary">
+            P.{row.room} · {formatPeriod(row.period)}
+          </span>
+          <span>
+            {row.moved ? "Đã chuyển sang thanh lý" : labels[row.status]}
+            {row.due > 0 && ` · Còn ${formatMoney(row.due)}`}
+          </span>
+        </Link>
+      ))}
+      {list.count > list.rows.length && (
+        <p>
+          Đang hiện {list.rows.length} hóa đơn gần nhất. Hãy chọn kỳ hoặc phòng
+          để xem thêm.
+        </p>
+      )}
+    </div>
   );
 }
