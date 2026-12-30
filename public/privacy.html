@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="vi"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chính sách quyền riêng tư · Room Ledger Backup</title>
+<link rel="icon" href="/logo.png"><link rel="stylesheet" href="/backup.css">
+</head><body>
+<nav aria-label="Điều hướng"><a class="brand" href="/backup"><img src="/logo.png" width="40" height="40" alt="">Room Ledger Backup</a><a href="/backup">Trang chủ</a></nav>
+<main>
+<header><div><small>Room Ledger Backup · Cập nhật ngày 29/12/2026</small>
+<h1>Chính sách quyền riêng tư</h1>
+<p>Room Ledger Backup là công cụ cá nhân do chủ nhà trọ vận hành để sao lưu và khôi phục dữ liệu quản lý nhà trọ.</p></div></header>
+<article>
+<section><h2>Dữ liệu và quyền truy cập Google</h2>
+<p>Khi chủ nhà cấp quyền <code>drive.file</code>, ứng dụng kiểm tra địa chỉ email để xác nhận đúng tài khoản, tạo thư mục riêng và quản lý các bản sao do ứng dụng tạo. Ứng dụng đọc tên, mã định danh, trạng thái chia sẻ và thông tin kiểm tra tệp để tìm bản sao, phát hiện lỗi và tránh tạo trùng.</p>
+<p>Ứng dụng tải lên và tải lại các bản sao đã mã hóa. Ứng dụng không yêu cầu quyền đọc toàn bộ Google Drive, không quét tài liệu cá nhân và không tự chia sẻ thư mục.</p></section>
+<section><h2>Nội dung bản sao và cách bảo vệ</h2>
+<p>Bản sao có thể chứa thông tin khách thuê, hợp đồng, ảnh, chỉ số điện, hóa đơn, giao dịch, nhật ký và dữ liệu tài khoản, bao gồm mật khẩu đã băm. Phiên đăng nhập và mã xác minh tạm thời được loại khỏi bản sao.</p>
+<p>GitHub Actions xử lý dữ liệu trong lúc sao lưu và mã hóa tệp trước khi gửi tới Google Drive. Thông tin cấp quyền được lưu trong GitHub Actions Secrets và cấu hình riêng trên máy của chủ nhà. Chủ nhà giữ khóa giải mã tách biệt với bản sao trên Drive.</p></section>
+<section><h2>Mục đích sử dụng và bên xử lý</h2>
+<p>Neon lưu cơ sở dữ liệu, GitHub Actions chạy tác vụ sao lưu và Google Drive lưu tệp đã mã hóa. Dữ liệu từ Google chỉ được sử dụng để thiết lập, duy trì và kiểm tra bản sao. Chủ nhà không bán dữ liệu, dùng dữ liệu để quảng cáo hay huấn luyện mô hình AI.</p>
+<p>Việc sử dụng và chuyển dữ liệu nhận từ Google API tuân theo <a href="https://developers.google.com/terms/api-services-user-data-policy">Chính sách dữ liệu người dùng của Google</a>, bao gồm các yêu cầu về giới hạn sử dụng.</p></section>
+<section><h2>Thời hạn lưu và cách xóa</h2>
+<p>Lịch tự động giữ bản gần nhất của 7 ngày, 4 tuần và 12 tháng có bản sao. Một tệp có thể đại diện cho nhiều kỳ. Sau khi kiểm tra bản mới, ứng dụng chuyển các tệp hết hạn thuộc lịch này vào thùng rác Drive. Các bản sao thủ công do chủ nhà tự quản lý.</p>
+<p>Chủ nhà có thể tắt lịch trong GitHub Actions, <a href="https://myaccount.google.com/connections">thu hồi quyền trong tài khoản Google</a> và xóa thông tin cấp quyền trên GitHub và máy cá nhân. Thu hồi quyền vẫn giữ các tệp đã lưu. Để xóa vĩnh viễn, hãy xóa các bản sao trong Drive, xóa chúng khỏi thùng rác và xóa các bản tải về trên máy.</p></section>
+<section><h2>Trang công khai và liên hệ</h2>
+<p>Hai trang thông tin này được lưu trên Vercel. Trang không có biểu mẫu đăng nhập hay mã theo dõi do ứng dụng cài đặt. Vercel có thể xử lý dữ liệu kỹ thuật như địa chỉ IP để phục vụ yêu cầu truy cập.</p>
+<p>Khách thuê có thể liên hệ trực tiếp với chủ nhà qua thông tin trên hợp đồng. Chủ tài khoản Google có thể dùng địa chỉ hỗ trợ trên màn hình cấp quyền của Room Ledger Backup để gửi yêu cầu về dữ liệu.</p></section>
+</article></main>
+<footer><span>Room Ledger Backup</span><a href="/backup">Về trang chủ</a></footer>
+</body></html>
