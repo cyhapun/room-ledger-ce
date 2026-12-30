@@ -147,6 +147,13 @@ export function Lab({ initial }: { initial: Thread[] }) {
           {state.index !== undefined && (
             <p>Chỉ số mới {formatNumber(state.index)} kWh</p>
           )}
+          {draft?.reading && (
+            <p className="text-muted-foreground">
+              Điện {formatNumber(draft.reading.previousIndex)} →{" "}
+              {formatNumber(draft.reading.currentIndex)} ·{" "}
+              {formatMoney(draft.reading.unitPrice)}/kWh
+            </p>
+          )}
           {draft?.lines.map((line) => (
             <div key={line.kind} className="flex justify-between gap-3">
               <span>{line.description}</span>
