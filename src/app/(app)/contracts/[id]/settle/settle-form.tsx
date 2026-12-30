@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useState } from "react";
 import { InvoiceLines } from "@/app/(app)/invoices/lines";
 import { RefundReminder } from "@/app/(app)/invoices/refund-reminder";
 import { FormActions, FormError, LABEL, TextField } from "@/components/form";
@@ -35,6 +35,9 @@ export function SettleForm({
     action,
     {},
   );
+  // The selected date controls which prepaid periods can be refunded.
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
   const [endedOn, setEndedOn] = useState(day);
   const { unbilledRentPeriods: gaps } = utilityPeriods(
     basis,
@@ -66,6 +69,8 @@ export function SettleForm({
   return (
     <form
       action={formAction}
+      inert={!ready}
+      aria-busy={!ready || pending}
       onChange={(event) => {
         if (event.target.getAttribute("name") !== "reviewed")
           setChangedState(state);

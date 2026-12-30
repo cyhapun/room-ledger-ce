@@ -583,7 +583,11 @@ async function checkBilling(
   assert.equal(await field("amount").inputValue(), "210.000");
   await check("Retain payment and recognize a separate credit");
   await go(`${contract}/settle`);
-  await field("endedOn").fill(`${end}-15`);
+  await page
+    .locator('form[aria-busy="false"] [name="endedOn"]')
+    .fill(`${end}-15`);
+  await field(`water-${addMonths(end, 1)}`).waitFor({ state: "detached" });
+  assert.equal(await page.locator('input[name^="water-"]:checked').count(), 2);
   assert.equal(await field("depositRefund").inputValue(), "1.000.000");
   await field("currentIndex").fill("1140");
   await field("electricityMode").selectOption("common");
