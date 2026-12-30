@@ -26,7 +26,7 @@ npm install
 cp .env.example .env.local   # then set the two secrets
 npm run db:dev               # keep running in its own terminal
 npm run db:migrate
-npm run create-admin -- <username>
+npm run create-admin -- localadmin  # choose a local username
 npm run dev
 ```
 
