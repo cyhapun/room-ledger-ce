@@ -27,7 +27,7 @@ describe("Gemini rehearsal", () => {
       prior,
       "tui nhầm á, 12333",
       config,
-      output({ intent: "index", index: "n1" }),
+      output({ intent: "index", n1: "index" }),
     );
     const result = step(prior, { text: correction }, 1000);
     expect(result.status).toBe("falling");
@@ -36,15 +36,15 @@ describe("Gemini rehearsal", () => {
       prior,
       "12.548",
       config,
-      output({ intent: "index", index: "n1" }),
+      output({ intent: "index", n1: "index" }),
     );
     expect(step(prior, { text: dotted }, 1000).status).toBe("meterFormat");
   });
   it("rejects invented or unchecked references and actions", async () => {
     for (const bad of [
-      { intent: "index", index: "n2" },
+      { intent: "index", n2: "index" },
       { intent: "confirm" },
-      { intent: "index", index: "n1", confirm: true },
+      { intent: "index", n1: "index", confirm: true },
     ]) {
       await expect(
         interpretWithGemini(prior, "12548", config, output(bad)),
@@ -55,7 +55,7 @@ describe("Gemini rehearsal", () => {
         prior,
         "12333 hay 12548",
         config,
-        output({ intent: "index", index: "n1" }),
+        output({ intent: "index", n1: "index" }),
       ),
     ).toBe("?");
   });
@@ -105,9 +105,12 @@ it("understands a short month follow-up without exposing past numbers or names",
     async (url, init) => {
       const payload = JSON.parse(String(init?.body));
       const context = JSON.parse(payload.contents[0].parts[0].text);
+      expect(
+        payload.generationConfig.responseJsonSchema.properties.n1.enum,
+      ).toEqual(["room", "index", "month", "year"]);
       expect(context.message).toBe("ki thang n1 a");
       expect(context.recentUserTurns).toEqual(["tao hoa don phong n1 _ _ n2"]);
-      return output({ intent: "followup", month: "n1" })(url, init);
+      return output({ intent: "followup", n1: "month" })(url, init);
     },
     ["Tạo hóa đơn phòng 9 Nguyễn Ánh 0901234567"],
   );
@@ -134,7 +137,7 @@ it("keeps questions about payment status read-only even when a bill is absent", 
     prior,
     "phòng 8 đóng chưa",
     config,
-    output({ intent: "lookup", room: "n1" }),
+    output({ intent: "lookup", n1: "room" }),
     [],
   );
   if (typeof proposal === "string") throw Error("Missing lookup");
