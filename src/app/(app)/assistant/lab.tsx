@@ -2,13 +2,16 @@
 
 import {
   ArrowUp,
+  Check,
   ChevronDown,
+  Clock3,
+  Ellipsis,
   FileText,
   History,
   LoaderCircle,
   Plus,
+  RotateCw,
   Trash2,
-  X,
   Zap,
 } from "lucide-react";
 import Link from "next/link";
@@ -21,6 +24,7 @@ import { formatPeriod } from "@/domain/billing/period";
 import { formatMoney, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { runRehearsal } from "./actions";
+import { type Result, streamText } from "./stream";
 
 const examples = [
   { title: "Lập hóa đơn", text: "Tạo hóa đơn phòng 9", icon: FileText },
@@ -28,6 +32,29 @@ const examples = [
   { title: "Xem hóa đơn đã có", text: "Xem hóa đơn phòng 3", icon: History },
 ];
 
+function titleOf(thread: Thread) {
+  return thread.title || thread.turns[0]?.question || "Cuộc trò chuyện";
+}
+function Activity({ steps }: { steps: string[] }) {
+  if (!steps.length) return null;
+  return (
+    <details className="text-sm text-muted-foreground">
+      <summary className="group flex w-fit cursor-pointer list-none items-center gap-2 py-1 hover:text-foreground">
+        <Check className="size-4 text-primary" />
+        {steps.length === 1 ? steps[0] : `Đã thực hiện ${steps.length} bước`}
+        <ChevronDown className="size-4 group-open:rotate-180" />
+      </summary>
+      <ol className="ml-2 space-y-2 border-l py-2 pl-4">
+        {steps.map((label, i) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: immutable event order within one completed turn
+          <li key={`${label}-${i + 1}`}>
+            {i + 1}. {label}
+          </li>
+        ))}
+      </ol>
+    </details>
+  );
+}
 const statuses: Record<Thread["state"]["status"], string> = {
   idle: "Sẵn sàng",
   reading: "Cần chỉ số điện",
@@ -101,7 +128,42 @@ export function Lab({
   const [selected, select] = useState<string | undefined>(initial[0]?.id);
   const [text, edit] = useState("");
   const [error, notify] = useState("");
-  const [removing, remove] = useState(false);
+  const [removing, remove] = useState<Thread>();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const composer = useRef<HTMLTextAreaElement>(null);
+  const [retry, setRetry] = useState<number>();
+  const [failure, setFailure] = useState("");
+  const timer = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
+  const resume = useRef<((go: boolean) => void) | undefined>(undefined);
+  function settle(go: boolean) {
+    clearInterval(timer.current);
+    setRetry(undefined);
+    resume.current?.(go);
+    resume.current = undefined;
+  }
+  useEffect(
+    () => () => {
+      clearInterval(timer.current);
+      resume.current?.(false);
+    },
+    [],
+  );
+  function waitToRetry(seconds: number) {
+    setRetry(seconds);
+    return new Promise<boolean>((resolve) => {
+      resume.current = resolve;
+      timer.current = setInterval(() => {
+        seconds--;
+        if (seconds === 0) settle(true);
+        else setRetry(seconds);
+      }, 1000);
+    });
+  }
+  function askDelete(thread: Thread) {
+    remove(thread);
+    dialog.current?.showModal();
+  }
+
   const [pending, setPending] = useState<{
     caption: string;
     message?: string;
@@ -123,13 +185,14 @@ export function Lab({
   // biome-ignore lint/correctness/useExhaustiveDependencies: scroll after a thread changes or a request adds a provisional turn
   useEffect(() => {
     if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight;
-  }, [selected, current?.revision, pending]);
+  }, [selected, current?.revision, pending, retry]);
 
   function open(id?: string) {
     select(id);
     edit("");
     notify("");
-    remove(false);
+    remove(undefined);
+    setFailure("");
     setHistoryOpen(false);
   }
 
@@ -137,7 +200,7 @@ export function Lab({
     if (inFlight.current) return;
     inFlight.current = true;
 
-    const target = newThread ? undefined : current;
+    const target = event === null ? removing : newThread ? undefined : current;
     const id = target?.id ?? crypto.randomUUID();
     const message = event
       ? "text" in event
@@ -146,6 +209,7 @@ export function Lab({
       : undefined;
     if (event && "text" in event) edit(event.text);
     notify("");
+    setFailure("");
     setPending({
       caption: event
         ? gemini && "text" in event
@@ -155,20 +219,33 @@ export function Lab({
       message,
     });
     try {
-      const result = await runRehearsal({
+      const input = {
         id,
         revision: target?.revision ?? 0,
         ...(event ? { event } : { remove: true }),
-      });
+      };
+      let result: Result;
+      if (gemini && ledger && event && "text" in event) {
+        for (let attempt = 0; ; attempt++) {
+          setPending({ message, caption: "Đang đọc yêu cầu…" });
+          result = await streamText(input, (label) =>
+            setPending({ message, caption: label }),
+          );
+          if (result.code !== "overload" || attempt >= 2) break;
+          if (!(await waitToRetry(attempt === 0 ? 5 : 10))) return;
+        }
+      } else result = await runRehearsal(input);
       if (!result.threads) {
-        notify(result.error);
+        setFailure(result.code ?? "");
+        notify(result.error ?? "Hãy thử lại sau.");
         return;
       }
       setThreads(result.threads);
-      open(event ? id : undefined);
+      if (event || selected === id) open(event ? id : undefined);
     } catch {
       notify("Mất kết nối. Hãy tải lại để kiểm tra trước khi thử lại.");
     } finally {
+      if (!event) remove(undefined);
       inFlight.current = false;
       setPending(undefined);
     }
@@ -217,19 +294,51 @@ export function Lab({
             </p>
           )}
           {threads.map((thread) => {
-            const title = thread.turns[0]?.question ?? "Cuộc trò chuyện";
+            const title = titleOf(thread);
             return (
-              <button
+              <div
                 key={thread.id}
-                type="button"
-                disabled={busy}
-                aria-current={selected === thread.id ? "true" : undefined}
-                onClick={() => open(thread.id)}
-                title={title}
-                className="mb-1 block h-10 w-full truncate rounded-lg px-3 text-left text-sm outline-offset-[-2px] hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring aria-current:bg-muted aria-current:font-medium"
+                className="group/row flex items-center gap-1"
               >
-                {title}
-              </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  aria-current={selected === thread.id ? "true" : undefined}
+                  onClick={() => open(thread.id)}
+                  title={title}
+                  className="mb-1 block h-10 min-w-0 flex-1 truncate rounded-lg px-3 text-left text-sm outline-offset-[-2px] hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring aria-current:bg-muted aria-current:font-medium"
+                >
+                  {title}
+                </button>
+                <details
+                  className="relative"
+                  onBlur={(e) => {
+                    if (!e.currentTarget.contains(e.relatedTarget))
+                      e.currentTarget.open = false;
+                  }}
+                >
+                  <summary
+                    aria-label={`Tùy chọn ${title}`}
+                    className="flex size-9 cursor-pointer list-none items-center justify-center rounded-lg text-muted-foreground hover:bg-muted md:opacity-0 md:group-hover/row:opacity-100 md:focus-visible:opacity-100"
+                  >
+                    <Ellipsis className="size-4" />
+                  </summary>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    className="absolute right-0 bottom-0 z-10 flex w-max items-center gap-2 rounded-xl border bg-card px-4 py-2 text-sm text-destructive shadow-lg"
+                    onClick={(e) => {
+                      e.currentTarget
+                        .closest("details")
+                        ?.removeAttribute("open");
+                      askDelete(thread);
+                    }}
+                  >
+                    <Trash2 className="size-4" />
+                    Xóa cuộc trò chuyện
+                  </button>
+                </details>
+              </div>
             );
           })}
         </div>
@@ -251,7 +360,9 @@ export function Lab({
             <History />
           </Button>
           <div className="min-w-0 flex-1">
-            <h1 className="truncate font-semibold">Trợ lý Room Ledger</h1>
+            <h1 className="truncate font-semibold">
+              {current?.title ?? "Trợ lý Room Ledger"}
+            </h1>
             <p className="truncate text-muted-foreground text-xs">
               {gemini
                 ? "Gemini 3.5 Flash-Lite · Dữ liệu mẫu"
@@ -265,7 +376,7 @@ export function Lab({
               className="size-11"
               aria-label="Xóa hội thoại"
               disabled={busy}
-              onClick={() => remove(!removing)}
+              onClick={() => askDelete(current)}
             >
               <Trash2 />
             </Button>
@@ -331,6 +442,7 @@ export function Lab({
                 <div className="flex items-start gap-2.5 sm:gap-3">
                   <Logo className="mt-0.5 size-8" />
                   <div className="min-w-0 flex-1 space-y-2.5 leading-relaxed">
+                    <Activity steps={turn.activity ?? []} />
                     <p className="whitespace-pre-wrap">{turn.answer}</p>
                     {turn.sequence === current.revision && state && (
                       <>
@@ -446,16 +558,44 @@ export function Lab({
                     {pending.message}
                   </p>
                 )}
-                <p
-                  className="flex items-center gap-2 text-muted-foreground text-sm"
-                  role="status"
-                >
-                  <LoaderCircle
-                    className="size-4 motion-safe:animate-spin"
-                    aria-hidden
-                  />{" "}
-                  {pending.caption}
-                </p>
+                {retry !== undefined ? (
+                  <div
+                    role="status"
+                    className="rounded-2xl border bg-card p-4 text-sm"
+                  >
+                    <p className="flex items-center gap-2 font-medium">
+                      <Clock3 className="size-4 text-amber-500" />
+                      Trợ lý đang bận
+                    </p>
+                    <p className="my-2 text-muted-foreground">
+                      Tự thử lại sau {retry} giây. Tin nhắn của bạn vẫn được
+                      giữ.
+                    </p>
+                    <div className="flex gap-2">
+                      <Button size="sm" onClick={() => settle(true)}>
+                        Thử lại ngay
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => settle(false)}
+                      >
+                        Hủy
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <p
+                    className="flex items-center gap-2 text-muted-foreground text-sm"
+                    role="status"
+                  >
+                    <LoaderCircle
+                      className="size-4 motion-safe:animate-spin"
+                      aria-hidden
+                    />{" "}
+                    {pending.caption}
+                  </p>
+                )}
               </div>
             )}
           </div>
@@ -463,28 +603,69 @@ export function Lab({
         <footer className="px-3 pb-3 sm:px-6">
           <div className="mx-auto max-w-3xl space-y-2">
             {error && (
-              <p role="alert" className="text-destructive text-sm">
-                {error}
-              </p>
-            )}
-            {removing && (
-              <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-card p-2">
-                <Button
-                  disabled={busy}
-                  variant="destructive"
-                  onClick={() => void send(null)}
-                >
-                  Xóa cuộc trò chuyện này
-                </Button>
-                <Button
-                  disabled={busy}
-                  variant="ghost"
-                  onClick={() => remove(false)}
-                >
-                  <X /> Giữ lại
-                </Button>
+              <div
+                role="alert"
+                className="rounded-xl border bg-card px-4 py-3 text-sm"
+              >
+                <p className="flex items-center gap-2">
+                  <Clock3 className="size-4 shrink-0 text-amber-500" />
+                  {error}
+                </p>
+                {(failure === "overload" || failure === "limit") && (
+                  <div className="mt-2 flex gap-2">
+                    <Button variant="outline" size="sm" onClick={submit}>
+                      <RotateCw />
+                      Thử lại
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        notify("");
+                        composer.current?.focus();
+                      }}
+                    >
+                      Chỉnh sửa
+                    </Button>
+                  </div>
+                )}
               </div>
             )}
+            <dialog
+              ref={dialog}
+              aria-labelledby="delete-heading"
+              onCancel={() => remove(undefined)}
+              className="fixed inset-0 m-auto w-[min(26rem,90vw)] rounded-2xl border bg-card p-6 text-foreground shadow-2xl backdrop:bg-black/60"
+            >
+              <h2 id="delete-heading" className="text-lg font-semibold">
+                Xóa cuộc trò chuyện?
+              </h2>
+              <p className="mt-2 wrap-anywhere text-sm text-muted-foreground">
+                Bạn sẽ xóa vĩnh viễn “{removing && titleOf(removing)}”. Thao tác
+                này không thể hoàn tác.
+              </p>
+              <div className="mt-6 flex flex-wrap justify-end gap-2">
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    dialog.current?.close();
+                    remove(undefined);
+                  }}
+                >
+                  Giữ lại
+                </Button>
+                <Button
+                  variant="destructive"
+                  aria-label="Xóa cuộc trò chuyện này"
+                  onClick={() => {
+                    dialog.current?.close();
+                    void send(null);
+                  }}
+                >
+                  Xóa
+                </Button>
+              </div>
+            </dialog>
             <form
               className="flex items-end gap-2 rounded-2xl border bg-card p-2 focus-within:border-primary/70"
               onSubmit={(e) => {
@@ -493,19 +674,23 @@ export function Lab({
               }}
             >
               <textarea
+                ref={composer}
                 rows={2}
                 className="min-h-11 min-w-0 flex-1 resize-none bg-transparent px-2 py-1.5 outline-none"
                 name="message"
                 aria-label="Tin nhắn"
                 maxLength={180}
-                disabled={busy || removing}
+                disabled={busy || !!removing}
                 placeholder={
                   !ledger && finished
                     ? "Nhập để bắt đầu cuộc trò chuyện mới…"
                     : "Nhắn cho trợ lý…"
                 }
-                value={text}
-                onChange={(e) => edit(e.target.value)}
+                value={pending?.message ? "" : text}
+                onChange={(e) => {
+                  notify("");
+                  edit(e.target.value);
+                }}
                 onKeyDown={(e) => {
                   if (
                     e.key === "Enter" &&
@@ -520,7 +705,7 @@ export function Lab({
               <Button
                 aria-label="Gửi"
                 type="submit"
-                disabled={busy || removing || !text.trim()}
+                disabled={busy || !!removing || !text.trim()}
                 size="icon"
                 className="size-11"
               >

@@ -1,0 +1,77 @@
+import { labAccess } from "@/assistant/access";
+import { converse, RehearsalError } from "@/assistant/history";
+import {
+  agentTurn,
+  GeminiError,
+  Overloaded,
+  type Progress,
+  RateLimited,
+} from "@/assistant/llm";
+import { getDatabase } from "@/db/client";
+import { BusinessRuleError } from "@/domain/errors";
+import { requireUser } from "@/lib/auth/session";
+import { getVault } from "@/lib/vault";
+
+let budget = { window: 0, count: 0 };
+function consumeQuota() {
+  const window = Math.floor(Date.now() / 60000);
+  if (budget.window !== window) budget = { window, count: 0 };
+  if (budget.count >= 14)
+    throw new RateLimited(
+      "Gemini đang đạt giới hạn thử nghiệm. Hãy thử lại sau một phút.",
+    );
+  budget.count++;
+}
+
+export async function runChat(input: unknown, progress?: Progress) {
+  const actor = await requireUser();
+  if (!(await labAccess(actor)))
+    return { error: "Bạn không có quyền thử trợ lý." };
+  try {
+    const enabled = process.env.ASSISTANT_GEMINI === "1";
+    const ledger = process.env.ASSISTANT_LEDGER === "1";
+    const threads = await converse(
+      getDatabase(),
+      getVault(),
+      actor.id,
+      input,
+      enabled && ledger
+        ? async (state, text, recent, first) => {
+            const key = process.env.GEMINI_API_KEY;
+            if (!key)
+              throw new GeminiError("Gemini chưa được cấu hình trên bản thử.");
+            return agentTurn(
+              getDatabase(),
+              key,
+              state,
+              text,
+              recent,
+              consumeQuota,
+              fetch,
+              progress,
+              first,
+            );
+          }
+        : undefined,
+      ledger,
+    );
+    return {
+      threads,
+    };
+  } catch (error) {
+    return {
+      code:
+        error instanceof Overloaded
+          ? "overload"
+          : error instanceof RateLimited
+            ? "limit"
+            : "failure",
+      error:
+        error instanceof RehearsalError ||
+        error instanceof GeminiError ||
+        error instanceof BusinessRuleError
+          ? error.message
+          : "Không thể xử lý yêu cầu. Hãy tải lại trang để kiểm tra.",
+    };
+  }
+}
