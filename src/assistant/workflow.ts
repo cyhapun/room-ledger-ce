@@ -69,6 +69,11 @@ export function normalize(text: string) {
 export function interpret(text: string): Input | null {
   let t = normalize(text)
     .replace(/^nham,? /, "")
+    .replace(/ thang nay$/, "")
+    .replace(
+      /(^| )(\d{1,3}(?:\.\d{3}){1,2})$/,
+      (_, prefix, value) => prefix + value.replaceAll(".", ""),
+    )
     .replace(/^(?:giup toi |cho toi )/, "")
     .replace(/ (?:giup toi|nhe|di)$/, "");
   const room = t.match(/\b(?:phong|p) *(\d{1,2})\b/);
@@ -159,6 +164,18 @@ export function step(
     ...options: State["actions"]
   ): State => ({ ...input, status, message, actions: [...options, "cancel"] });
   if ("text" in event) {
+    const text = normalize(event.text);
+    if (
+      s.status === "preview" &&
+      ["ok", "dong y", "xac nhan", "co"].includes(text)
+    ) {
+      return { ...s, message: "Hãy bấm nút Xác nhận mô phỏng để hoàn tất." };
+    }
+    if (s.status === "falling" && /thay|doi cong to/.test(text))
+      return stop(
+        "blocked",
+        "Thay đồng hồ cần chỉ số cuối của đồng hồ cũ và chỉ số đầu của đồng hồ mới. Bản thử chưa hỗ trợ thao tác này.",
+      );
     const parsed = interpret(event.text);
     if (!parsed)
       return ask(
@@ -205,14 +222,25 @@ export function step(
     stop("blocked", `Phòng ${room} · ${reason}`);
   if (s.context && !sameSnapshot(s.context, context))
     return block("Dữ liệu đã thay đổi. Hãy mở lại bản thử.");
-  if (context.vacant)
-    return block("Phòng trống. Bạn muốn kiểm tra lại số phòng nào?");
-  if (existing)
-    return block(
-      existing === "paid"
-        ? "Hóa đơn tháng 01/2027 đã thanh toán. Bạn muốn kiểm tra kỳ khác?"
-        : "Hóa đơn tháng 01/2027 đã có và đang chờ thu. Bạn muốn xem lại hóa đơn?",
+  input.context = context;
+  if (context.vacant) return block("Phòng trống. Hãy thử phòng khác.");
+  if (existing) {
+    const status = existing === "paid" ? "đã thanh toán" : "đang chờ thu";
+    input.index = undefined;
+    if (button === "view")
+      return {
+        ...block(
+          `Hóa đơn mẫu tháng 01/2027 ${status}. Không tạo thêm hóa đơn.`,
+        ),
+        room,
+        draft: draftMonthlyInvoice(month, { currentIndex: 12536 }),
+      };
+    return ask(
+      "blocked",
+      `Hóa đơn tháng 01/2027 ${status}. Bạn muốn xem lại không?`,
+      "view",
     );
+  }
   if (context.missing)
     return block(
       "Thiếu kỳ trước. Cần kiểm tra lịch sử điện trước khi tiếp tục.",
@@ -225,6 +253,12 @@ export function step(
     recorded !== input.index
   )
     return block(`Đã ghi chỉ số ${formatNumber(recorded)}. Không tự ghi đè.`);
+  if (!input.mode && recorded !== undefined)
+    return ask(
+      "choice",
+      `Đã ghi chỉ số ${formatNumber(recorded)}. Bạn muốn lập hóa đơn?`,
+      "invoice",
+    );
   if (!input.mode && month.utilities)
     return ask(
       "choice",
@@ -286,7 +320,7 @@ export function step(
     draft: input.mode === "invoice" ? draft : undefined,
   };
   if (button === "confirm") {
-    if (!sameSnapshot(s, preview))
+    if (!sameSnapshot({ ...s, message: preview.message }, preview))
       return block("Bản xem trước đã thay đổi. Hãy thử lại.");
     return stop(
       "complete",

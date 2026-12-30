@@ -80,3 +80,47 @@ describe("synthetic dialogue", () => {
       expect(interpret(t)).toBeNull();
   });
 });
+
+it("keeps button-only approval and strictly separates existing bill review", () => {
+  const duplicate = send("lập hd p3");
+  expect(duplicate.actions).toContain("view");
+  expect(step(duplicate, { button: "view" }, now).actions).not.toContain(
+    "confirm",
+  );
+  const typed = send("đồng ý", preview);
+  expect(typed.status).toBe("preview");
+  expect(typed.actions).toContain("confirm");
+  expect(step(typed, { button: "confirm" }, now).status).toBe("complete");
+  expect(send("đã thay đồng hồ", send("p9 100 tạo hóa đơn")).status).toBe(
+    "blocked",
+  );
+  expect(send("12548", send("tạo hóa đơn phòng 9 tháng này")).status).toBe(
+    "preview",
+  );
+  expect(send("tạo hóa đơn phòng 9 điện 12.548").index).toBe(12548);
+  expect(send("P9 điện 12.3 tạo hóa đơn").draft).toBeUndefined();
+  expect(send("ghi điện p7").actions).not.toContain("meter");
+});
+
+it("requires an explicit, current button across all synthetic rooms and Vietnamese variants", () => {
+  for (let room = 1; room <= 20; room++)
+    for (const action of ["lập hóa đơn", "tao hd", "lên bill", "lập bill"]) {
+      const initial = send(`${action} phòng ${room}`);
+      for (const reply of [
+        "ok",
+        "12548",
+        "xác nhận",
+        "đã thu",
+        "hủy",
+        "tạo hóa đơn",
+      ]) {
+        const next = send(reply, initial);
+        expect(next.status).not.toBe("complete");
+        if (next.actions.includes("confirm")) {
+          expect(next.status).toBe("preview");
+          expect([1, 2, 3, 5, 6]).not.toContain(room);
+          expect(next.room).toBe(room);
+        }
+      }
+    }
+});

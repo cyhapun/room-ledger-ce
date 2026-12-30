@@ -46,6 +46,19 @@ it("isolates threads, expires history and consumes the reviewed revision once", 
   await expect(
     call({ id: id2, revision: 1, remove: true }, "b"),
   ).rejects.toThrow();
+  const [copy] = await db
+    .select()
+    .from(rehearsals)
+    .where(eq(rehearsals.id, id2));
+  await db
+    .update(rehearsals)
+    .set({ envelope: rows[0].envelope })
+    .where(eq(rehearsals.id, id2));
+  await expect(call({ list: true })).rejects.toThrow("Invalid history binding");
+  await db
+    .update(rehearsals)
+    .set({ envelope: copy.envelope })
+    .where(eq(rehearsals.id, id2));
   await call({ id: id2, revision: 1, remove: true });
   await db
     .update(rehearsals)

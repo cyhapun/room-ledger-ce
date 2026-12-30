@@ -4,5 +4,6 @@ export const buttons = {
   early: "Tiếp tục lập sớm",
   review: "Đã kiểm tra chỉ số",
   confirm: "Xác nhận mô phỏng",
+  view: "Xem hóa đơn mẫu",
   cancel: "Hủy tác vụ",
 };
