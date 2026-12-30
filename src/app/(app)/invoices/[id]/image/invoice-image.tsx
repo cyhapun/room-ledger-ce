@@ -67,12 +67,22 @@ export function imageHeight(invoice: Invoice, hasBank: boolean): number {
 
 function noteRows(invoice: Invoice) {
   if (!invoice.note) return [];
-  return (
-    `Ghi chú: ${invoice.note}`.replace(/\s+/g, " ").match(/.{1,26}/gu) ?? []
-  );
+  // Preserve words while reserving a predictable height for long unbroken text.
+  const words = `Ghi chú: ${invoice.note}`.normalize("NFC").split(/\s+/u);
+  const rows: string[] = [];
+  for (const word of words) {
+    const last = rows.at(-1);
+    if (last && Array.from(`${last} ${word}`).length <= 30) {
+      rows[rows.length - 1] = `${last} ${word}`;
+    } else {
+      rows.push(...(word.match(/.{1,30}/gu) ?? []));
+    }
+  }
+  return rows;
 }
 function summary(invoice: Invoice): [string, string][] {
   const rows: [string, string][] = [];
+  if (invoice.due === 0 && invoice.movedToSettlement === 0) return rows;
   if (invoice.paid !== 0 || invoice.movedToSettlement > 0) {
     rows.push([
       invoice.total < 0 ? "Tổng trả khách" : "Tổng cộng",

@@ -566,7 +566,7 @@ async function checkBilling(
   await see("200.000 đ");
   for (const amount of ["2.050.000", "2.400.000"]) {
     await go(`${contract}/bill`);
-    await field("note").fill("Ghi chú kỳ thu");
+    await field("note").fill("Đã nhận đủ chìa khóa");
     if (amount === "2.400.000") await field("currentIndex").fill("1100");
     await button("Lập hóa đơn").click();
     await page.waitForURL(invoiceURL);
@@ -583,7 +583,7 @@ async function checkBilling(
   const credit = new URL(page.url()).pathname;
   assert.equal(await field("amount").inputValue(), "210.000");
   await see("Chờ hoàn tiền");
-  await see("Ghi chú kỳ thu");
+  await see("Đã nhận đủ chìa khóa");
   await see("Xem hóa đơn trước khi sửa");
   await go(`${credit}/send`);
   await page.getByRole("link", { name: "Thêm ghi chú vào ảnh" }).click();
