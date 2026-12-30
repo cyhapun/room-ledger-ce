@@ -47,6 +47,7 @@ export function SettleForm({
     /^\d{4}-\d{2}-\d{2}$/.test(endedOn) ? endedOn : basis.startDate,
   );
   const [rent, setRent] = useState("");
+  const [depositChoice, setDepositChoice] = useState("");
   const [waive, setWaive] = useState(false);
   const [charges, setCharges] = useState<
     { row: number; addedAfter: SettleState }[]
@@ -74,8 +75,14 @@ export function SettleForm({
       className="space-y-4"
     >
       <p className="flex justify-between gap-4 rounded-[10px] bg-secondary px-3.5 py-2.5">
-        Tiền cọc lúc đầu <strong>{formatMoney(basis.deposit)}</strong>
+        Cọc thực nhận <strong>{formatMoney(basis.deposit)}</strong>
       </p>
+      {Boolean(basis.uncollectedDeposit) && (
+        <Warning>
+          Cọc chưa thu {formatMoney(basis.uncollectedDeposit ?? 0)}. Chỉ phần đã
+          nhận được tính khi thanh lý.
+        </Warning>
+      )}
       <TextField
         name="endedOn"
         label="Ngày trả phòng"
@@ -132,15 +139,40 @@ export function SettleForm({
             required
           />
         )}
-        <TextField
-          name="retain"
-          label="Tiền cọc giữ lại theo thỏa thuận (đ)"
-          hint="Nhập 0 nếu không giữ cọc. App đã tự trừ công nợ và điện nước."
-          state={state}
-          defaultValue="0"
-          money
-          required
-        />
+        {basis.deposit > 0 && (
+          <SelectField
+            name="depositChoice"
+            label="Xử lý cọc đã nhận"
+            defaultValue={depositChoice}
+            state={{ fieldErrors: state.fieldErrors }}
+            onChange={setDepositChoice}
+            options={[
+              { value: "", label: "Chọn cách xử lý cọc" },
+              {
+                value: "return",
+                label: "Hoàn toàn bộ cọc, có trừ công nợ",
+              },
+              { value: "partial", label: "Giữ lại một phần cọc" },
+              { value: "keep", label: "Giữ toàn bộ cọc" },
+            ]}
+          />
+        )}
+        {depositChoice === "partial" ? (
+          <TextField
+            name="retain"
+            label="Tiền cọc giữ lại theo thỏa thuận (đ)"
+            hint="Không bao gồm công nợ và điện nước. App sẽ trừ riêng các khoản đó."
+            state={state.values?.depositChoice === "partial" ? state : {}}
+            money
+            required
+          />
+        ) : (
+          <input
+            type="hidden"
+            name="retain"
+            value={depositChoice === "keep" ? basis.deposit : 0}
+          />
+        )}
         <label className="flex min-h-11 items-center gap-2 text-sm">
           <input
             type="checkbox"
@@ -155,8 +187,8 @@ export function SettleForm({
       </fieldset>
       <TextField
         name="extraRefund"
-        label="Tiền hoàn thêm cho khách (đ)"
-        hint="Không nhập lại tiền cọc và tiền phòng đã ghi ở trên."
+        label="Hỗ trợ hoặc hoàn thêm cho khách (đ)"
+        hint="Bạn tự quyết định số tiền, kể cả khi giữ cọc. Không nhập lại tiền phòng đã hoàn ở trên."
         state={state}
         defaultValue="0"
         money
@@ -258,6 +290,10 @@ function Preview({
   const { deposit, extraRefund, owed, refund, unbilledRentPeriods } = preview;
   return (
     <section aria-label="Xem trước" className="space-y-3">
+      <p className="text-sm">
+        Từ {formatDate(preview.cycleStart)} đến {formatDate(preview.endedOn)} ·{" "}
+        {preview.stayDays} ngày tính cả ngày trả. Số ngày chỉ để tham khảo.
+      </p>
       {preview.agreement && (
         <p className="text-sm">
           {rentLabels[preview.agreement.rent]}

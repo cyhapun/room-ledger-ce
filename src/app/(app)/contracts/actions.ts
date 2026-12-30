@@ -48,6 +48,7 @@ const newTenantForm = z
 const termsForm = z.object({
   rent: wholeNumber(),
   deposit: wholeNumber(),
+  agreedDeposit: wholeNumber(),
   plannedEndDate: optional(z.iso.date(DATE_ERROR)),
 });
 

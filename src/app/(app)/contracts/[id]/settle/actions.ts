@@ -27,6 +27,20 @@ export async function settle(
   return submitForm<SettleState>(formData, async () => {
     const user = await requirePermission("records:write");
     const input = readSettlement(contractId, formData);
+    if (basis.deposit > 0) {
+      const choice = formData.get("depositChoice");
+      if (choice === "keep") input.agreement.retain = basis.deposit;
+      else if (choice === "return") input.agreement.retain = 0;
+      else if (choice !== "partial")
+        throw new BusinessRuleError("Hãy chọn cách xử lý tiền cọc.");
+      else if (
+        input.agreement.retain <= 0 ||
+        input.agreement.retain >= basis.deposit
+      )
+        throw new BusinessRuleError(
+          "Tiền giữ lại một phần phải lớn hơn 0 và nhỏ hơn cọc đã nhận.",
+        );
+    }
     const intent = z.enum(["preview", "save"]).parse(formData.get("intent"));
     if (intent === "preview") {
       const { debts: _, ...preview } = await previewSettlement(

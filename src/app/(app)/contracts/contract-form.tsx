@@ -33,6 +33,7 @@ export type ContractValues = {
   tenants: Person[];
   rent?: number;
   deposit?: number;
+  agreedDeposit?: number | null;
   startDate: string;
   plannedEndDate: string | null;
   startMeterIndex?: number;
@@ -106,11 +107,23 @@ export function ContractForm({
           required
         />
         <TextField
-          name="deposit"
-          label="Tiền cọc (đ)"
-          hint="Kiểm tra số cọc thực giữ. Khi thanh lý, app sẽ trừ toàn bộ số này."
+          name="agreedDeposit"
+          label="Tiền cọc thỏa thuận (đ)"
           state={state}
-          defaultValue={formatNumber(initial.deposit ?? USUAL_DEPOSIT)}
+          defaultValue={formatNumber(
+            initial.agreedDeposit ?? initial.deposit ?? USUAL_DEPOSIT,
+          )}
+          money
+          required
+        />
+        <TextField
+          name="deposit"
+          label="Tổng tiền cọc đã nhận (đ)"
+          hint="Nhập 0 nếu chưa thu. Khi nhận thêm, cập nhật tổng đã thu, không nhập riêng lần mới nhất."
+          state={state}
+          defaultValue={
+            initial.deposit == null ? "" : formatNumber(initial.deposit)
+          }
           money
           required
         />
