@@ -33,6 +33,11 @@ type Input = {
   mode?: "invoice" | "meter";
   dotted?: number;
 };
+export type Proposal = Input & {
+  month?: string;
+  year?: string;
+  lookupOnly?: boolean;
+};
 export const start: State = {
   status: "idle",
   message: "Bạn muốn thử lập hóa đơn hay ghi điện?",
@@ -59,6 +64,7 @@ export type State = Input & {
   actions: (keyof typeof buttons)[];
   draft?: MonthlyDraft;
   period?: string;
+  lookupOnly?: boolean;
   link?: string;
   receipt?: { id: string; kind: "invoice" | "meter" };
   reason?: GuidanceReason;
@@ -113,6 +119,7 @@ export function interpret(text: string): Input | null {
 export type Context = {
   contractId?: string;
   existingInvoiceId?: string;
+  nearby?: { period: string; id: string; paid: boolean }[];
   dueOn?: string;
   problem?: string;
   outstanding?: number;
@@ -153,15 +160,29 @@ export function step(
   now: number,
   lookup: (room: number, period?: string) => Context = fixture,
   ledger = false,
+  proposal?: Proposal,
 ): State {
   const stop = (status: State["status"], message: string): State => ({
     status,
     message,
     actions: [],
   });
+  if (
+    ledger &&
+    "text" in event &&
+    (!s.actions.length || (s.expires !== undefined && s.expires <= now))
+  ) {
+    s = {
+      ...start,
+      room: s.room,
+      mode: s.mode,
+      period: s.period ?? s.context?.month.period,
+      lookupOnly: s.lookupOnly,
+    };
+  }
   if (["cancelled", "complete", "expired"].includes(s.status)) return s;
   if (s.expires !== undefined && s.expires <= now)
-    return stop("expired", "Phiên thử đã hết hạn. Hãy mở cuộc trò chuyện mới.");
+    return stop("expired", "Bản nháp đã hết hạn. Hãy gửi lại yêu cầu.");
   const button = "button" in event ? event.button : undefined;
   if (
     button === "cancel" ||
@@ -178,6 +199,7 @@ export function step(
     index: s.index,
     mode: s.mode,
     period: s.period,
+    lookupOnly: s.lookupOnly,
     early: s.early,
     checked: s.checked,
     expires: s.expires ?? now + 900000,
@@ -188,7 +210,7 @@ export function step(
     ...options: State["actions"]
   ): State => ({ ...input, status, message, actions: [...options, "cancel"] });
   if ("text" in event) {
-    const text = normalize(event.text);
+    const text = proposal ? "" : normalize(event.text);
     if (
       s.status === "preview" &&
       ["ok", "dong y", "xac nhan", "co"].includes(text)
@@ -234,11 +256,10 @@ export function step(
         reason: "ambiguous",
       };
     }
-    const requestedPeriod =
-      /\bthang +(\d{1,2})(?:(?: +nam +|\/)(\d{4}))?$/.exec(text);
-    const command = requestedPeriod
-      ? text.slice(0, requestedPeriod.index).trim()
-      : text;
+    const suffix = /\bthang +(\d{1,2})(?:(?: +nam +|\/)(\d{4}))?$/.exec(text);
+    const requestedPeriod = proposal?.month ?? suffix?.[1];
+    const year = proposal?.year ?? suffix?.[2];
+    const command = suffix ? text.slice(0, suffix.index).trim() : text;
     // Interpret a correction only with a room already selected. The ordinary
     // parser still requires a single index and validates all remaining input.
     const correction =
@@ -248,21 +269,53 @@ export function step(
             /^(?:(?:toi|tui|minh|em|anh|chi) )?(?:nhap |go )?nham(?: (?:a|roi|nhe))?[,:]? +/,
             "",
           );
-    const parsed = correction
-      ? interpret(
-          s.status === "meterFormat"
-            ? correction.replace(/^khong,? /, "")
-            : correction,
-        )
-      : requestedPeriod && s.room !== undefined
-        ? {}
-        : null;
+    const parsed: Input | null =
+      proposal ??
+      (correction
+        ? interpret(
+            s.status === "meterFormat"
+              ? correction.replace(/^khong,? /, "")
+              : correction,
+          )
+        : requestedPeriod && s.room !== undefined
+          ? {}
+          : null);
     if (!parsed)
       return ask(
         "unclear",
-        "Tôi chưa hiểu. Hãy nhập lại yêu cầu hoặc chỉ số bằng chữ số. Chỉ nút xác nhận mới hoàn tất bản thử.",
+        ledger
+          ? s.room
+            ? `Bạn muốn xem hóa đơn kỳ nào hoặc làm gì tiếp với phòng ${s.room}?`
+            : "Bạn muốn xem hóa đơn, lập hóa đơn hay ghi điện cho phòng nào?"
+          : "Tôi chưa hiểu. Hãy nhập lại yêu cầu hoặc chỉ số bằng chữ số. Chỉ nút xác nhận mới hoàn tất bản thử.",
       );
+    if (ledger) {
+      const changedRoom = parsed.room !== undefined && parsed.room !== s.room;
+      const newTask =
+        changedRoom ||
+        !!requestedPeriod ||
+        !!parsed.mode ||
+        !!proposal?.lookupOnly;
+      if (newTask) {
+        const reusePeriod =
+          (!changedRoom || s.room === undefined) &&
+          !requestedPeriod &&
+          !s.context?.existing &&
+          s.status !== "idle";
+        input.period = reusePeriod
+          ? (s.period ?? s.context?.month.period)
+          : undefined;
+        input.checked = undefined;
+        input.early = undefined;
+        input.index = undefined;
+        input.expires = now + 900000;
+        input.lookupOnly =
+          proposal?.lookupOnly ?? (!parsed.mode ? s.lookupOnly : false);
+        s = { ...start, room: s.room };
+      }
+    }
     if (
+      !ledger &&
       parsed.room !== undefined &&
       s.room !== undefined &&
       parsed.room !== s.room
@@ -288,30 +341,26 @@ export function step(
       }
     }
     input.mode = parsed.mode ?? input.mode;
-    if (requestedPeriod && !requestedPeriod[2])
+    if (!ledger && requestedPeriod && !year)
       return {
         ...ask(
           "unclear",
-          ledger
-            ? "Bạn muốn chọn tháng và năm nào?"
-            : "Bạn muốn chọn tháng và năm nào? Bản thử hiện có kỳ tháng 01/2027.",
+          "Bạn muốn chọn tháng và năm nào? Bản thử hiện có kỳ tháng 01/2027.",
         ),
         reason: "ambiguous",
       };
     if (
       !ledger &&
       requestedPeriod &&
-      (Number(requestedPeriod[1]) !== 1 || requestedPeriod[2] !== "2027")
+      (Number(requestedPeriod) !== 1 || year !== "2027")
     )
       return ask(
         "unclear",
         "Bản thử hiện chỉ có kỳ tháng 01/2027. Hãy nhập kỳ đó để tiếp tục.",
       );
-    if (ledger && requestedPeriod?.[2]) {
-      const period = `${requestedPeriod[2]}-${requestedPeriod[1].padStart(2, "0")}`;
-      if (s.context && s.context.month.period !== period)
-        return ask("switch", "Hãy mở cuộc trò chuyện mới để chọn kỳ khác.");
-      input.period = period;
+    if (ledger && requestedPeriod) {
+      input.period =
+        (year ? `${year}-` : "") + requestedPeriod.padStart(2, "0");
     }
     input.dotted = parsed.dotted;
     if (input.dotted !== undefined) input.index = undefined;
@@ -332,23 +381,37 @@ export function step(
   const block = (reason: string) => ({
     ...stop("blocked", `Phòng ${room} · ${reason}`),
     mode: input.mode,
+    lookupOnly: input.lookupOnly,
     room,
     period: month.period,
   });
   if (s.context && !sameSnapshot(s.context, context))
     return block("Dữ liệu đã thay đổi. Hãy mở lại bản thử.");
   input.context = context;
+  if (ledger) input.period = month.period;
   if (context.problem) return block(context.problem);
   if (context.vacant) return block("Phòng trống. Hãy thử phòng khác.");
   if (existing) {
     const status = existing === "paid" ? "đã thanh toán" : "đang chờ thu";
     input.index = undefined;
     input.dotted = undefined;
-    if (button === "view" && context.existingInvoiceId)
+    if (ledger && context.existingInvoiceId) {
+      const summary = context.nearby?.length
+        ? context.nearby
+            .map(
+              (bill) =>
+                `${formatPeriod(bill.period)} ${bill.paid ? "đã thanh toán" : "đang chờ thu"}`,
+            )
+            .join(", ")
+        : `${formatPeriod(month.period)} ${status}`;
       return {
-        ...block(`Hóa đơn kỳ ${formatPeriod(month.period)} ${status}.`),
+        ...block(`Hóa đơn kỳ ${summary}. Không tạo thêm hóa đơn.`),
         link: `/invoices/${context.existingInvoiceId}`,
+        context,
+        actions: [],
       };
+    }
+
     if (button === "view")
       return {
         ...block(
@@ -363,6 +426,8 @@ export function step(
       "view",
     );
   }
+  if (input.lookupOnly)
+    return block(`Chưa có hóa đơn kỳ ${formatPeriod(month.period)}.`);
   if (context.missing)
     return block(
       "Thiếu hóa đơn tháng 12/2026. Cần kiểm tra lịch sử điện trước khi tiếp tục.",

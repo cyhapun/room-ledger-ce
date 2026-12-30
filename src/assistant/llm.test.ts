@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { interpretWithGemini, minimize } from "./llm";
-import { start, step } from "./workflow";
+import { interpretTurn, interpretWithGemini, minimize } from "./llm";
+import { fixture, start, step } from "./workflow";
 
 const config = { key: "fake", model: "gemini-3.5-flash-lite" };
 const output =
@@ -95,4 +95,57 @@ it("distinguishes quota, permissions and upstream errors", async () => {
       ),
     ).rejects.toThrow(message);
   }
+});
+
+it("understands a short month follow-up without exposing past numbers or names", async () => {
+  const proposal = await interpretTurn(
+    prior,
+    "kì tháng 1 á",
+    config,
+    async (url, init) => {
+      const payload = JSON.parse(String(init?.body));
+      const context = JSON.parse(payload.contents[0].parts[0].text);
+      expect(context.message).toBe("ki thang n1 a");
+      expect(context.recentUserTurns).toEqual(["tao hoa don phong n1 _ _ n2"]);
+      return output({ intent: "followup", month: "n1" })(url, init);
+    },
+    ["Tạo hóa đơn phòng 9 Nguyễn Ánh 0901234567"],
+  );
+  expect(proposal).toMatchObject({ month: "1" });
+  if (typeof proposal === "string") throw Error("Missing followup");
+  const result = step(
+    prior,
+    { text: "kì tháng 1 á" },
+    1002,
+    (room, period) => {
+      expect(room).toBe(9);
+      expect(period).toBe("01");
+      return { ...fixture(9), existing: "open", existingInvoiceId: "january" };
+    },
+    true,
+    proposal,
+  );
+  expect(result.link).toBe("/invoices/january");
+  expect(result.actions).not.toContain("confirm");
+});
+
+it("keeps questions about payment status read-only even when a bill is absent", async () => {
+  const proposal = await interpretTurn(
+    prior,
+    "phòng 8 đóng chưa",
+    config,
+    output({ intent: "lookup", room: "n1" }),
+    [],
+  );
+  if (typeof proposal === "string") throw Error("Missing lookup");
+  const result = step(
+    prior,
+    { text: "phòng 8 đóng chưa" },
+    1001,
+    undefined,
+    true,
+    proposal,
+  );
+  expect(result.message).toContain("Chưa có hóa đơn");
+  expect(result.actions).toEqual([]);
 });

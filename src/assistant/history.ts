@@ -8,7 +8,13 @@ import type { Vault } from "@/lib/vault";
 import { guidanceFor } from "./guidance";
 import { buttons } from "./labels";
 import { confirmLedger, ledgerContext } from "./ledger";
-import { eventSchema, type State, start, step } from "./workflow";
+import {
+  eventSchema,
+  type Proposal,
+  type State,
+  start,
+  step,
+} from "./workflow";
 
 const version = { id: z.uuid(), revision: z.int().min(0).max(40) };
 const request = z.union([
@@ -45,11 +51,15 @@ export async function converse(
   vault: Vault,
   owner: string,
   input: unknown,
-  interpret?: (state: State, text: string) => Promise<string>,
+  interpret?: (
+    state: State,
+    text: string,
+    recent: string[],
+  ) => Promise<string | Proposal>,
   ledger = false,
 ): Promise<Thread[]> {
   const command = request.parse(input);
-  let modelText: string | undefined;
+  let modelText: string | Proposal | undefined;
   if (interpret && "event" in command && "text" in command.event) {
     const [row] = await db
       .select()
@@ -64,13 +74,17 @@ export async function converse(
     const previous = row && read(vault, row);
     if (
       (previous?.revision ?? 0) !== command.revision ||
-      (previous && !previous.state.actions.length)
+      (!ledger && previous && !previous.state.actions.length)
     )
       reject();
     const state = previous?.state ?? start;
     // Expiry is decided by the workflow even if the provider is unavailable.
-    if (state.expires === undefined || state.expires > Date.now())
-      modelText = await interpret(state, command.event.text);
+    if (ledger || state.expires === undefined || state.expires > Date.now())
+      modelText = await interpret(
+        state,
+        command.event.text,
+        previous?.turns.slice(-4).map((turn) => turn.question) ?? [],
+      );
   }
   return db.transaction(async (tx) => {
     const [actor] = await tx
@@ -106,12 +120,16 @@ export async function converse(
     const { event } = command;
     const prior = previous?.state ?? start;
     if ("button" in event && !prior.actions.includes(event.button)) reject();
-    if (previous && !prior.actions.length) reject();
+    if (!ledger && previous && !prior.actions.length) reject();
+    if (revision >= 40)
+      throw new RehearsalError("Đã đạt 40 lượt. Hãy mở cuộc trò chuyện mới.");
     if (!previous && rows.length >= 20)
       throw new RehearsalError(
         "Đã có 20 cuộc trò chuyện. Hãy xóa một cuộc cũ để thử tiếp.",
       );
-    const resolved = modelText === undefined ? event : { text: modelText };
+    const proposal = typeof modelText === "object" ? modelText : undefined;
+    const resolved =
+      typeof modelText === "string" ? { text: modelText } : event;
     const now = Date.now();
     let state: State;
     if (ledger) {
@@ -136,6 +154,7 @@ export async function converse(
           };
         },
         true,
+        proposal,
       );
       if (needed.room !== undefined) {
         const context = await ledgerContext(
@@ -144,7 +163,7 @@ export async function converse(
           today(),
           needed.period,
         );
-        state = step(prior, resolved, now, () => context, true);
+        state = step(prior, resolved, now, () => context, true, proposal);
       }
       if (
         "button" in event &&

@@ -1,7 +1,7 @@
 "use server";
 import { labAccess } from "@/assistant/access";
 import { converse, RehearsalError } from "@/assistant/history";
-import { GeminiError, interpretWithGemini } from "@/assistant/llm";
+import { GeminiError, interpretTurn } from "@/assistant/llm";
 import { getDatabase } from "@/db/client";
 import { BusinessRuleError } from "@/domain/errors";
 import { requireUser } from "@/lib/auth/session";
@@ -24,24 +24,31 @@ export async function runRehearsal(input: unknown) {
     return { error: "Bạn không có quyền thử trợ lý." };
   try {
     const enabled = process.env.ASSISTANT_GEMINI === "1";
+    const ledger = process.env.ASSISTANT_LEDGER === "1";
     const threads = await converse(
       getDatabase(),
       getVault(),
       actor.id,
       input,
       enabled
-        ? async (state, text) => {
+        ? async (state, text, recent) => {
             const key = process.env.GEMINI_API_KEY;
             if (!key)
               throw new GeminiError("Gemini chưa được cấu hình trên bản thử.");
             consumeQuota();
-            return interpretWithGemini(state, text, {
-              key,
-              model: "gemini-3.5-flash-lite",
-            });
+            return interpretTurn(
+              state,
+              text,
+              {
+                key,
+                model: "gemini-3.5-flash-lite",
+              },
+              fetch,
+              ledger ? recent : undefined,
+            );
           }
         : undefined,
-      process.env.ASSISTANT_LEDGER === "1",
+      ledger,
     );
     return {
       threads,

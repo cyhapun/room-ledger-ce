@@ -25,6 +25,17 @@ export async function ledgerContext(
   requested?: string,
 ): Promise<Context> {
   const current = periodOf(today);
+  if (requested?.length === 2) {
+    const adjacent = [-1, 0, 1]
+      .map((offset) => addMonths(current, offset))
+      .find((period) => period.endsWith(`-${requested}`));
+    if (!adjacent)
+      return {
+        month: { period: current, rent: 0, waterFee: 0, utilities: null },
+        problem: "Bạn muốn xem tháng nào, năm nào? Ví dụ tháng 1/2027.",
+      };
+    requested = adjacent;
+  }
   const empty = {
     period: requested ?? current,
     rent: 0,
@@ -60,10 +71,28 @@ export async function ledgerContext(
     rows.map((invoice) => invoice.period),
     current,
   );
+  const next = addMonths(current, 1);
+  const previous = addMonths(current, -1);
+  const includePrevious =
+    rows.some((row) => row.period === current) &&
+    !rows.some((row) => row.period === next);
+  const nearby = rows
+    .filter(
+      (row) =>
+        row.period === current ||
+        row.period === next ||
+        (includePrevious && row.period === previous),
+    )
+    .sort((a, b) => a.period.localeCompare(b.period))
+    .map((row) => ({
+      period: row.period,
+      id: row.id,
+      paid: row.status === "paid",
+    }));
   const period =
     requested ??
-    (rows.some((invoice) => invoice.period === current)
-      ? current
+    (nearby.length
+      ? (nearby.find((bill) => bill.period === current) ?? nearby[0]).period
       : eligible[contract.legacyId ? eligible.length - 1 : 0]);
   const existing = rows.find((invoice) => invoice.period === period);
   if (existing)
@@ -72,6 +101,7 @@ export async function ledgerContext(
       contractId: contract.id,
       existing: existing.status === "paid" ? "paid" : "open",
       existingInvoiceId: existing.id,
+      nearby: requested ? undefined : nearby,
     };
   if (
     !PERIOD_PATTERN.test(period) ||
