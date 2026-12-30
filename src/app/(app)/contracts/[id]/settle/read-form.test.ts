@@ -8,8 +8,8 @@ const valid = {
   extraRefund: "500.000",
   waterMonths: "",
   note: "",
-  rentChoice: "unchanged",
-  retain: "0",
+  rentAmount: "0",
+  depositRefund: "0",
 };
 
 function form(values: Record<string, string>) {
@@ -26,6 +26,8 @@ it("leaves out what was not filled in", () => {
     agreement: {
       rent: "unchanged",
       retain: 0,
+      waterRefund: 0,
+      debtWaiver: 0,
       rentAmount: 0,
       waiveElectricity: false,
     },
@@ -102,29 +104,32 @@ it("parses the selected water months and active electricity mode only", () => {
   expect(() => readSettlement("id", data)).toThrow();
 });
 
-it("requires an explicit choice and parses only relevant amounts", () => {
-  expect(() => readSettlement("id", form({ rentChoice: "" }))).toThrow();
+it("validates direct refund amounts and translates the returned deposit", () => {
+  expect(() => readSettlement("id", form({ rentAmount: "-1" }))).toThrow();
   expect(() =>
-    readSettlement("id", form({ rentChoice: "charge", rentAmount: "-1" })),
+    readSettlement("id", form({ depositRefund: "101" }), 100),
   ).toThrow();
   expect(
     readSettlement(
       "id",
       form({
-        rentChoice: "refund",
-        rentAmount: "150.000",
-        retain: "15.000",
+        depositRefund: "85",
+        rentAmount: "150",
+        waterRefund: "10",
+        debtWaiver: "5",
         waiveElectricity: "on",
       }),
+      100,
     ).agreement,
   ).toEqual({
     rent: "refund",
-    rentAmount: 150000,
-    retain: 15000,
+    rentAmount: 150,
+    retain: 15,
+    waterRefund: 10,
+    debtWaiver: 5,
     waiveElectricity: true,
   });
   expect(
-    readSettlement("id", form({ rentChoice: "waive", rentAmount: "150.000" }))
-      .agreement.rentAmount,
-  ).toBe(0);
+    readSettlement("id", form({ missingRent: "yes" })).agreement.rent,
+  ).toBe("waive");
 });

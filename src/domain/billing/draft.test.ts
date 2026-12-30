@@ -5,11 +5,12 @@ import { usualUsage } from "./reading";
 const month: MonthToBill = {
   rent: 800_000,
   period: "2027-06",
+  waterFee: 50_000,
   utilities: {
     usedIn: "2027-05",
     previousIndex: 1000,
     electricityPrice: 3000,
-    waterFee: 50_000,
+
     usualUsage: 40,
   },
 };
@@ -25,10 +26,10 @@ describe("draftMonthlyInvoice", () => {
     expect(draft.unusual).toBeUndefined();
   });
 
-  it("has only rent in the first month", () => {
-    expect(draftMonthlyInvoice(first).total).toBe(800_000);
+  it("includes prepaid water in the first month", () => {
+    expect(draftMonthlyInvoice(first).total).toBe(850_000);
     expect(() => draftMonthlyInvoice(first, { currentIndex: 1 })).toThrow(
-      "chỉ có tiền phòng",
+      "gồm tiền phòng",
     );
   });
 

@@ -163,8 +163,9 @@ export async function describeMonth(
   contract: Contract,
   period: string,
 ): Promise<MonthToBill> {
+  const { waterFee } = await findTariff(db, contract.roomId, period);
   if (period === periodOf(contract.startDate)) {
-    return { rent: contract.rent, period, utilities: null };
+    return { rent: contract.rent, period, waterFee, utilities: null };
   }
   const usedIn = addMonths(period, -1);
   const { previousIndex, readings, next } = await neighbors(
@@ -172,20 +173,17 @@ export async function describeMonth(
     contract,
     period,
   );
-  const { electricityPrice, waterFee } = await findTariff(
-    db,
-    contract.roomId,
-    usedIn,
-  );
+  const { electricityPrice } = await findTariff(db, contract.roomId, usedIn);
   return {
     rent: contract.rent,
     period,
+    waterFee,
     utilities: {
       usedIn,
       previousIndex,
       ...(next ? { next } : {}),
       electricityPrice,
-      waterFee,
+
       usualUsage: typicalUsageBefore(readings, period),
     },
   };

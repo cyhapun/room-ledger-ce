@@ -38,6 +38,9 @@ describe("tariffs", () => {
       period: "2027-05",
     });
     await issueMonthlyInvoice(db, actor, { contractId, period: "2027-05" });
+    await expect(removeTariff(db, actor, used.id)).rejects.toThrow(
+      "Hãy thêm giá mới",
+    );
     const { id } = await issueMonthlyInvoice(db, actor, {
       contractId,
       period: "2027-06",

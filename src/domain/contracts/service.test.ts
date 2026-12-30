@@ -2,7 +2,13 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { assert, beforeAll, describe, expect, it } from "vitest";
 import type { Database } from "@/db/client";
-import { auditLog, contracts, meterReadings, tenants } from "@/db/schema";
+import {
+  auditLog,
+  contracts,
+  meterReadings,
+  tariffs,
+  tenants,
+} from "@/db/schema";
 import { createTestDatabase } from "@/db/testing";
 import { issueMonthlyInvoice } from "@/domain/billing/invoices";
 import { getInvoice } from "@/domain/billing/queries";
@@ -21,6 +27,11 @@ import {
 let db: Database;
 beforeAll(async () => {
   db = await createTestDatabase();
+  await db.insert(tariffs).values({
+    effectiveFrom: "2027-01-01",
+    waterFee: 0,
+    electricityPrice: 3500,
+  });
 });
 
 async function addTenant(fullName: string, archivedAt?: Date) {

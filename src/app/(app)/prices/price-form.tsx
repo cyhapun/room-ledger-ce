@@ -35,7 +35,7 @@ export function PriceForm({
         <SelectField
           name="period"
           label="Từ tháng sử dụng"
-          hint="Tiền điện nước tháng này được thu trong hóa đơn tháng sau."
+          hint="Nước thu cùng tiền phòng đầu kỳ. Điện thu vào kỳ sau."
           state={state}
           defaultValue={currentPeriod}
           options={periods}

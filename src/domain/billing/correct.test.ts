@@ -70,7 +70,7 @@ describe("correctInvoice", () => {
     });
     await recordPayment(db, actor, payment(original.id, 2000000));
     const { id } = await correct(original.id, { rent: 0 });
-    await recordRefund(db, actor, payment(id, 2000000));
+    await recordRefund(db, actor, payment(id, 1950000));
     await expect(
       voidInvoice(db, actor, { invoiceId: id, reason: "Nhầm" }),
     ).rejects.toThrow("hoàn tác");
@@ -160,7 +160,7 @@ describe("correctInvoice", () => {
     ).toEqual([
       ["Tiền phòng tháng 06/2027", 1_500_000],
       ["Tiền điện tháng 05/2027", 350_000],
-      ["Tiền nước tháng 05/2027", 50_000],
+      ["Tiền nước tháng 06/2027", 50_000],
     ]);
     expect(reading).toMatchObject({ previousIndex: 1000, currentIndex: 1100 });
     expect((await getContract(contractId)).rent).toBe(9_000_000);
@@ -241,7 +241,7 @@ describe("correctInvoice", () => {
       contractId,
       endedOn: "2027-06-30",
       reading: { currentIndex: 1150 },
-      waterMonths: 1,
+      waterMonths: 0,
       charges: [],
       extraRefund: 0,
     });

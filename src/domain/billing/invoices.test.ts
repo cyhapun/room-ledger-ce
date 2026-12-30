@@ -87,21 +87,22 @@ describe("issueMonthlyInvoice", () => {
     await issueMonthlyInvoice(db, actor, request, after);
   });
 
-  it("bills a full first month, then rent with last month's utilities", async () => {
+  it("bills a full first month, then rent with last month's electricity", async () => {
     const { id } = await addContract(db);
     const may = await getInvoice(db, (await issue(id, "2027-05")).id);
     const june = await getInvoice(db, (await issue(id, "2027-06", 1100)).id);
 
     expect(may.lines.map((line) => line.description)).toEqual([
       "Tiền phòng tháng 05/2027",
+      "Tiền nước tháng 05/2027",
     ]);
-    expect(may.total).toBe(2_000_000);
+    expect(may.total).toBe(2_050_000);
     expect(
       june.lines.map(({ description, amount }) => [description, amount]),
     ).toEqual([
       ["Tiền phòng tháng 06/2027", 2_000_000],
       ["Tiền điện tháng 05/2027", 350_000],
-      ["Tiền nước tháng 05/2027", 50_000],
+      ["Tiền nước tháng 06/2027", 50_000],
     ]);
     expect(june).toMatchObject({ total: 2_400_000, status: "unpaid" });
   });
@@ -176,16 +177,13 @@ describe("issueMonthlyInvoice", () => {
     await issue(id, "2027-05");
     const june = await getInvoice(db, (await issue(id, "2027-06", 1100)).id);
     expect(june.lines.map((line) => line.unitPrice)).toEqual([
-      2_000_000, 4000, 60_000,
+      2_000_000, 4000, 90_000,
     ]);
   });
 
   it("refuses to bill without prices", async () => {
     const { id } = await addContract(db, { startDate: "2026-10-01" });
-    await issue(id, "2026-10");
-    await expect(issue(id, "2026-11", 1100)).rejects.toThrow(
-      "Chưa có giá điện nước",
-    );
+    await expect(issue(id, "2026-10")).rejects.toThrow("Chưa có giá điện nước");
   });
 
   it("keeps an unpaid month separate and reports the debt", async () => {
@@ -194,7 +192,7 @@ describe("issueMonthlyInvoice", () => {
     const june = await issue(id, "2027-06", 1100);
     expect((await getInvoice(db, june.id)).total).toBe(2_400_000);
     const debt = await outstandingDebt(db, id);
-    expect(debt.total).toBe(4_400_000);
+    expect(debt.total).toBe(4_450_000);
     expect(debt.invoices).toHaveLength(2);
   });
 
@@ -315,7 +313,7 @@ it("does not charge two missing periods in the later of consecutive voids", asyn
   await issue(id, "2027-06", 1050);
   await issue(id, "2027-07", 1100);
   expect((await contractInvoices(db, id)).map((b) => b.total)).toEqual([
-    2_000_000, 2_225_000, 2_225_000, 2_225_000,
+    2_050_000, 2_225_000, 2_225_000, 2_225_000,
   ]);
 });
 
@@ -339,6 +337,6 @@ it("restores consecutive voids in order on a migrated contract", async () => {
   await issue(id, "2027-01", 1050);
   await issue(id, "2027-02", 1100);
   expect((await contractInvoices(db, id)).map((i) => i.total)).toEqual([
-    2000000, 2225000, 2225000, 2225000,
+    2050000, 2225000, 2225000, 2225000,
   ]);
 });

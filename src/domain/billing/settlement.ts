@@ -79,9 +79,8 @@ export async function utilityBasis(
   contract: typeof contracts.$inferSelect,
   existing?: Awaited<ReturnType<typeof contractInvoices>>,
 ): Promise<UtilityBasis> {
-  const monthly = (
-    existing ?? (await contractInvoices(db, contract.id))
-  ).filter((b) => b.kind === "monthly");
+  const bills = existing ?? (await contractInvoices(db, contract.id));
+  const monthly = bills.filter((b) => b.kind === "monthly");
   const start = periodOf(contract.startDate);
   const firstKnown = contract.legacyId
     ? (monthly.findLast((b) => b.legacyId)?.period ??
@@ -94,6 +93,18 @@ export async function utilityBasis(
     uncollectedDeposit: depositShortfall(contract),
     startDate: contract.startDate,
     firstKnown,
+    debt: bills.reduce(
+      (sum, bill) => sum + (bill.needsReview ? 0 : Math.max(0, bill.due)),
+      0,
+    ),
+    collected: monthly
+      .filter((bill) => !bill.needsReview && bill.paid > 0)
+      .map((bill) => ({
+        period: bill.period,
+        paid: Math.min(bill.paid, Math.max(0, bill.total)),
+        rent: invoiceTotal(bill.lines.filter((l) => l.kind === "rent")),
+        water: invoiceTotal(bill.lines.filter((l) => l.kind === "water")),
+      })),
     billed: monthly.map((b) => b.period),
     lastReading: last?.period ?? null,
     previousIndex: last?.currentIndex ?? contract.startMeterIndex,
@@ -131,15 +142,15 @@ async function prepareSettlement(
   const debts = existing.filter(
     (invoice) => invoice.due > 0 && !invoice.needsReview,
   );
-  const billedRent = invoiceTotal(
-    existing.flatMap((b) => b.lines.filter((l) => l.kind === "rent")),
-  );
+  const cycle = lastRentPeriod(contract.startDate, input.endedOn);
+  const collected = basis.collected?.find((bill) => bill.period === cycle);
   const { lines: adjustments, waivedElectricity } = agreedLines(
     input.agreement,
     utilities,
     contract.deposit,
     unbilledRentPeriods,
-    billedRent,
+    collected,
+    basis.debt ?? 0,
   );
   const usual = typicalUsageBefore(
     await contractReadings(db, contract.id),
@@ -158,10 +169,7 @@ async function prepareSettlement(
     deposit: contract.deposit,
   });
 
-  const cycleStart = dueDate(
-    contract.startDate,
-    lastRentPeriod(contract.startDate, input.endedOn),
-  );
+  const cycleStart = dueDate(contract.startDate, cycle);
   return {
     cycleStart,
     stayDays: daysBetween(cycleStart, input.endedOn) + 1,

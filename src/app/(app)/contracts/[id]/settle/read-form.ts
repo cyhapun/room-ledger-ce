@@ -6,11 +6,10 @@ import { readReading } from "@/lib/reading-form";
 export const MAX_CHARGES = 10;
 
 const settlementForm = z.object({
-  rentChoice: z.enum(
-    ["unchanged", "waive", "charge", "refund"],
-    "Chọn cách xử lý tiền phòng",
-  ),
-  retain: wholeNumber(),
+  rentAmount: wholeNumber(),
+  depositRefund: wholeNumber(),
+  waterRefund: wholeNumber().default(0),
+  debtWaiver: wholeNumber().default(0),
   endedOn: z.iso.date("Cần chọn ngày"),
   extraRefund: wholeNumber(),
   waterMonths: optional(wholeNumber(120)).optional(),
@@ -65,21 +64,44 @@ function readElectricity(data: FormData) {
   return { mode: electricityMode, indexes, replacementPeriod };
 }
 
-export function readSettlement(contractId: string, formData: FormData) {
-  const { waterMonths, note, rentChoice, retain, ...values } =
-    settlementForm.parse(Object.fromEntries(formData));
+export function readSettlement(
+  contractId: string,
+  formData: FormData,
+  deposit = 0,
+) {
+  const {
+    waterMonths,
+    note,
+    rentAmount,
+    depositRefund,
+    waterRefund,
+    debtWaiver,
+    ...values
+  } = settlementForm.parse(Object.fromEntries(formData));
+  if (depositRefund > deposit)
+    throw new z.ZodError([
+      {
+        code: "custom",
+        path: ["depositRefund"],
+        message: "Tiền hoàn cọc vượt quá cọc đã nhận.",
+      },
+    ]);
+  const rent = formData.has("missingRent")
+    ? rentAmount
+      ? "charge"
+      : "waive"
+    : rentAmount
+      ? "refund"
+      : "unchanged";
   return {
     contractId,
     agreement: {
-      rent: rentChoice,
-      retain,
+      rent: rent as "charge" | "waive" | "refund" | "unchanged",
+      retain: deposit - depositRefund,
+      waterRefund,
+      debtWaiver,
+      rentAmount,
       waiveElectricity: formData.get("waiveElectricity") === "on",
-      rentAmount:
-        rentChoice === "refund" || rentChoice === "charge"
-          ? z
-              .object({ rentAmount: wholeNumber() })
-              .parse(Object.fromEntries(formData)).rentAmount
-          : 0,
     },
     ...values,
     waterMonths: waterMonths ?? undefined,

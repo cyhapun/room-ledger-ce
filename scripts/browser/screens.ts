@@ -183,7 +183,7 @@ export async function checkScreens(
   await page.waitForURL(`**${contract}/bill`);
   await button("Lập hóa đơn").click();
   await page.waitForURL(/invoices\/[a-f0-9-]{36}$/);
-  await see("2.000.000 đ");
+  await see("2.050.000 đ");
   await go(`${contract}/bill`);
   await stale.go(`${contract}/bill`);
   await stale.field("currentIndex").fill("1040");
@@ -446,8 +446,7 @@ export async function checkScreens(
   await see("Chưa có ảnh");
   assert.equal((await page.request.get(photoURL)).status(), 404);
   await go(`${contract}/settle`);
-  await field("depositChoice").selectOption("return");
-  await field("rentChoice").selectOption({ index: 1 });
+
   await field("currentIndex").fill("1049");
   await button("Xem trước").click();
   await see("nhỏ hơn");
@@ -565,7 +564,7 @@ async function checkBilling(
   const contract = new URL(page.url()).pathname;
   await see("Cọc còn thiếu");
   await see("200.000 đ");
-  for (const amount of ["2.000.000", "2.400.000"]) {
+  for (const amount of ["2.050.000", "2.400.000"]) {
     await go(`${contract}/bill`);
     if (amount === "2.400.000") await field("currentIndex").fill("1100");
     await button("Lập hóa đơn").click();
@@ -585,36 +584,34 @@ async function checkBilling(
   await check("Retain payment and recognize a separate credit");
   await go(`${contract}/settle`);
   await field("endedOn").fill(`${end}-15`);
-  await field("depositChoice").selectOption("return");
-  await field("rentChoice").selectOption("waive");
+  assert.equal(await field("depositRefund").inputValue(), "1.000.000");
   await field("currentIndex").fill("1140");
   await field("electricityMode").selectOption("common");
   await field("commonPrice").fill("3700");
   await button("Xem trước").click();
-  await see("470.000 đ");
+  await see("520.000 đ");
   await see("Cọc chưa thu");
-  await field("depositChoice").selectOption("partial");
-  await field("retain").fill("1000000");
+  await field("depositRefund").fill("1000001");
   await button("Xem trước").click();
-  await see("nhỏ hơn cọc đã nhận");
-  await field("retain").fill("100000");
+  await see("vượt quá cọc đã nhận");
+  await field("depositRefund").fill("900000");
   await field("extraRefund").fill("185000");
   await button("Xem trước").click();
-  await see("555.000 đ");
-  await field("depositChoice").selectOption("keep");
+  await see("605.000 đ");
+  await field("depositRefund").fill("0");
   await button("Xem trước").click();
-  await see("345.000 đ");
+  await see("295.000 đ");
   await see("Khách trả thêm");
-  await field("depositChoice").selectOption("return");
+  await field("depositRefund").fill("1000000");
   await field("extraRefund").fill("0");
   await button("Xem trước").click();
-  await see("470.000 đ");
+  await see("520.000 đ");
   await check("Partial deposit, full retention and voluntary support");
   assert.equal(await field("electricityMode").inputValue(), "common");
   await see("210.000 đ");
   await field(`water-${end}`).uncheck();
   await button("Xem trước").click();
-  await see("530.000 đ");
+  await see("580.000 đ");
   assert.ok(!(await field(`water-${end}`).isChecked()));
   await field(`water-${end}`).check();
   await field("electricityMode").selectOption("monthly");
@@ -626,7 +623,7 @@ async function checkBilling(
   await see("nhỏ hơn");
   await second.fill("1080");
   await button("Xem trước").click();
-  await see("460.000 đ");
+  await see("510.000 đ");
   assert.equal(await field("electricityMode").inputValue(), "monthly");
   await see("210.000 đ");
   await check("Compare shared and monthly prices and correct a falling index");
@@ -634,7 +631,7 @@ async function checkBilling(
   await button("Xác nhận thanh lý").click();
   await page.waitForURL(invoiceURL);
   const settlement = new URL(page.url()).pathname;
-  assert.equal(await field("amount").inputValue(), "460.000");
+  assert.equal(await field("amount").inputValue(), "510.000");
   await see("210.000 đ");
   await go(`${settlement}/send`);
   await page
@@ -644,7 +641,7 @@ async function checkBilling(
   await button("Ghi trả tiền").click();
   await field("amount").waitFor({ state: "hidden" });
   await go(settlement);
-  assert.equal(await field("amount").inputValue(), "460.000");
+  assert.equal(await field("amount").inputValue(), "510.000");
   assert.equal(
     await page.getByText("Còn tiền phải trả riêng cho khách").count(),
     0,

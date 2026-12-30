@@ -46,8 +46,8 @@ export function BillForm({
       <p>
         Hóa đơn tháng {formatPeriod(period)}:{" "}
         {utilities
-          ? `tiền phòng tháng này và điện nước tháng ${formatPeriod(utilities.usedIn)}.`
-          : "tháng đầu chỉ có tiền phòng."}
+          ? `tiền phòng và nước tháng này, điện tháng ${formatPeriod(utilities.usedIn)}.`
+          : "tháng đầu gồm tiền phòng và nước."}
       </p>
       {utilities && (
         <MeterFields

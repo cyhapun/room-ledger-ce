@@ -50,7 +50,7 @@ describe("loadDashboard", () => {
     expect(shown.rooms).toEqual({ total: 2, rented: 1 });
     expect(shown.toBill).toMatchObject([{ period: "2027-06" }]);
     expect(shown.unpaid.map((invoice) => invoice.id)).toEqual([id]);
-    expect(shown.debt).toBe(1_500_000);
+    expect(shown.debt).toBe(1_550_000);
     expect(shown.income.thisMonth).toBe(500_000);
     expect(shown.income.days).toHaveLength(30);
     expect(shown.income.days.at(-1)).toEqual({

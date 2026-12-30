@@ -115,8 +115,8 @@ describe("roomHistory", () => {
 
     const history = await roomHistory(db, now.roomId);
     expect(history.contracts).toMatchObject([
-      { id: now.id, debt: 1_500_000 },
-      { id: before.id, debt: 2_000_000 },
+      { id: now.id, debt: 1_550_000 },
+      { id: before.id, debt: 2_050_000 },
     ]);
     expect(history.invoices.map(({ period }) => period)).toEqual([
       "2027-07",
@@ -162,7 +162,7 @@ describe("listInvoices", () => {
     const may = await issue(id, "2027-05");
     const june = await issue(id, "2027-06", 1010);
     const july = await issue(id, "2027-07", 1020);
-    await recordPayment(db, actor, payment(may.id, 2_000_000));
+    await recordPayment(db, actor, payment(may.id, 2_050_000));
     await voidInvoice(db, actor, { invoiceId: july.id, reason: "Sai" });
     const list = async (filter: Parameters<typeof listInvoices>[1]) =>
       (await listInvoices(db, filter, "2027-05")).map((invoice) => invoice.id);
@@ -177,7 +177,7 @@ describe("listInvoices", () => {
     await issue(id, "2027-05");
     const june = await issue(id, "2027-06", 1010);
     expect(await findInvoice(db, june.id)).toMatchObject({
-      otherDebt: 2_000_000,
+      otherDebt: 2_050_000,
       due: 2_085_000,
     });
     expect(await findInvoice(db, "abc")).toBeUndefined();
@@ -198,7 +198,7 @@ describe("paymentStatuses", () => {
     const { id } = await issue(contract.id, "2027-05");
     expect(await on("2027-05-21")).toBe("unpaid");
     expect(await on("2027-06-01")).toBe("previous_unpaid");
-    await recordPayment(db, actor, payment(id, 2_000_000));
+    await recordPayment(db, actor, payment(id, 2_050_000));
     expect(await on("2027-05-21")).toBe("paid");
     expect(await on("2027-06-01")).toBe("not_due");
   });

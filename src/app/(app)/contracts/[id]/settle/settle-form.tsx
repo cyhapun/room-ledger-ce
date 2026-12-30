@@ -4,17 +4,11 @@ import Link from "next/link";
 import { useActionState, useState } from "react";
 import { InvoiceLines } from "@/app/(app)/invoices/lines";
 import { RefundReminder } from "@/app/(app)/invoices/refund-reminder";
-import {
-  FormActions,
-  FormError,
-  LABEL,
-  SelectField,
-  TextField,
-} from "@/components/form";
+import { FormActions, FormError, LABEL, TextField } from "@/components/form";
 import { LinkButton } from "@/components/link-button";
 import { Button } from "@/components/ui/button";
 import { rentLabels } from "@/domain/billing/agreement";
-import { formatPeriod } from "@/domain/billing/period";
+import { formatPeriod, lastRentPeriod } from "@/domain/billing/period";
 import {
   type UtilityBasis,
   utilityPeriods,
@@ -46,8 +40,12 @@ export function SettleForm({
     basis,
     /^\d{4}-\d{2}-\d{2}$/.test(endedOn) ? endedOn : basis.startDate,
   );
-  const [rent, setRent] = useState("");
-  const [depositChoice, setDepositChoice] = useState("");
+  const cycle = lastRentPeriod(
+    basis.startDate,
+    /^\d{4}-\d{2}-\d{2}$/.test(endedOn) ? endedOn : basis.startDate,
+  );
+  const paid = basis.collected?.find((bill) => bill.period === cycle);
+  const cycleState = state.values?.endedOn === endedOn ? state : {};
   const [waive, setWaive] = useState(false);
   const [charges, setCharges] = useState<
     { row: number; addedAfter: SettleState }[]
@@ -91,7 +89,6 @@ export function SettleForm({
         defaultValue={day}
         onChange={(event) => {
           setEndedOn(event.target.value);
-          setRent("");
         }}
         required
       />
@@ -105,72 +102,65 @@ export function SettleForm({
             cho các kỳ này.
           </p>
         )}
-        <SelectField
-          key={endedOn}
-          state={{ fieldErrors: state.fieldErrors }}
-          label="Tiền phòng"
-          name="rentChoice"
-          defaultValue={rent}
-          onChange={setRent}
-          options={[
-            { value: "", label: "Chọn cách xử lý tiền phòng" },
-            ...(gaps.length
-              ? (["waive", "charge"] as const)
-              : (["unchanged", "refund"] as const)
-            ).map((value) => ({ value, label: rentLabels[value] })),
-          ]}
-        />
-        {(rent === "charge" || rent === "refund") && (
+        {basis.deposit > 0 ? (
           <TextField
-            key={rent + endedOn}
-            name="rentAmount"
-            label={
-              rent === "charge"
-                ? "Tiền phòng thu thêm (đ)"
-                : "Tiền phòng hoàn lại (đ)"
-            }
-            state={
-              state.values?.rentChoice === rent &&
-              state.values?.endedOn === endedOn
-                ? state
-                : {}
-            }
-            money
-            required
-          />
-        )}
-        {basis.deposit > 0 && (
-          <SelectField
-            name="depositChoice"
-            label="Xử lý cọc đã nhận"
-            defaultValue={depositChoice}
-            state={{ fieldErrors: state.fieldErrors }}
-            onChange={setDepositChoice}
-            options={[
-              { value: "", label: "Chọn cách xử lý cọc" },
-              {
-                value: "return",
-                label: "Hoàn toàn bộ cọc, có trừ công nợ",
-              },
-              { value: "partial", label: "Giữ lại một phần cọc" },
-              { value: "keep", label: "Giữ toàn bộ cọc" },
-            ]}
-          />
-        )}
-        {depositChoice === "partial" ? (
-          <TextField
-            name="retain"
-            label="Tiền cọc giữ lại theo thỏa thuận (đ)"
-            hint="Không bao gồm công nợ và điện nước. App sẽ trừ riêng các khoản đó."
-            state={state.values?.depositChoice === "partial" ? state : {}}
+            state={state}
+            name="depositRefund"
+            defaultValue={String(basis.deposit)}
+            label="Tiền cọc hoàn lại (đ)"
+            hint="Nhập trước khi trừ điện và nợ. Nhập 0 nếu giữ hết cọc."
             money
             required
           />
         ) : (
-          <input
-            type="hidden"
-            name="retain"
-            value={depositChoice === "keep" ? basis.deposit : 0}
+          <input type="hidden" name="depositRefund" value="0" />
+        )}
+        {gaps.length > 0 && (
+          <input type="hidden" name="missingRent" value="yes" />
+        )}
+        {gaps.length > 0 || paid?.rent ? (
+          <TextField
+            key={`rent${endedOn}`}
+            name="rentAmount"
+            label={
+              gaps.length
+                ? "Tiền phòng thu thêm (đ)"
+                : "Tiền phòng hoàn lại (đ)"
+            }
+            hint={
+              gaps.length
+                ? "Nhập 0 nếu miễn toàn bộ."
+                : `Tối đa ${formatMoney(Math.min(paid?.paid ?? 0, paid?.rent ?? 0))}.`
+            }
+            state={cycleState}
+            defaultValue="0"
+            money
+            required
+          />
+        ) : (
+          <input type="hidden" name="rentAmount" value="0" />
+        )}
+        {paid && paid.water > 0 && (
+          <TextField
+            key={`water${endedOn}`}
+            name="waterRefund"
+            label="Tiền nước hoàn lại (đ)"
+            hint={`Tối đa ${formatMoney(Math.min(paid.paid, paid.water))}. Tổng hoàn phòng và nước tối đa ${formatMoney(paid.paid)}.`}
+            state={cycleState}
+            defaultValue="0"
+            money
+            required
+          />
+        )}
+        {!!basis.debt && (
+          <TextField
+            name="debtWaiver"
+            label="Số tiền miễn nợ (đ)"
+            hint={`Khách còn thiếu ${formatMoney(basis.debt)} trên hóa đơn cũ. Nhập 0 để thu đủ.`}
+            state={state}
+            defaultValue="0"
+            money
+            required
           />
         )}
         <label className="flex min-h-11 items-center gap-2 text-sm">
@@ -187,8 +177,8 @@ export function SettleForm({
       </fieldset>
       <TextField
         name="extraRefund"
-        label="Hỗ trợ hoặc hoàn thêm cho khách (đ)"
-        hint="Bạn tự quyết định số tiền, kể cả khi giữ cọc. Không nhập lại tiền phòng đã hoàn ở trên."
+        label="Hỗ trợ thêm cho khách (đ)"
+        hint="Bạn tự quyết định số tiền, kể cả khi giữ cọc. Không nhập lại tiền phòng hoặc nước đã hoàn ở trên."
         state={state}
         defaultValue="0"
         money
@@ -287,7 +277,7 @@ function Preview({
   preview: NonNullable<SettleState["preview"]>;
   contractId: string;
 }) {
-  const { deposit, extraRefund, owed, refund, unbilledRentPeriods } = preview;
+  const { deposit, owed, refund, unbilledRentPeriods } = preview;
   return (
     <section aria-label="Xem trước" className="space-y-3">
       <p className="text-sm">
@@ -360,8 +350,14 @@ function Preview({
         <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 border-t pt-3 tabular-nums">
           <dt>Tiền cọc</dt>
           <dd className="text-right">{formatMoney(deposit)}</dd>
-          <dt>Cộng tiền hoàn thêm</dt>
-          <dd className="text-right">{formatMoney(extraRefund)}</dd>
+          {preview.lines
+            .filter((line) => line.kind === "refund")
+            .map((line) => (
+              <div className="contents" key={line.description}>
+                <dt>{line.description}</dt>
+                <dd className="text-right">{formatMoney(-line.amount)}</dd>
+              </div>
+            ))}
           <dt>Trừ khách phải trả</dt>
           <dd className="text-right">{formatMoney(owed)}</dd>
           <dt className="font-bold text-base sm:text-lg">

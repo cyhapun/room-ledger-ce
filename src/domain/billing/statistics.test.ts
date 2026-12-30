@@ -233,7 +233,7 @@ it("counts a negotiated rent charge and retained deposit once, without waived po
     contractId,
     endedOn: "2027-06-26",
     reading: { currentIndex: 1100 },
-    waterPeriods: ["2027-05"],
+    waterPeriods: ["2027-06"],
     agreement: {
       rent: "charge",
       rentAmount: 150000,
@@ -241,7 +241,7 @@ it("counts a negotiated rent charge and retained deposit once, without waived po
       waiveElectricity: true,
     },
   });
-  expect(await totalIncome()).toBe(2300000);
-  await recordRefund(db, actor, payment(result.id, 700000));
-  expect(await totalIncome()).toBe(2300000);
+  expect(await totalIncome()).toBe(2350000);
+  await recordRefund(db, actor, payment(result.id, 650000));
+  expect(await totalIncome()).toBe(2350000);
 });
