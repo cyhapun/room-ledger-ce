@@ -12,6 +12,7 @@ import { today } from "@/lib/dates";
 import { createVault } from "@/lib/vault";
 import { converse } from "./history";
 import { ledgerContext } from "./ledger";
+import { listBills } from "./tools";
 import { fixture, start, step } from "./workflow";
 
 it("commits standalone readings and the corresponding bill only after confirmed revisions", async () => {
@@ -95,6 +96,33 @@ it("commits standalone readings and the corresponding bill only after confirmed 
     expect(continued.id).toBe(id);
     expect(continued.turns).toHaveLength(5);
     expect(continued.state.draft?.total).toBe(2190000);
+    const chat = await converse(
+      db,
+      vault,
+      owner[0].id,
+      { id, revision: 5, event: { text: "Bạn giúp được gì?" } },
+      async (_, text, recent) => {
+        expect(text).toBe("Bạn giúp được gì?");
+        expect(recent).toEqual([]);
+        return { answer: "Tra cứu hóa đơn." };
+      },
+      true,
+    );
+    expect(chat[0].state.actions).toEqual([]);
+    await expect(send(id, 6, { button: "confirm" })).rejects.toThrow();
+    await converse(
+      db,
+      vault,
+      owner[0].id,
+      { id, revision: 6, event: { text: "Còn gì nữa?" } },
+      async (_, __, recent) => {
+        expect(recent).toEqual([
+          { question: "Bạn giúp được gì?", answer: "Tra cứu hóa đơn." },
+        ]);
+        return { answer: "Ghi điện." };
+      },
+      true,
+    );
     const bill = randomUUID();
     expect(
       (await send(bill, 0, { text: "Tạo hóa đơn P9" }))[0].state.draft?.total,
@@ -140,6 +168,19 @@ it("shows December and January and follows up in the same room", async () => {
       period: "2027-01",
       reading: { currentIndex: 1040 },
     });
+    const open = await listBills(db, { status: "open" });
+    expect(open.rows.map((row) => row.id)).toEqual([jan.id]);
+    expect(open.totalDue).toBe(2190000);
+    await recordPayment(db, actor, payment(jan.id, 100000));
+    const partial = await listBills(db, {
+      status: "partial",
+      period: "2027-01",
+    });
+    expect(partial.totalDue).toBe(2090000);
+    expect((await listBills(db, { status: "open", room: 5 })).rows).toEqual(
+      partial.rows,
+    );
+    expect((await listBills(db, { status: "open", room: 4 })).count).toBe(0);
     const lookup = await ledgerContext(db, 5, "2026-12-31");
     const first = step(
       start,

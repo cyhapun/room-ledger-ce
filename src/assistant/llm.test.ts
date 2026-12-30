@@ -1,154 +1,114 @@
-import { describe, expect, it } from "vitest";
-import { interpretTurn, interpretWithGemini, minimize } from "./llm";
-import { fixture, start, step } from "./workflow";
+import { expect, it, vi } from "vitest";
+import type { Database } from "@/db/client";
+import { agentTurn } from "./llm";
+import { start, step } from "./workflow";
 
-const config = { key: "fake", model: "gemini-3.5-flash-lite" };
-const output =
-  (value: unknown): typeof fetch =>
-  async () =>
-    Response.json({
-      candidates: [
-        {
-          finishReason: "STOP",
-          content: { parts: [{ text: JSON.stringify(value) }] },
-        },
-      ],
-    });
-const prior = step(start, { text: "Tạo hóa đơn phòng 9" }, 1000);
-
-describe("Gemini rehearsal", () => {
-  it("masks private words and numeric spans before sending", () => {
-    const result = minimize("Tui nhầm á, 12333. Khách Nguyễn Ánh 0901234567");
-    expect(result.textForModel).toBe("tui nham a, n1 . _ _ _ n2");
-    expect(result.numbers).toEqual(["12333", "0901234567"]);
+const db = {} as Database;
+const result = (...parts: object[]) =>
+  Response.json({
+    candidates: [{ finishReason: "STOP", content: { role: "model", parts } }],
   });
-  it("uses the current task and revalidates the model's proposed index", async () => {
-    const correction = await interpretWithGemini(
-      prior,
-      "tui nhầm á, 12333",
-      config,
-      output({ intent: "index", n1: "index" }),
-    );
-    const result = step(prior, { text: correction }, 1000);
-    expect(result.status).toBe("falling");
-    expect(result.actions).not.toContain("confirm");
-    const dotted = await interpretWithGemini(
-      prior,
-      "12.548",
-      config,
-      output({ intent: "index", n1: "index" }),
-    );
-    expect(step(prior, { text: dotted }, 1000).status).toBe("meterFormat");
-  });
-  it("rejects invented or unchecked references and actions", async () => {
-    for (const bad of [
-      { intent: "index", n2: "index" },
-      { intent: "confirm" },
-      { intent: "index", n1: "index", confirm: true },
-    ]) {
-      await expect(
-        interpretWithGemini(prior, "12548", config, output(bad)),
-      ).rejects.toThrow();
-    }
-    expect(
-      await interpretWithGemini(
-        prior,
-        "12333 hay 12548",
-        config,
-        output({ intent: "index", n1: "index" }),
-      ),
-    ).toBe("?");
-  });
-  it("keeps the user's confirmation outside the provider response", async () => {
-    const preview = step(prior, { text: "12548" }, 1000);
-    const ack = await interpretWithGemini(
-      preview,
-      "đồng ý",
-      config,
-      output({ intent: "acknowledge" }),
-    );
-    expect(step(preview, { text: ack }, 1000).status).toBe("preview");
-    await expect(
-      interpretWithGemini(
-        prior,
-        "12548",
-        config,
-        async () => new Response(null, { status: 429 }),
-      ),
-    ).rejects.toThrow("Gemini");
-  });
+const call = (name: string, args: object) => ({ functionCall: { name, args } });
+const prior = step(start, { text: "lập hóa đơn phòng 9" }, 1000);
+it("keeps Vietnamese and numbers and sends only four recent exchanges", async () => {
+  const message = "tôi muốn tìm các phòng chưa thanh toán á";
+  const recent = Array.from({ length: 5 }, (_, i) => ({
+    question: `P${i + 1}`,
+    answer: "Tháng 1 á",
+  }));
+  const answer = await agentTurn(
+    db,
+    "fake",
+    start,
+    message,
+    recent,
+    vi.fn(),
+    async (_, init) => {
+      const body = JSON.parse(String(init?.body));
+      const context = JSON.parse(body.contents[0].parts[0].text);
+      expect(context.message).toBe(message);
+      expect(context.recent).toEqual(recent.slice(1));
+      return result({ text: "Bạn muốn xem kỳ nào?" });
+    },
+  );
+  expect(answer).toMatchObject({ answer: "Bạn muốn xem kỳ nào?" });
 });
-
-it("distinguishes quota, permissions and upstream errors", async () => {
-  for (const [status, message] of [
-    [429, "giới hạn lượt gọi"],
-    [403, "chưa truy cập được model"],
-    [503, "lỗi tạm thời"],
-    [400, "không chấp nhận yêu cầu"],
-  ] as const) {
+it("preserves corrections and dotted readings while rejecting made-up values", async () => {
+  for (const index of ["12333", "12.548"]) {
+    const proposal = await agentTurn(
+      db,
+      "fake",
+      prior,
+      `tui nhầm á, ${index}`,
+      [],
+      vi.fn(),
+      async () => result(call("prepare_invoice", { room: 9, index })),
+    );
+    if ("answer" in proposal) throw Error("Expected a proposal");
+    expect(
+      step(prior, { text: index }, 1001, undefined, true, proposal).status,
+    ).toBe(index === "12333" ? "falling" : "meterFormat");
+  }
+  await expect(
+    agentTurn(db, "fake", prior, "12333", [], vi.fn(), async () =>
+      result(call("prepare_invoice", { room: 9, index: "12548" })),
+    ),
+  ).rejects.toThrow();
+});
+it("passes a guidance result and original signature back to Gemini", async () => {
+  const quota = vi.fn();
+  const reply = await agentTurn(
+    db,
+    "fake",
+    start,
+    "tạo hóa đơn",
+    [],
+    quota,
+    async (_, init) => {
+      const body = JSON.parse(String(init?.body));
+      if (body.contents.length === 1)
+        return result({
+          ...call("search_guidance", { topic: "invoice" }),
+          thoughtSignature: "signed",
+        });
+      expect(body.contents[1].parts[0].thoughtSignature).toBe("signed");
+      expect(
+        body.contents[2].parts[0].functionResponse.response.rules.length,
+      ).toBeGreaterThan(0);
+      return result({ text: "Phòng nào?" });
+    },
+  );
+  expect(reply).toMatchObject({ answer: "Phòng nào?" });
+  expect(quota).toHaveBeenCalledTimes(2);
+});
+it("rejects unknown tools, writes, invalid fields and incomplete responses", async () => {
+  for (const part of [
+    call("confirm", {}),
+    call("prepare_invoice", { room: 9, confirm: true }),
+    call("list_invoices", { sql: "x" }),
+    {},
+  ]) {
     await expect(
-      interpretWithGemini(
-        prior,
-        "12548",
-        config,
-        async () => new Response("example private upstream error", { status }),
-      ),
-    ).rejects.toThrow(message);
+      agentTurn(db, "fake", prior, "ok", [], vi.fn(), async () => result(part)),
+    ).rejects.toThrow();
   }
 });
-
-it("understands a short month follow-up without exposing past numbers or names", async () => {
-  const proposal = await interpretTurn(
-    prior,
-    "kì tháng 1 á",
-    config,
-    async (url, init) => {
-      const payload = JSON.parse(String(init?.body));
-      const context = JSON.parse(payload.contents[0].parts[0].text);
-      expect(
-        payload.generationConfig.responseJsonSchema.properties.n1.enum,
-      ).toEqual(["room", "index", "month", "year"]);
-      expect(context.message).toBe("ki thang n1 a");
-      expect(context.recentUserTurns).toEqual(["tao hoa don phong n1 _ _ n2"]);
-      return output({ intent: "followup", n1: "month" })(url, init);
-    },
-    ["Tạo hóa đơn phòng 9 Nguyễn Ánh 0901234567"],
-  );
-  expect(proposal).toMatchObject({ month: "1" });
-  if (typeof proposal === "string") throw Error("Missing followup");
-  const result = step(
-    prior,
-    { text: "kì tháng 1 á" },
-    1002,
-    (room, period) => {
-      expect(room).toBe(9);
-      expect(period).toBe("01");
-      return { ...fixture(9), existing: "open", existingInvoiceId: "january" };
-    },
-    true,
-    proposal,
-  );
-  expect(result.link).toBe("/invoices/january");
-  expect(result.actions).not.toContain("confirm");
-});
-
-it("keeps questions about payment status read-only even when a bill is absent", async () => {
-  const proposal = await interpretTurn(
-    prior,
-    "phòng 8 đóng chưa",
-    config,
-    output({ intent: "lookup", n1: "room" }),
-    [],
-  );
-  if (typeof proposal === "string") throw Error("Missing lookup");
-  const result = step(
-    prior,
-    { text: "phòng 8 đóng chưa" },
-    1001,
-    undefined,
-    true,
-    proposal,
-  );
-  expect(result.message).toContain("Chưa có hóa đơn");
-  expect(result.actions).toEqual([]);
+it("distinguishes upstream failures", async () => {
+  for (const [status, msg] of [
+    [403, "truy cập"],
+    [429, "giới hạn"],
+    [503, "tạm thời"],
+    [400, "chấp nhận"],
+  ] as const)
+    await expect(
+      agentTurn(
+        db,
+        "fake",
+        prior,
+        "ok",
+        [],
+        vi.fn(),
+        async () => new Response(null, { status }),
+      ),
+    ).rejects.toThrow(msg);
 });

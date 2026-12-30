@@ -44,6 +44,7 @@ export const start: State = {
   actions: [],
 };
 export type State = Input & {
+  list?: import("./tools").BillList;
   status:
     | "idle"
     | "meterFormat"

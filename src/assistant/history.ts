@@ -8,6 +8,7 @@ import type { Vault } from "@/lib/vault";
 import { guidanceFor } from "./guidance";
 import { buttons } from "./labels";
 import { confirmLedger, ledgerContext } from "./ledger";
+import type { Answer, Exchange } from "./llm";
 import {
   eventSchema,
   type Proposal,
@@ -27,7 +28,12 @@ export type Thread = {
   revision: number;
   state: State;
   guidance?: ReturnType<typeof guidanceFor>;
-  turns: { sequence: number; question: string; answer: string }[];
+  turns: {
+    agent?: boolean;
+    sequence: number;
+    question: string;
+    answer: string;
+  }[];
 };
 type Row = typeof table.$inferSelect;
 function read(vault: Vault, row: Row): Thread {
@@ -54,13 +60,18 @@ export async function converse(
   interpret?: (
     state: State,
     text: string,
-    recent: string[],
-  ) => Promise<string | Proposal>,
+    recent: Exchange[],
+  ) => Promise<string | Proposal | Answer>,
   ledger = false,
 ): Promise<Thread[]> {
   const command = request.parse(input);
-  let modelText: string | Proposal | undefined;
+  let modelText: string | Proposal | Answer | undefined;
   if (interpret && "event" in command && "text" in command.event) {
+    const [actor] = await db
+      .select({ role: user.role })
+      .from(user)
+      .where(eq(user.id, owner));
+    if (!actor || !hasPermission(actor.role, "records:write")) reject();
     const [row] = await db
       .select()
       .from(table)
@@ -83,7 +94,10 @@ export async function converse(
       modelText = await interpret(
         state,
         command.event.text,
-        previous?.turns.slice(-4).map((turn) => turn.question) ?? [],
+        previous?.turns
+          .filter((turn) => turn.agent)
+          .slice(-4)
+          .map(({ question, answer }) => ({ question, answer })) ?? [],
       );
   }
   return db.transaction(async (tx) => {
@@ -127,12 +141,17 @@ export async function converse(
       throw new RehearsalError(
         "Đã có 20 cuộc trò chuyện. Hãy xóa một cuộc cũ để thử tiếp.",
       );
-    const proposal = typeof modelText === "object" ? modelText : undefined;
+    const proposal =
+      typeof modelText === "object" && !("answer" in modelText)
+        ? modelText
+        : undefined;
     const resolved =
       typeof modelText === "string" ? { text: modelText } : event;
     const now = Date.now();
     let state: State;
-    if (ledger) {
+    if (typeof modelText === "object" && "answer" in modelText) {
+      state = { ...start, message: modelText.answer, list: modelText.list };
+    } else if (ledger) {
       const needed: { room?: number; period?: string } = {};
       // The workflow parses the proposal first. Read context only once it
       // actually reaches a single room and a possible billing period.
@@ -191,7 +210,12 @@ export async function converse(
       state,
       turns: [
         ...(previous?.turns ?? []),
-        { sequence: revision + 1, question, answer: state.message },
+        {
+          agent: !!interpret && ledger,
+          sequence: revision + 1,
+          question,
+          answer: state.message,
+        },
       ],
     };
     const envelope = vault.encrypt(JSON.stringify({ ...thread, owner }));

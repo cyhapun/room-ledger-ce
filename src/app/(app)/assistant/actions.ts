@@ -1,7 +1,7 @@
 "use server";
 import { labAccess } from "@/assistant/access";
 import { converse, RehearsalError } from "@/assistant/history";
-import { GeminiError, interpretTurn } from "@/assistant/llm";
+import { agentTurn, GeminiError } from "@/assistant/llm";
 import { getDatabase } from "@/db/client";
 import { BusinessRuleError } from "@/domain/errors";
 import { requireUser } from "@/lib/auth/session";
@@ -11,7 +11,7 @@ let budget = { window: 0, count: 0 };
 function consumeQuota() {
   const window = Math.floor(Date.now() / 60000);
   if (budget.window !== window) budget = { window, count: 0 };
-  if (budget.count >= 8)
+  if (budget.count >= 14)
     throw new GeminiError(
       "Gemini đang đạt giới hạn thử nghiệm. Hãy thử lại sau một phút.",
     );
@@ -30,21 +30,18 @@ export async function runRehearsal(input: unknown) {
       getVault(),
       actor.id,
       input,
-      enabled
+      enabled && ledger
         ? async (state, text, recent) => {
             const key = process.env.GEMINI_API_KEY;
             if (!key)
               throw new GeminiError("Gemini chưa được cấu hình trên bản thử.");
-            consumeQuota();
-            return interpretTurn(
+            return agentTurn(
+              getDatabase(),
+              key,
               state,
               text,
-              {
-                key,
-                model: "gemini-3.5-flash-lite",
-              },
-              fetch,
-              ledger ? recent : undefined,
+              recent,
+              consumeQuota,
             );
           }
         : undefined,
