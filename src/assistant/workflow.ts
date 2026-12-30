@@ -5,8 +5,9 @@ import {
   type MonthlyDraft,
   type MonthToBill,
 } from "@/domain/billing/draft";
+import { formatPeriod } from "@/domain/billing/period";
 import { BusinessRuleError } from "@/domain/errors";
-import { formatNumber } from "@/lib/format";
+import { formatDate, formatNumber } from "@/lib/format";
 import type { GuidanceReason } from "./guidance";
 import { buttons } from "./labels";
 
@@ -57,6 +58,9 @@ export type State = Input & {
   message: string;
   actions: (keyof typeof buttons)[];
   draft?: MonthlyDraft;
+  period?: string;
+  link?: string;
+  receipt?: { id: string; kind: "invoice" | "meter" };
   reason?: GuidanceReason;
   expires?: number;
   early?: boolean;
@@ -106,7 +110,12 @@ export function interpret(text: string): Input | null {
   };
 }
 
-type Context = {
+export type Context = {
+  contractId?: string;
+  existingInvoiceId?: string;
+  dueOn?: string;
+  problem?: string;
+  outstanding?: number;
   month: MonthToBill;
   existing?: "paid" | "open";
   vacant?: boolean;
@@ -142,7 +151,8 @@ export function step(
   s: State,
   event: Event,
   now: number,
-  lookup: (room: number) => Context = fixture,
+  lookup: (room: number, period?: string) => Context = fixture,
+  ledger = false,
 ): State {
   const stop = (status: State["status"], message: string): State => ({
     status,
@@ -167,6 +177,7 @@ export function step(
     room: s.room,
     index: s.index,
     mode: s.mode,
+    period: s.period,
     early: s.early,
     checked: s.checked,
     expires: s.expires ?? now + 900000,
@@ -182,7 +193,12 @@ export function step(
       s.status === "preview" &&
       ["ok", "dong y", "xac nhan", "co"].includes(text)
     ) {
-      return { ...s, message: "Hãy bấm nút Xác nhận mô phỏng để hoàn tất." };
+      return {
+        ...s,
+        message: ledger
+          ? "Hãy bấm Xác nhận để lưu vào Staging."
+          : "Hãy bấm nút Xác nhận mô phỏng để hoàn tất.",
+      };
     }
     if (s.status === "falling" && /thay|doi cong to/.test(text))
       return {
@@ -191,6 +207,9 @@ export function step(
           "Thay đồng hồ cần chỉ số cuối của đồng hồ cũ và chỉ số đầu của đồng hồ mới. Hãy dùng biểu mẫu lập hóa đơn.",
         ),
         reason: "replacement",
+        link: s.context?.contractId
+          ? `/contracts/${s.context.contractId}/bill?period=${s.context.month.period}`
+          : undefined,
       };
     if (/\b(chuyen khoan|dong tien|thu tien|da thu)\b/.test(text))
       return {
@@ -273,11 +292,14 @@ export function step(
       return {
         ...ask(
           "unclear",
-          "Bạn muốn chọn tháng và năm nào? Bản thử hiện có kỳ tháng 01/2027.",
+          ledger
+            ? "Bạn muốn chọn tháng và năm nào?"
+            : "Bạn muốn chọn tháng và năm nào? Bản thử hiện có kỳ tháng 01/2027.",
         ),
         reason: "ambiguous",
       };
     if (
+      !ledger &&
       requestedPeriod &&
       (Number(requestedPeriod[1]) !== 1 || requestedPeriod[2] !== "2027")
     )
@@ -285,6 +307,12 @@ export function step(
         "unclear",
         "Bản thử hiện chỉ có kỳ tháng 01/2027. Hãy nhập kỳ đó để tiếp tục.",
       );
+    if (ledger && requestedPeriod?.[2]) {
+      const period = `${requestedPeriod[2]}-${requestedPeriod[1].padStart(2, "0")}`;
+      if (s.context && s.context.month.period !== period)
+        return ask("switch", "Hãy mở cuộc trò chuyện mới để chọn kỳ khác.");
+      input.period = period;
+    }
     input.dotted = parsed.dotted;
     if (input.dotted !== undefined) input.index = undefined;
   } else if (button === "invoice" || button === "meter") input.mode = button;
@@ -299,21 +327,28 @@ export function step(
   const room = input.room;
   if (room < 1 || room > 99)
     return stop("blocked", "Chỉ có phòng mẫu từ 1 đến 99.");
-  const context = lookup(room);
+  const context = lookup(room, input.period ?? s.context?.month.period);
   const { month, existing, recorded } = context;
   const block = (reason: string) => ({
     ...stop("blocked", `Phòng ${room} · ${reason}`),
     mode: input.mode,
     room,
+    period: month.period,
   });
   if (s.context && !sameSnapshot(s.context, context))
     return block("Dữ liệu đã thay đổi. Hãy mở lại bản thử.");
   input.context = context;
+  if (context.problem) return block(context.problem);
   if (context.vacant) return block("Phòng trống. Hãy thử phòng khác.");
   if (existing) {
     const status = existing === "paid" ? "đã thanh toán" : "đang chờ thu";
     input.index = undefined;
     input.dotted = undefined;
+    if (button === "view" && context.existingInvoiceId)
+      return {
+        ...block(`Hóa đơn kỳ ${formatPeriod(month.period)} ${status}.`),
+        link: `/invoices/${context.existingInvoiceId}`,
+      };
     if (button === "view")
       return {
         ...block(
@@ -324,7 +359,7 @@ export function step(
       };
     return ask(
       "blocked",
-      `Hóa đơn tháng 01/2027 ${status}. Bạn muốn xem lại không?`,
+      `Hóa đơn tháng ${formatPeriod(month.period)} ${status}. Bạn muốn xem lại không?`,
       "view",
     );
   }
@@ -375,9 +410,18 @@ export function step(
   if (context.early && !input.early && input.mode === "invoice")
     return ask(
       "early",
-      "Kỳ 01/2027 đến hạn ngày 15/01/2027. Bạn muốn thử lập sớm?",
+      context.dueOn
+        ? `Kỳ ${formatPeriod(month.period)} đến hạn ngày ${formatDate(context.dueOn)}. Bạn muốn lập sớm?`
+        : "Kỳ 01/2027 đến hạn ngày 15/01/2027. Bạn muốn thử lập sớm?",
       "early",
     );
+  if (ledger && input.mode === "meter" && recorded !== undefined)
+    return {
+      ...block(
+        `Đã ghi chỉ số ${formatNumber(recorded)} cho kỳ này. Bạn có thể dùng lại khi lập hóa đơn.`,
+      ),
+      link: "/readings",
+    };
   input.index ??= recorded;
   if (month.utilities) {
     if (input.index === undefined)
@@ -417,8 +461,10 @@ export function step(
     ...ask(
       "preview",
       input.mode === "meter"
-        ? "Kiểm tra chỉ số trước khi xác nhận thử."
-        : "Kiểm tra hóa đơn mẫu trước khi xác nhận.",
+        ? "Kiểm tra chỉ số trước khi xác nhận."
+        : ledger
+          ? "Kiểm tra hóa đơn trước khi xác nhận."
+          : "Kiểm tra hóa đơn mẫu trước khi xác nhận.",
       "confirm",
     ),
     context,

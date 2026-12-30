@@ -3,6 +3,7 @@ import { labAccess } from "@/assistant/access";
 import { converse, RehearsalError } from "@/assistant/history";
 import { GeminiError, interpretWithGemini } from "@/assistant/llm";
 import { getDatabase } from "@/db/client";
+import { BusinessRuleError } from "@/domain/errors";
 import { requireUser } from "@/lib/auth/session";
 import { getVault } from "@/lib/vault";
 
@@ -40,6 +41,7 @@ export async function runRehearsal(input: unknown) {
             });
           }
         : undefined,
+      process.env.ASSISTANT_LEDGER === "1",
     );
     return {
       threads,
@@ -47,7 +49,9 @@ export async function runRehearsal(input: unknown) {
   } catch (error) {
     return {
       error:
-        error instanceof RehearsalError || error instanceof GeminiError
+        error instanceof RehearsalError ||
+        error instanceof GeminiError ||
+        error instanceof BusinessRuleError
           ? error.message
           : "Không thể xử lý yêu cầu. Hãy tải lại trang để kiểm tra.",
     };

@@ -3,9 +3,11 @@ import { z } from "zod";
 import type { Database } from "@/db/client";
 import { rehearsals as table, user } from "@/db/schema";
 import { hasPermission } from "@/lib/auth/permissions";
+import { today } from "@/lib/dates";
 import type { Vault } from "@/lib/vault";
 import { guidanceFor } from "./guidance";
 import { buttons } from "./labels";
+import { confirmLedger, ledgerContext } from "./ledger";
 import { eventSchema, type State, start, step } from "./workflow";
 
 const version = { id: z.uuid(), revision: z.int().min(0).max(40) };
@@ -44,6 +46,7 @@ export async function converse(
   owner: string,
   input: unknown,
   interpret?: (state: State, text: string) => Promise<string>,
+  ledger = false,
 ): Promise<Thread[]> {
   const command = request.parse(input);
   let modelText: string | undefined;
@@ -108,16 +111,61 @@ export async function converse(
       throw new RehearsalError(
         "Đã có 20 cuộc trò chuyện. Hãy xóa một cuộc cũ để thử tiếp.",
       );
-    const state = step(
-      prior,
-      modelText === undefined ? event : { text: modelText },
-      Date.now(),
-    );
+    const resolved = modelText === undefined ? event : { text: modelText };
+    const now = Date.now();
+    let state: State;
+    if (ledger) {
+      const needed: { room?: number; period?: string } = {};
+      // The workflow parses the proposal first. Read context only once it
+      // actually reaches a single room and a possible billing period.
+      state = step(
+        prior,
+        resolved,
+        now,
+        (room, period) => {
+          needed.room = room;
+          needed.period = period;
+          return {
+            month: {
+              period: period ?? "",
+              rent: 0,
+              waterFee: 0,
+              utilities: null,
+            },
+            vacant: true,
+          };
+        },
+        true,
+      );
+      if (needed.room !== undefined) {
+        const context = await ledgerContext(
+          tx,
+          needed.room,
+          today(),
+          needed.period,
+        );
+        state = step(prior, resolved, now, () => context, true);
+      }
+      if (
+        "button" in event &&
+        event.button === "confirm" &&
+        state.status === "complete"
+      ) {
+        state = await confirmLedger(tx, owner, prior);
+      }
+    } else {
+      state = step(prior, resolved, now);
+    }
     if (revision >= 39 && state.actions.length)
       throw new RehearsalError(
         "Cuộc trò chuyện đã dài. Hãy bắt đầu lượt thử mới.",
       );
-    const question = "text" in event ? event.text : buttons[event.button];
+    const question =
+      "text" in event
+        ? event.text
+        : ledger && event.button === "confirm"
+          ? "Xác nhận ghi vào Staging"
+          : buttons[event.button];
     const thread = {
       id,
       revision: revision + 1,

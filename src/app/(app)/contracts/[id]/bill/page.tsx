@@ -5,7 +5,12 @@ import { LinkButton } from "@/components/link-button";
 import { PageHeader } from "@/components/page-header";
 import { Card, CardContent } from "@/components/ui/card";
 import { getDatabase } from "@/db/client";
-import { billableMonths, describeMonth } from "@/domain/billing/invoices";
+import {
+  billableMonths,
+  describeMonth,
+  firstManagedPeriod,
+  monthlyRecordedReading,
+} from "@/domain/billing/invoices";
 import { formatPeriod, periodOf } from "@/domain/billing/period";
 import { contractInvoices } from "@/domain/billing/queries";
 import { MissingRateError } from "@/domain/billing/settlement-utilities";
@@ -59,6 +64,8 @@ export default async function BillPage({
     },
   );
 
+  const recorded = await monthlyRecordedReading(db, contract.id, period);
+
   return (
     <div className="mx-auto max-w-2xl space-y-5">
       <PageHeader
@@ -111,6 +118,7 @@ export default async function BillPage({
               key={period}
               action={billContract.bind(null, id, month)}
               month={month}
+              recordedIndex={recorded?.currentIndex}
               cancelHref={`/contracts/${id}`}
             />
           )}

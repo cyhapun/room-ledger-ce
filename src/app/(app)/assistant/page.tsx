@@ -11,6 +11,7 @@ export default async function AssistantPage() {
     <Lab
       initial={result.threads}
       gemini={process.env.ASSISTANT_GEMINI === "1"}
+      ledger={process.env.ASSISTANT_LEDGER === "1"}
     />
   ) : (
     <p role="alert">{result.error}</p>

@@ -11,11 +11,13 @@ import {
   X,
   Zap,
 } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { Thread } from "@/assistant/history";
 import { buttons } from "@/assistant/labels";
 import { Logo } from "@/components/logo";
 import { Button } from "@/components/ui/button";
+import { formatPeriod } from "@/domain/billing/period";
 import { formatMoney, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { runRehearsal } from "./actions";
@@ -55,7 +57,10 @@ function Preview({ state }: { state: Thread["state"] }) {
     return null;
   return (
     <div className="max-w-xl space-y-2 rounded-2xl border bg-card px-4 py-3 text-sm tabular-nums">
-      <p className="font-semibold">Phòng {state.room} · 01/2027</p>
+      <p className="font-semibold">
+        Phòng {state.room} ·{" "}
+        {formatPeriod(state.context?.month.period ?? state.period ?? "2027-01")}
+      </p>
       {draft?.reading ? (
         <p className="text-muted-foreground">
           Điện {formatNumber(draft.reading.previousIndex)} →{" "}
@@ -86,9 +91,11 @@ function Preview({ state }: { state: Thread["state"] }) {
 export function Lab({
   initial,
   gemini,
+  ledger,
 }: {
   initial: Thread[];
   gemini: boolean;
+  ledger: boolean;
 }) {
   const [threads, setThreads] = useState(initial);
   const [selected, select] = useState<string | undefined>(initial[0]?.id);
@@ -106,6 +113,12 @@ export function Lab({
   const state = current?.state;
   const finished = state?.actions.length === 0;
   const busy = pending !== undefined;
+  const label = (key: keyof typeof buttons) =>
+    ledger && key === "confirm"
+      ? "Xác nhận ghi vào Staging"
+      : ledger && key === "view"
+        ? "Xem hóa đơn"
+        : buttons[key];
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: scroll after a thread changes or a request adds a provisional turn
   useEffect(() => {
@@ -129,7 +142,7 @@ export function Lab({
     const message = event
       ? "text" in event
         ? event.text
-        : buttons[event.button]
+        : label(event.button)
       : undefined;
     if (event && "text" in event) edit(event.text);
     notify("");
@@ -286,7 +299,9 @@ export function Lab({
                     Hôm nay bạn cần làm gì?
                   </h2>
                   <p className="text-muted-foreground text-sm">
-                    Thử ghi điện và lập hóa đơn bằng dữ liệu mẫu.
+                    {ledger
+                      ? "Ghi điện và lập hóa đơn cho các phòng mẫu trên Staging."
+                      : "Thử ghi điện và lập hóa đơn bằng dữ liệu mẫu."}
                   </p>
                 </div>
                 <div className="grid gap-2 sm:grid-cols-3">
@@ -328,7 +343,11 @@ export function Lab({
                                 finished && "bg-muted-foreground",
                               )}
                             />
-                            <span>{statuses[state.status]}</span>
+                            <span>
+                              {state.receipt
+                                ? "Đã ghi vào Staging"
+                                : statuses[state.status]}
+                            </span>
                             {current.guidance && (
                               <ChevronDown
                                 aria-hidden
@@ -351,6 +370,27 @@ export function Lab({
                           )}
                         </details>
                         <Preview state={state} />
+                        {state.status === "preview" &&
+                          state.mode === "invoice" &&
+                          !!state.context?.outstanding && (
+                            <p className="text-muted-foreground text-sm">
+                              Công nợ hóa đơn trước{" "}
+                              {formatMoney(state.context.outstanding)} · theo
+                              dõi riêng
+                            </p>
+                          )}
+                        {state.link && (
+                          <Link
+                            href={state.link}
+                            className="inline-block rounded-lg px-2 py-1 font-medium text-primary underline-offset-4 hover:underline"
+                          >
+                            {state.link.startsWith("/invoices/")
+                              ? "Mở hóa đơn"
+                              : state.link === "/readings"
+                                ? "Mở lịch sử điện"
+                                : "Mở biểu mẫu lập hóa đơn"}
+                          </Link>
+                        )}
                         {!removing && state.actions.length > 0 && (
                           <div className="flex flex-wrap gap-2">
                             {state.actions.map((key) => (
@@ -370,7 +410,7 @@ export function Lab({
                                 }
                                 onClick={() => void send({ button: key })}
                               >
-                                {buttons[key]}
+                                {label(key)}
                               </Button>
                             ))}
                           </div>
@@ -470,7 +510,9 @@ export function Lab({
               </Button>
             </form>
             <p className="text-center text-muted-foreground text-xs">
-              Mô phỏng tháng 01/2027 · Không ghi vào sổ trọ
+              {ledger
+                ? "Staging · Ghi vào sổ dữ liệu mẫu khi xác nhận"
+                : "Mô phỏng tháng 01/2027 · Không ghi vào sổ trọ"}
             </p>
           </div>
         </footer>
