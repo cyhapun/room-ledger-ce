@@ -49,6 +49,22 @@ export async function checkScreens(
   const page = await context.newPage();
   page.setDefaultTimeout(6500);
   const { field, button, see, go, login } = controls(page);
+  await go("/backup");
+  await see("Sao lưu dữ liệu nhà trọ lên Google Drive");
+  for (const path of ["/backup", "/privacy"]) {
+    assert.equal(new URL(page.url()).pathname, path);
+    assert.equal(await page.locator("script, form").count(), 0);
+    assert(
+      await page.evaluate(
+        () =>
+          document.documentElement.scrollWidth <= innerWidth &&
+          Array.from(document.images).every((image) => image.naturalWidth > 0),
+      ),
+    );
+    const destination = path === "/backup" ? "/privacy" : "/backup";
+    await page.locator(`nav a[href="${destination}"]`).first().click();
+    await page.waitForURL(new URL(destination, baseURL).href);
+  }
   const room = String(width);
   const signer = `Khách Thử ${width}`;
   const period = addMonths(periodOf(today()), -1);

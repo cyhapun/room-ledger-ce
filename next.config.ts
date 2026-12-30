@@ -2,6 +2,12 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  async rewrites() {
+    return [
+      { source: "/backup", destination: "/backup.html" },
+      { source: "/privacy", destination: "/privacy.html" },
+    ];
+  },
   async headers() {
     return [
       {

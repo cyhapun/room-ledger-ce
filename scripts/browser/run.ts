@@ -75,6 +75,48 @@ async function run() {
     const probe = await fetch(`${baseURL}/login`);
     if (!probe.ok) throw new Error("Sign-in page failed");
 
+    for (const path of [
+      "/",
+      "/accounts",
+      "/rooms",
+      "/tenants",
+      "/contracts",
+      "/invoices",
+      "/readings",
+      "/prices",
+      "/security",
+      "/contracts/test/settle",
+      "/invoices/test",
+    ]) {
+      const response = await fetch(baseURL + path, { redirect: "manual" });
+      if (
+        response.status !== 307 ||
+        response.headers.get("location") !== "/login"
+      )
+        throw new Error(
+          `Expected login redirect for ${path}, received ${response.status}`,
+        );
+    }
+    for (const path of [
+      "/contracts/test/photos/test",
+      "/invoices/test/image",
+    ]) {
+      const response = await fetch(baseURL + path, { redirect: "manual" });
+      if (response.status !== 401)
+        throw new Error(`Expected private image at ${path}`);
+    }
+    const activity = await fetch(`${baseURL}/api/activity`, {
+      method: "POST",
+      headers: { origin: baseURL, "x-room-activity": "1" },
+    });
+    if (activity.status !== 401 && activity.status !== 403)
+      throw new Error(`Expected private activity endpoint: ${activity.status}`);
+    const registration = await fetch(`${baseURL}/api/auth/sign-up/email`, {
+      method: "POST",
+    });
+    if (registration.status !== 404)
+      throw new Error("Unexpected registration endpoint");
+
     const browser = await chromium.launch({ channel: "chrome" });
     try {
       for (const width of [375, 1280]) {
