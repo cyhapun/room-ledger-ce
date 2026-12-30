@@ -12,7 +12,7 @@ export async function POST(request: Request) {
   )
     return new Response(null, { status: 403 });
   const actor = await getCurrentUser();
-  if (!actor) return new Response(null, { status: 401 });
+  if (!actor || actor.guest) return new Response(null, { status: 401 });
   await recordActivity(
     getDatabase(),
     actor,

@@ -38,13 +38,14 @@ export default async function AppLayout({
             <RoleIcon aria-hidden /> {roleLabel}
           </Badge>
           <UserMenu
+            guest={user.guest}
             userName={user.name}
             roleLabel={roleLabel}
             theme={await readTheme()}
           />
         </div>
       </header>
-      <SessionActivity />
+      {!user.guest && <SessionActivity />}
       <SideNav groups={groups} />
       <main className="mx-auto max-w-400 space-y-5 p-4 pb-12 md:pr-6 md:pl-26 md:py-6 print:p-0">
         {children}

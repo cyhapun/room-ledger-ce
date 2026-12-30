@@ -83,6 +83,23 @@ export async function checkScreens(
     assert.deepEqual(errors, []);
     console.log(width, label);
   };
+  await go("/login");
+  await button("Trải nghiệm ngay").click();
+  await page.waitForURL("**/");
+  await see("Kỳ hạn tháng này");
+  await go("/rooms/new");
+  assert.equal(new URL(page.url()).pathname, "/rooms");
+  for (const path of ["/accounts", "/security"]) {
+    await go(path);
+    assert.equal(new URL(page.url()).pathname, "/");
+  }
+  await button("Tài khoản Khách trải nghiệm").click();
+  assert.equal(await page.getByText("Bảo mật và thiết bị").count(), 0);
+  await page.getByRole("menuitem", { name: "Đăng xuất" }).click();
+  await page.waitForURL("**/login");
+  await go("/invoices");
+  assert.equal(new URL(page.url()).pathname, "/login");
+  await check("Read-only demo, account isolation and exit");
   await login("owner", password);
   await see("Thử nghiệm · Dữ liệu giả");
   if (phone) {

@@ -1,8 +1,9 @@
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getDatabase } from "@/db/client";
 import { getEnv } from "@/lib/env";
 import { type Auth, createAuth } from "./auth";
+import { DEMO_COOKIE, demoEnabled, demoSessions } from "./demo";
 import { hasPermission, type Permission, type Role } from "./permissions";
 
 let auth: Auth | undefined;
@@ -23,6 +24,7 @@ export type CurrentUser = {
   id: string;
   name: string;
   role: Role;
+  guest?: boolean;
 };
 
 export async function getCurrentUser(): Promise<CurrentUser | null> {
@@ -30,7 +32,19 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
   const requestHeaders = await headers();
   const session = await getAuth().api.getSession({ headers: requestHeaders });
   if (!session) {
-    return null;
+    if (!demoEnabled(requestHeaders.get("host"))) return null;
+    const token = (await cookies()).get(DEMO_COOKIE)?.value;
+    const sessionId =
+      token && demoSessions(getEnv().BETTER_AUTH_SECRET).read(token);
+    return sessionId
+      ? {
+          id: "demo-guest",
+          sessionId,
+          name: "Khách trải nghiệm",
+          role: "user",
+          guest: true,
+        }
+      : null;
   }
   const { id, name, role } = session.user;
   return { sessionId: session.session.id, id, name, role: role as Role };
