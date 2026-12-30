@@ -3,7 +3,9 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { Database } from "@/db/client";
 import { contracts, meterReadings } from "@/db/schema";
 import { createTestDatabase } from "@/db/testing";
+import { recordAudit } from "@/domain/audit/log";
 import { issueMonthlyInvoice, voidInvoice } from "./invoices";
+import { meterHistory } from "./meter-history";
 import { recordPayment, recordRefund, reversePayment } from "./payments";
 import { settleContract } from "./settlement";
 import {
@@ -244,4 +246,33 @@ it("counts a negotiated rent charge and retained deposit once, without waived po
   expect(await totalIncome()).toBe(2350000);
   await recordRefund(db, actor, payment(result.id, 650000));
   expect(await totalIncome()).toBe(2350000);
+});
+
+it("keeps vacancy consumption out of both leases in a same-month handover", async () => {
+  const lease = await addContract(db);
+  await issue(lease.id, "2027-05");
+  await issue(lease.id, "2027-06", 1100);
+  await settleContract(db, actor, {
+    contractId: lease.id,
+    endedOn: "2027-06-23",
+    reading: { currentIndex: 1130 },
+  });
+  const next = await addContract(db, {
+    roomId: lease.roomId,
+    startDate: "2027-06-25",
+    startMeterIndex: 1135,
+  });
+  await recordAudit(db, actor, "contract.created", next.id, {
+    handover: { previousIndex: 1130, reason: "Điện phòng trống" },
+  });
+  await issue(next.id, "2027-06");
+  await issue(next.id, "2027-07", 1215);
+  expect(
+    (await meterHistory(db, "2027-06")).map((r) => [r.event, r.usage, r.note]),
+  ).toEqual([
+    ["Nhận phòng", null, "Chủ trọ chịu 5 kWh khi phòng trống"],
+    ["Trả phòng", 30, undefined],
+    ["Định kỳ", 100, undefined],
+  ]);
+  expect((await listReadings(db, "2027-07"))[0].usage).toBe(80);
 });

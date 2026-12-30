@@ -32,7 +32,13 @@ export type UtilityBasis = {
   firstKnown: string;
   billed: string[];
   debt?: number;
-  collected?: { period: string; rent: number; water: number; paid: number }[];
+  collected?: {
+    period: string;
+    rent: number;
+    water: number;
+    total: number;
+    paid: number;
+  }[];
   lastReading: string | null;
   previousIndex: number;
   rates: Rate[];

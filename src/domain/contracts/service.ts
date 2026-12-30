@@ -422,7 +422,14 @@ async function checkHandover(
       desc(meterReadings.createdAt),
     )
     .limit(1);
-  if (!previous || previous.currentIndex === input.startMeterIndex) return;
+  if (!previous || previous.currentIndex === input.startMeterIndex) return null;
+  if (
+    reason === "Điện phòng trống" &&
+    input.startMeterIndex < previous.currentIndex
+  )
+    throw new BusinessRuleError(
+      "Chỉ số nhận phòng thấp hơn chỉ số trả phòng. Hãy kiểm tra lại hoặc chọn thay công tơ.",
+    );
   if (!reason)
     throw new BusinessRuleError(
       `Chỉ số trước là ${previous.currentIndex}. Hãy kiểm tra số bàn giao và chọn lý do chênh lệch.`,

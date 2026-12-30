@@ -40,16 +40,17 @@ import { assertUsageConfirmed, readingSchema, usualUsage } from "./reading";
 
 export const monthlyInvoiceSchema = z.object({
   contractId: z.uuid(),
-  /** The month of the rent. Utilities are those of the month before. */
+  /** The month of the rent. Electricity is billed in arrears. */
   period: z.string().regex(PERIOD_PATTERN),
   /** Left out for the first month only: nothing has been used yet. */
   reading: readingSchema.optional(),
+  note: z.string().trim().max(1000).optional(),
   confirmedUsage: z.int().nonnegative().optional(),
 });
 
 type Contract = typeof contracts.$inferSelect;
 
-/** Bills a month of rent and the utilities used in the month before. */
+/** Bills rent and water in advance and electricity in arrears. */
 export async function issueMonthlyInvoice(
   db: Database,
   actor: Actor,
@@ -63,6 +64,7 @@ export async function issueMonthlyInvoice(
     return saveInvoice(tx, actor, {
       contract,
       period: request.period,
+      note: request.note || undefined,
       kind: "monthly",
       ...(await prepareMonthlyInvoice(tx, contract, request, expectedMonth)),
     });

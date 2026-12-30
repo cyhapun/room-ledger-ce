@@ -738,3 +738,27 @@ it("caps split refunds at actual receipts and offsets only the remaining debt", 
   await voidInvoice(db, actor, { invoiceId: result.id, reason: "Nhầm" });
   expect((await getInvoice(db, invoice.id)).due).toBe(1050000);
 });
+
+it("records itemized charges and allowances with the paid period at checkout", async () => {
+  const { contractId } = await addPaidContract();
+  const { id } = await settleContract(db, actor, {
+    ...leave(contractId),
+    charges: [{ description: "Khóa", amount: 50000 }],
+    allowances: [
+      { description: "Vận chuyển", amount: 30000 },
+      { description: "Sửa cửa", amount: 10000 },
+    ],
+  });
+  const invoice = await findInvoice(db, id);
+  expect(invoice?.due).toBe(-640000);
+  expect(invoice?.checkout?.collected).toMatchObject({
+    paid: 2050000,
+    rent: 2000000,
+    water: 50000,
+  });
+  expect(
+    invoice?.lines
+      .filter((line) => line.kind === "refund")
+      .map((line) => line.amount),
+  ).toEqual([-30000, -10000]);
+});

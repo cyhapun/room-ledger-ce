@@ -53,6 +53,15 @@ export const settlementSchema = z.object({
     .default([]),
   /** Returned on top of the deposit, such as unused rent. */
   extraRefund: amount.default(0),
+  allowances: z
+    .array(
+      z.object({
+        description: z.string().trim().min(1).max(200),
+        amount: amount.positive(),
+      }),
+    )
+    .max(10)
+    .default([]),
   note: z.string().trim().max(1000).optional(),
 });
 
@@ -101,6 +110,7 @@ export async function utilityBasis(
       .filter((bill) => !bill.needsReview && bill.paid > 0)
       .map((bill) => ({
         period: bill.period,
+        total: bill.total,
         paid: Math.min(bill.paid, Math.max(0, bill.total)),
         rent: invoiceTotal(bill.lines.filter((l) => l.kind === "rent")),
         water: invoiceTotal(bill.lines.filter((l) => l.kind === "water")),
@@ -162,7 +172,17 @@ async function prepareSettlement(
       ? { usage, usual: usual * electricityPeriods.length }
       : undefined;
   const lines = settlementLines({
-    utilities: [...utilities, ...adjustments],
+    utilities: [
+      ...utilities,
+      ...adjustments,
+      ...input.allowances.map(({ description, amount }) => ({
+        kind: "refund" as const,
+        description,
+        quantity: 1,
+        unitPrice: -amount,
+        amount: -amount,
+      })),
+    ],
     charges: input.charges,
     debts: debts.map(({ period, due }) => ({ period, amount: due })),
     extraRefund: input.extraRefund,
@@ -172,6 +192,7 @@ async function prepareSettlement(
   const cycleStart = dueDate(contract.startDate, cycle);
   return {
     cycleStart,
+    collected: collected ?? null,
     stayDays: daysBetween(cycleStart, input.endedOn) + 1,
     reading,
     lines,
@@ -260,6 +281,7 @@ export async function settleContract(
       .where(eq(contracts.id, contractId));
     await recordAudit(tx, actor, "contract.settled", contractId, {
       invoiceId: invoice.id,
+      collected: settlement.collected,
       endedOn,
       deposit: settlement.deposit,
       uncollectedDeposit: settlement.uncollectedDeposit,

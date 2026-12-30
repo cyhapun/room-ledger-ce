@@ -1,7 +1,7 @@
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "@/db/client";
-import { contracts, invoices, meterReadings } from "@/db/schema";
+import { auditLog, contracts, invoices, meterReadings } from "@/db/schema";
 import {
   type ContractSummary,
   listContracts,
@@ -12,6 +12,44 @@ import { type PaymentStatus, paymentStatus } from "./payment-status";
 import { hasSettlement } from "./payments";
 import { dueDate, periodOf } from "./period";
 import { loadInvoices, outstandingDebt } from "./queries";
+
+const checkoutSchema = z.object({
+  endedOn: z.string(),
+  deposit: z.number(),
+  agreement: z.object({ retain: z.number() }).nullish(),
+  collected: z
+    .object({
+      period: z.string(),
+      paid: z.number(),
+      total: z.number().optional(),
+      rent: z.number(),
+      water: z.number(),
+    })
+    .nullish(),
+});
+
+async function checkoutDetails(
+  db: Database,
+  contractId: string,
+  invoiceId: string,
+) {
+  const events = await db
+    .select({ details: auditLog.details })
+    .from(auditLog)
+    .where(
+      and(
+        eq(auditLog.entityId, contractId),
+        eq(auditLog.action, "contract.settled"),
+      ),
+    );
+  for (const { details } of events) {
+    if (
+      z.object({ invoiceId: z.literal(invoiceId) }).safeParse(details).success
+    ) {
+      return checkoutSchema.safeParse(details).data;
+    }
+  }
+}
 
 /** One invoice with its contract and the other invoices still unpaid. */
 export async function findInvoice(db: Database, id: string) {
@@ -33,6 +71,20 @@ export async function findInvoice(db: Database, id: string) {
         .where(eq(meterReadings.id, invoice.readingId))
     : [];
   const debt = await outstandingDebt(db, invoice.contractId, invoice.id);
+  const [correction] =
+    invoice.kind === "monthly"
+      ? await db
+          .select({ previous: auditLog.entityId })
+          .from(auditLog)
+          .where(
+            and(
+              eq(auditLog.action, "invoice.corrected"),
+              sql`${auditLog.details}->>'replacedBy' = ${id}`,
+            ),
+          )
+          .limit(1)
+      : [];
+
   const settled =
     Boolean(contract.endedOn) &&
     invoice.kind === "monthly" &&
@@ -42,6 +94,11 @@ export async function findInvoice(db: Database, id: string) {
     ...invoice,
     contract,
     reading,
+    checkout:
+      invoice.kind === "settlement"
+        ? await checkoutDetails(db, contract.id, id)
+        : undefined,
+    previousInvoiceId: correction?.previous,
     otherDebt: debt.total,
     otherRefunds: debt.refunds,
     settled,
