@@ -1,0 +1,55 @@
+"use server";
+import { labAccess } from "@/assistant/access";
+import { converse, RehearsalError } from "@/assistant/history";
+import { GeminiError, interpretWithGemini } from "@/assistant/llm";
+import { getDatabase } from "@/db/client";
+import { requireUser } from "@/lib/auth/session";
+import { getVault } from "@/lib/vault";
+
+let budget = { window: 0, count: 0 };
+function consumeQuota() {
+  const window = Math.floor(Date.now() / 60000);
+  if (budget.window !== window) budget = { window, count: 0 };
+  if (budget.count >= 8)
+    throw new GeminiError(
+      "Gemini đang đạt giới hạn thử nghiệm. Hãy thử lại sau một phút.",
+    );
+  budget.count++;
+}
+
+export async function runRehearsal(input: unknown) {
+  const actor = await requireUser();
+  if (!(await labAccess(actor)))
+    return { error: "Bạn không có quyền thử trợ lý." };
+  try {
+    const enabled = process.env.ASSISTANT_GEMINI === "1";
+    const threads = await converse(
+      getDatabase(),
+      getVault(),
+      actor.id,
+      input,
+      enabled
+        ? async (state, text) => {
+            const key = process.env.GEMINI_API_KEY;
+            if (!key)
+              throw new GeminiError("Gemini chưa được cấu hình trên bản thử.");
+            consumeQuota();
+            return interpretWithGemini(state, text, {
+              key,
+              model: "gemini-3.5-flash-lite",
+            });
+          }
+        : undefined,
+    );
+    return {
+      threads,
+    };
+  } catch (error) {
+    return {
+      error:
+        error instanceof RehearsalError || error instanceof GeminiError
+          ? error.message
+          : "Không thể xử lý yêu cầu. Hãy tải lại trang để kiểm tra.",
+    };
+  }
+}

@@ -6,6 +6,7 @@ import {
   DoorOpen,
   FileSignature,
   Menu,
+  MessagesSquare,
   ReceiptText,
   ShieldUser,
   Tag,
@@ -28,6 +29,7 @@ const ICONS = {
   invoices: ReceiptText,
   prices: Tag,
   accounts: ShieldUser,
+  assistant: MessagesSquare,
 };
 export type NavIcon = keyof typeof ICONS;
 
