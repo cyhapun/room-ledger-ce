@@ -83,7 +83,13 @@ function Preview({ state }: { state: Thread["state"] }) {
   );
 }
 
-export function Lab({ initial }: { initial: Thread[] }) {
+export function Lab({
+  initial,
+  gemini,
+}: {
+  initial: Thread[];
+  gemini: boolean;
+}) {
   const [threads, setThreads] = useState(initial);
   const [selected, select] = useState<string | undefined>(initial[0]?.id);
   const [text, edit] = useState("");
@@ -127,7 +133,11 @@ export function Lab({ initial }: { initial: Thread[] }) {
       : undefined;
     notify("");
     setPending({
-      caption: event ? "Đang kiểm tra yêu cầu…" : "Đang xóa cuộc trò chuyện…",
+      caption: event
+        ? gemini && "text" in event
+          ? "Gemini đang đọc yêu cầu…"
+          : "Đang kiểm tra yêu cầu…"
+        : "Đang xóa cuộc trò chuyện…",
       message,
     });
     try {
@@ -229,7 +239,9 @@ export function Lab({ initial }: { initial: Thread[] }) {
           <div className="min-w-0 flex-1">
             <h1 className="truncate font-semibold">Trợ lý Room Ledger</h1>
             <p className="truncate text-muted-foreground text-xs">
-              Thử nghiệm · Dữ liệu mẫu
+              {gemini
+                ? "Gemini 3.5 Flash-Lite · Dữ liệu mẫu"
+                : "Thử nghiệm · Dữ liệu mẫu"}
             </p>
           </div>
           {current && (

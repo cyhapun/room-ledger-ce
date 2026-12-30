@@ -43,8 +43,32 @@ export async function converse(
   vault: Vault,
   owner: string,
   input: unknown,
+  interpret?: (state: State, text: string) => Promise<string>,
 ): Promise<Thread[]> {
   const command = request.parse(input);
+  let modelText: string | undefined;
+  if (interpret && "event" in command && "text" in command.event) {
+    const [row] = await db
+      .select()
+      .from(table)
+      .where(
+        and(
+          eq(table.id, command.id),
+          eq(table.owner, owner),
+          sql`${table.createdAt} > now()-interval '720 hours'`,
+        ),
+      );
+    const previous = row && read(vault, row);
+    if (
+      (previous?.revision ?? 0) !== command.revision ||
+      (previous && !previous.state.actions.length)
+    )
+      reject();
+    const state = previous?.state ?? start;
+    // Expiry is decided by the workflow even if the provider is unavailable.
+    if (state.expires === undefined || state.expires > Date.now())
+      modelText = await interpret(state, command.event.text);
+  }
   return db.transaction(async (tx) => {
     const [actor] = await tx
       .select({ role: user.role })
@@ -84,7 +108,11 @@ export async function converse(
       throw new RehearsalError(
         "Đã có 20 cuộc trò chuyện. Hãy xóa một cuộc cũ để thử tiếp.",
       );
-    const state = step(prior, event, Date.now());
+    const state = step(
+      prior,
+      modelText === undefined ? event : { text: modelText },
+      Date.now(),
+    );
     if (revision >= 39 && state.actions.length)
       throw new RehearsalError(
         "Cuộc trò chuyện đã dài. Hãy bắt đầu lượt thử mới.",

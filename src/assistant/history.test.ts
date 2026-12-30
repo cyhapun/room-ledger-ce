@@ -31,7 +31,26 @@ it("isolates threads, expires history and consumes the reviewed revision once", 
   expect(await call({ list: true }, "b")).toHaveLength(0);
   const next = { id, revision: 1, event: { text: "12548" } };
   await expect(call(next, "b")).rejects.toThrow();
-  await call(next);
+  let triedModel = false;
+  await expect(
+    converse(db, vault, "a", next, async () => {
+      triedModel = true;
+      throw Error("Provider unavailable");
+    }),
+  ).rejects.toThrow("Provider unavailable");
+  expect(triedModel).toBe(true);
+  expect((await call({ list: true }))[0].revision).toBe(1);
+  const modelTurn = await converse(
+    db,
+    vault,
+    "a",
+    { ...next, event: { text: "chỉ số mới là 12548" } },
+    async (_state, text) => {
+      expect(text).toBe("chỉ số mới là 12548");
+      return "12548";
+    },
+  );
+  expect(modelTurn[0].turns.at(-1)?.question).toBe("chỉ số mới là 12548");
   const rows = await db.select().from(rehearsals);
   expect(rows[0].envelope).not.toContain("12548");
   await expect(call(next)).rejects.toThrow();
