@@ -7,6 +7,7 @@ import {
 } from "@/domain/billing/draft";
 import { BusinessRuleError } from "@/domain/errors";
 import { formatNumber } from "@/lib/format";
+import { buttons } from "./labels";
 
 function sameSnapshot(a: unknown, b: unknown) {
   // Compare the persisted representation. Optional undefined fields disappear in JSON.
@@ -15,14 +16,7 @@ function sameSnapshot(a: unknown, b: unknown) {
     JSON.parse(JSON.stringify(b)),
   );
 }
-export const buttons = {
-  invoice: "Ghi điện và lập hóa đơn",
-  meter: "Chỉ ghi điện",
-  early: "Tiếp tục lập sớm",
-  review: "Đã kiểm tra chỉ số",
-  confirm: "Xác nhận mô phỏng",
-  cancel: "Hủy tác vụ",
-};
+
 export const eventSchema = z.union([
   z.strictObject({ text: z.string().trim().min(1).max(180) }),
   z.strictObject({ button: z.enum(buttonsKeys()) }),

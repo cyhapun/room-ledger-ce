@@ -89,7 +89,7 @@ export async function checkScreens(
   await see("Kỳ hạn tháng này");
   await go("/rooms/new");
   assert.equal(new URL(page.url()).pathname, "/rooms");
-  for (const path of ["/accounts", "/security"]) {
+  for (const path of ["/accounts", "/security", "/assistant"]) {
     await go(path);
     assert.equal(new URL(page.url()).pathname, "/");
   }
@@ -107,6 +107,21 @@ export async function checkScreens(
     await button("Đóng menu").click();
   }
   await check("Sign in and navigation");
+  await go("/assistant");
+  await button("Tạo hóa đơn phòng 9").click();
+  await see("Chỉ số trước là 12.450");
+  await field("message").fill("12548");
+  await button("Gửi").click();
+  await see("2.373.600 đ");
+  await check("Assistant preview");
+  await page.reload();
+  await see("2.373.600 đ");
+  await button("Xác nhận mô phỏng").click();
+  await see("Đã xác nhận mô phỏng");
+  await button("Xóa hội thoại").click();
+  await button("Xóa cuộc trò chuyện này").click();
+  await button("Tạo hóa đơn phòng 9").waitFor();
+  await check("Isolated assistant rehearsal");
   await go("/security");
   await see("Phiên hiện tại");
   await see("Hoạt động gần nhất lúc");

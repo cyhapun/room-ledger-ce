@@ -10,15 +10,13 @@ it("isolates threads, expires history and consumes the reviewed revision once", 
   const db = await createTestDatabase();
   const vault = createVault(randomBytes(32).toString("base64"));
   for (const id of ["a", "b", "reader"])
-    await db
-      .insert(user)
-      .values({
-        id,
-        username: id,
-        name: id,
-        email: `${id}@example.invalid`,
-        role: id === "reader" ? "user" : "admin",
-      });
+    await db.insert(user).values({
+      id,
+      username: id,
+      name: id,
+      email: `${id}@example.invalid`,
+      role: id === "reader" ? "user" : "admin",
+    });
   const call = (input: unknown, owner = "a") =>
     converse(db, vault, owner, input);
   const id = randomUUID();

@@ -4,7 +4,8 @@ import type { Database } from "@/db/client";
 import { rehearsals as table, user } from "@/db/schema";
 import { hasPermission } from "@/lib/auth/permissions";
 import type { Vault } from "@/lib/vault";
-import { buttons, eventSchema, type State, start, step } from "./workflow";
+import { buttons } from "./labels";
+import { eventSchema, type State, start, step } from "./workflow";
 
 const version = { id: z.uuid(), revision: z.int().min(0).max(40) };
 const request = z.union([
@@ -16,7 +17,7 @@ export type Thread = {
   id: string;
   revision: number;
   state: State;
-  turns: { question: string; answer: string }[];
+  turns: { sequence: number; question: string; answer: string }[];
 };
 type Row = typeof table.$inferSelect;
 function read(vault: Vault, row: Row): Thread {
@@ -91,7 +92,10 @@ export async function converse(
       id,
       revision: revision + 1,
       state,
-      turns: [...(previous?.turns ?? []), { question, answer: state.message }],
+      turns: [
+        ...(previous?.turns ?? []),
+        { sequence: revision + 1, question, answer: state.message },
+      ],
     };
     const envelope = vault.encrypt(JSON.stringify({ ...thread, owner }));
     const values = { revision: thread.revision, envelope };
