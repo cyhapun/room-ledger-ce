@@ -1,0 +1,70 @@
+import { randomBytes, randomUUID } from "node:crypto";
+import { eq, sql } from "drizzle-orm";
+import { expect, it } from "vitest";
+import { invoices, meterReadings, rehearsals, user } from "@/db/schema";
+import { createTestDatabase } from "@/db/testing";
+import { createVault } from "@/lib/vault";
+import { converse } from "./history";
+
+it("isolates threads, expires history and consumes the reviewed revision once", async () => {
+  const db = await createTestDatabase();
+  const vault = createVault(randomBytes(32).toString("base64"));
+  for (const id of ["a", "b", "reader"])
+    await db.insert(user).values({
+      id,
+      username: id,
+      name: id,
+      email: `${id}@example.invalid`,
+      role: id === "reader" ? "user" : "admin",
+    });
+  const call = (input: unknown, owner = "a") =>
+    converse(db, vault, owner, input);
+  const id = randomUUID();
+  const create = { id, revision: 0, event: { text: "Tạo hóa đơn P9" } };
+  const confirm = { id, revision: 2, event: { button: "confirm" } };
+  await expect(call(create, "reader")).rejects.toThrow();
+  await expect(
+    call({ ...create, event: { button: "confirm" } }),
+  ).rejects.toThrow();
+  await call(create);
+  await expect(call(create)).rejects.toThrow();
+  expect(await call({ list: true }, "b")).toHaveLength(0);
+  const next = { id, revision: 1, event: { text: "12548" } };
+  await expect(call(next, "b")).rejects.toThrow();
+  await call(next);
+  const rows = await db.select().from(rehearsals);
+  expect(rows[0].envelope).not.toContain("12548");
+  await expect(call(next)).rejects.toThrow();
+  await expect(call({ ...confirm, remove: true })).rejects.toThrow();
+  const result = await call(confirm);
+  expect(result[0].state.status).toBe("complete");
+  await expect(call(confirm)).rejects.toThrow();
+  expect(await db.select().from(invoices)).toHaveLength(0);
+  expect(await db.select().from(meterReadings)).toHaveLength(0);
+  const id2 = randomUUID();
+  await call({ ...create, id: id2 });
+  await expect(
+    call({ id: id2, revision: 1, remove: true }, "b"),
+  ).rejects.toThrow();
+  const [copy] = await db
+    .select()
+    .from(rehearsals)
+    .where(eq(rehearsals.id, id2));
+  await db
+    .update(rehearsals)
+    .set({ envelope: rows[0].envelope })
+    .where(eq(rehearsals.id, id2));
+  await expect(call({ list: true })).rejects.toThrow("Invalid history binding");
+  await db
+    .update(rehearsals)
+    .set({ envelope: copy.envelope })
+    .where(eq(rehearsals.id, id2));
+  await call({ id: id2, revision: 1, remove: true });
+  await db
+    .update(rehearsals)
+    .set({ createdAt: sql`now()-interval '30 days'` })
+    .where(eq(rehearsals.id, id));
+  expect(await call({ list: true })).toHaveLength(0);
+  expect(await db.select().from(rehearsals)).toHaveLength(0);
+  await db.$client.close();
+});
