@@ -28,6 +28,7 @@ const terms = z.object({
     .optional(),
   rent: amount,
   deposit: amount,
+  agreedDeposit: amount.optional(),
   plannedEndDate: z.iso.date().nullable(),
   /** The first one is named on invoices. */
   tenantIds: z
@@ -57,6 +58,7 @@ function editVersion(
     contract.startMeterIndex,
     contract.rent,
     contract.deposit,
+    contract.agreedDeposit,
     contract.plannedEndDate,
     people.map((p) => p.id + (p.isPrimary ? "*" : "")).sort(),
   ]);
@@ -98,6 +100,7 @@ export async function createContract(
 ): Promise<{ id: string }> {
   const { tenantIds, handoverReason, ...values } =
     newContractSchema.parse(input);
+  checkDeposit(values);
   assertDates(values);
   return db.transaction(async (tx) => {
     await assertRoomIsFree(tx, values);
@@ -136,8 +139,10 @@ export async function updateContract(
       startMeterIndex: changes.startMeterIndex ?? before.startMeterIndex,
       rent: changes.rent,
       deposit: changes.deposit,
+      agreedDeposit: changes.agreedDeposit ?? before.agreedDeposit,
       plannedEndDate: changes.plannedEndDate,
     };
+    checkDeposit(after);
     assertDates(after);
     const moved =
       after.roomId !== before.roomId || after.startDate !== before.startDate;
@@ -181,6 +186,7 @@ export async function updateContract(
         startMeterIndex: before.startMeterIndex,
         rent: before.rent,
         deposit: before.deposit,
+        agreedDeposit: before.agreedDeposit,
         plannedEndDate: before.plannedEndDate,
         tenantIds: currentIds,
       },
@@ -422,4 +428,15 @@ async function checkHandover(
       `Chỉ số trước là ${previous.currentIndex}. Hãy kiểm tra số bàn giao và chọn lý do chênh lệch.`,
     );
   return { previousIndex: previous.currentIndex, reason };
+}
+
+function checkDeposit({
+  deposit,
+  agreedDeposit,
+}: {
+  deposit: number;
+  agreedDeposit?: number | null;
+}) {
+  if (agreedDeposit != null && deposit > agreedDeposit)
+    throw new BusinessRuleError("Số tiền cọc đã nhận vượt quá cọc thỏa thuận.");
 }

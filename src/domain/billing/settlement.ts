@@ -7,13 +7,21 @@ import { type Actor, recordAudit } from "@/domain/audit/log";
 import { BusinessRuleError } from "@/domain/errors";
 import { agreedLines, agreementSchema } from "./agreement";
 import {
+  depositShortfall,
   invoiceTotal,
   settlementLines,
   settlementSummary,
   usageOf,
 } from "./calculate";
 import { saveInvoice, typicalUsageBefore } from "./invoices";
-import { addMonths, PERIOD_PATTERN, periodOf } from "./period";
+import { daysBetween } from "./payment-status";
+import {
+  addMonths,
+  dueDate,
+  lastRentPeriod,
+  PERIOD_PATTERN,
+  periodOf,
+} from "./period";
 import {
   contractInvoices,
   contractReadings,
@@ -83,6 +91,7 @@ export async function utilityBasis(
   const last = (await contractReadings(db, contract.id)).at(-1);
   return {
     deposit: contract.deposit,
+    uncollectedDeposit: depositShortfall(contract),
     startDate: contract.startDate,
     firstKnown,
     billed: monthly.map((b) => b.period),
@@ -149,7 +158,13 @@ async function prepareSettlement(
     deposit: contract.deposit,
   });
 
+  const cycleStart = dueDate(
+    contract.startDate,
+    lastRentPeriod(contract.startDate, input.endedOn),
+  );
   return {
+    cycleStart,
+    stayDays: daysBetween(cycleStart, input.endedOn) + 1,
     reading,
     lines,
     debts,
@@ -159,6 +174,7 @@ async function prepareSettlement(
     omittedWater,
     waivedElectricity,
     agreement: input.agreement ?? null,
+    uncollectedDeposit: basis.uncollectedDeposit,
     note: input.note ?? null,
     endedOn: input.endedOn,
     ...settlementSummary(lines),
@@ -238,6 +254,7 @@ export async function settleContract(
       invoiceId: invoice.id,
       endedOn,
       deposit: settlement.deposit,
+      uncollectedDeposit: settlement.uncollectedDeposit,
       extraRefund: settlement.extraRefund,
       owed: settlement.owed,
       refund: settlement.refund,

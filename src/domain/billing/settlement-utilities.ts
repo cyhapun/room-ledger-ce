@@ -27,6 +27,7 @@ export type Rate = {
 };
 export type UtilityBasis = {
   deposit: number;
+  uncollectedDeposit?: number;
   startDate: string;
   firstKnown: string;
   billed: string[];

@@ -651,3 +651,47 @@ it("accepts an unchanged serialized preview without optional notes or alerts", a
     settleContract(db, actor, input, JSON.parse(JSON.stringify(preview))),
   ).resolves.toHaveProperty("id");
 });
+
+it("uses only the deposit actually received and reports the shortfall separately", async () => {
+  const { contractId } = await addPaidContract({
+    agreedDeposit: 1000000,
+    deposit: 300000,
+  });
+  const preview = await previewSettlement(db, leave(contractId));
+  expect(preview).toMatchObject({
+    deposit: 300000,
+    uncollectedDeposit: 700000,
+    owed: 400000,
+    refund: -100000,
+  });
+});
+
+it.each([
+  [0, 0, 1000000],
+  [1000000, 0, 0],
+  [0, 185000, 1185000],
+  [1000000, 185000, 185000],
+  [200000, 185000, 985000],
+])(
+  "keeps deposit retention %i independent of support %i on a fifth to tenth checkout",
+  async (retain, extraRefund, refund) => {
+    const { contractId } = await addPaidContract({ startDate: "2027-05-05" });
+    const input = {
+      contractId,
+      endedOn: "2027-05-10",
+      reading: { currentIndex: 1000 },
+      waterPeriods: [],
+      extraRefund,
+      agreement: {
+        rent: "unchanged" as const,
+        rentAmount: 0,
+        retain,
+        waiveElectricity: false,
+      },
+    };
+    const { debts: _, ...preview } = await previewSettlement(db, input);
+    expect(preview).toMatchObject({ refund, stayDays: 6 });
+    const { id } = await settleContract(db, actor, input, preview);
+    expect((await getInvoice(db, id)).due).toEqual(-refund || 0);
+  },
+);

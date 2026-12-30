@@ -361,3 +361,37 @@ it("requires a reason for a handover gap and keeps the previous closing index", 
     updateContract(db, actor, added.id, { ...next, startMeterIndex: 12 }),
   ).rejects.toThrow("150");
 });
+
+it("tracks a promised deposit separately and rejects collecting above it", async () => {
+  const input = {
+    ...(await validInput()),
+    agreedDeposit: 1000000,
+    deposit: 300000,
+  };
+  const { id } = await createContract(db, actor, input);
+  const first = await findContract(db, id);
+  expect(first).toMatchObject({ agreedDeposit: 1000000, deposit: 300000 });
+  await expect(
+    updateContract(db, actor, id, { ...input, deposit: 1100000 }),
+  ).rejects.toThrow("cọc");
+  await updateContract(
+    db,
+    actor,
+    id,
+    { ...input, deposit: 700000 },
+    first?.version,
+  );
+  await expect(
+    updateContract(
+      db,
+      actor,
+      id,
+      { ...input, deposit: 900000 },
+      first?.version,
+    ),
+  ).rejects.toThrow("thay đổi");
+  expect(await findContract(db, id)).toMatchObject({
+    deposit: 700000,
+    agreedDeposit: 1000000,
+  });
+});

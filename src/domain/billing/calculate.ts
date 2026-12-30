@@ -191,3 +191,13 @@ export function invoiceDisplayAmount({
 }) {
   return Math.abs(due === 0 && movedToSettlement === 0 ? total : due);
 }
+
+export function depositShortfall({
+  deposit,
+  agreedDeposit,
+}: {
+  deposit: number;
+  agreedDeposit?: number | null;
+}) {
+  return (agreedDeposit ?? deposit) - deposit;
+}
