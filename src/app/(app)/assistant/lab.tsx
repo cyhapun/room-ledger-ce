@@ -175,7 +175,7 @@ export function Lab({
   }
 
   function submit() {
-    if (text.trim() && !removing) void send({ text }, finished);
+    if (text.trim() && !removing) void send({ text }, !ledger && finished);
   }
 
   return (
@@ -346,7 +346,9 @@ export function Lab({
                             <span>
                               {state.receipt
                                 ? "Đã ghi vào Staging"
-                                : statuses[state.status]}
+                                : state.context?.existingInvoiceId
+                                  ? "Đã tìm thấy hóa đơn"
+                                  : statuses[state.status]}
                             </span>
                             {current.guidance && (
                               <ChevronDown
@@ -379,40 +381,51 @@ export function Lab({
                               dõi riêng
                             </p>
                           )}
-                        {state.link && (
-                          <Link
-                            href={state.link}
-                            className="inline-block rounded-lg px-2 py-1 font-medium text-primary underline-offset-4 hover:underline"
-                          >
-                            {state.link.startsWith("/invoices/")
-                              ? "Mở hóa đơn"
-                              : state.link === "/readings"
-                                ? "Mở lịch sử điện"
-                                : "Mở biểu mẫu lập hóa đơn"}
-                          </Link>
+                        {state.context?.nearby &&
+                        state.context.nearby.length > 1 ? (
+                          <div className="flex flex-wrap gap-3">
+                            {state.context.nearby.map((bill) => (
+                              <Link
+                                className="py-2 text-primary hover:underline"
+                                key={bill.id}
+                                href={`/invoices/${bill.id}`}
+                              >
+                                Mở hóa đơn {formatPeriod(bill.period)}
+                              </Link>
+                            ))}
+                          </div>
+                        ) : (
+                          state.link && (
+                            <Link
+                              href={state.link}
+                              className="inline-block rounded-lg px-2 py-1 font-medium text-primary underline-offset-4 hover:underline"
+                            >
+                              {state.link.startsWith("/invoices/")
+                                ? "Mở hóa đơn"
+                                : state.link === "/readings"
+                                  ? "Mở lịch sử điện"
+                                  : "Mở biểu mẫu lập hóa đơn"}
+                            </Link>
+                          )
                         )}
                         {!removing && state.actions.length > 0 && (
                           <div className="flex flex-wrap gap-2">
-                            {state.actions.map((key) => (
-                              <Button
-                                key={key}
-                                size="sm"
-                                variant={
-                                  key === "cancel"
-                                    ? "ghost"
-                                    : key === "confirm"
-                                      ? "default"
-                                      : "outline"
-                                }
-                                className="h-auto min-h-10 max-w-full whitespace-normal text-left"
-                                disabled={
-                                  busy || (key !== "cancel" && !!text.trim())
-                                }
-                                onClick={() => void send({ button: key })}
-                              >
-                                {label(key)}
-                              </Button>
-                            ))}
+                            {state.actions
+                              .filter((key) => key !== "cancel")
+                              .map((key) => (
+                                <Button
+                                  key={key}
+                                  size="sm"
+                                  variant={
+                                    key === "confirm" ? "default" : "outline"
+                                  }
+                                  className="h-auto min-h-10 max-w-full whitespace-normal text-left"
+                                  disabled={busy || !!text.trim()}
+                                  onClick={() => void send({ button: key })}
+                                >
+                                  {label(key)}
+                                </Button>
+                              ))}
                           </div>
                         )}
                       </>
@@ -482,7 +495,7 @@ export function Lab({
                 maxLength={180}
                 disabled={busy || removing}
                 placeholder={
-                  finished
+                  !ledger && finished
                     ? "Nhập để bắt đầu cuộc trò chuyện mới…"
                     : "Nhắn cho trợ lý…"
                 }
