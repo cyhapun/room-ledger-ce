@@ -261,6 +261,8 @@ export async function saveInvoice(
     lines: InvoiceLine[];
     reading?: MeterReading;
     note?: string;
+    checkout?: typeof invoices.$inferSelect.checkout;
+    previousInvoiceId?: string;
   },
 ): Promise<{ id: string }> {
   const { contract, period, kind, lines, reading, note } = input;
@@ -280,7 +282,15 @@ export async function saveInvoice(
   }
   const [invoice] = await tx
     .insert(invoices)
-    .values({ contractId: contract.id, period, kind, readingId, note })
+    .values({
+      contractId: contract.id,
+      period,
+      kind,
+      readingId,
+      note,
+      checkout: input.checkout,
+      previousInvoiceId: input.previousInvoiceId,
+    })
     .returning({ id: invoices.id });
   await tx.insert(invoiceLines).values(
     lines.map((line, position) => ({

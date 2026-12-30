@@ -103,6 +103,7 @@ export async function correctInvoice(
       lines,
       reading,
       note: invoice.note ?? undefined,
+      previousInvoiceId: invoiceId,
     });
     if (kept.length > 0) {
       await tx.insert(payments).values(

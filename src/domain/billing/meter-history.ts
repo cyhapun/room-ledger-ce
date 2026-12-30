@@ -1,19 +1,17 @@
-import { asc, eq, inArray } from "drizzle-orm";
-import { z } from "zod";
+import { eq } from "drizzle-orm";
+
 import type { Database } from "@/db/client";
-import { auditLog, contracts, rooms } from "@/db/schema";
+import { contracts, rooms } from "@/db/schema";
 import { periodOf } from "./period";
 import { listReadings } from "./statistics";
 
-const handover = z.object({
-  handover: z.object({ previousIndex: z.number(), reason: z.string() }),
-});
 export async function meterHistory(db: Database, during?: string) {
-  const [readings, leases, events] = await Promise.all([
+  const [readings, leases] = await Promise.all([
     listReadings(db, during),
     db
       .select({
         id: contracts.id,
+        handover: contracts.handover,
         roomNumber: rooms.number,
         startDate: contracts.startDate,
         endedOn: contracts.endedOn,
@@ -21,24 +19,12 @@ export async function meterHistory(db: Database, during?: string) {
       })
       .from(contracts)
       .innerJoin(rooms, eq(rooms.id, contracts.roomId)),
-    db
-      .select({ id: auditLog.entityId, details: auditLog.details })
-      .from(auditLog)
-      .where(inArray(auditLog.action, ["contract.created", "contract.updated"]))
-      .orderBy(asc(auditLog.at)),
   ]);
-  const reasons = new Map<string, z.infer<typeof handover>["handover"]>();
-  for (const event of events) {
-    const parsed = handover.safeParse(event.details);
-    if (parsed.success) reasons.set(event.id, parsed.data.handover);
-    else if (z.object({ handover: z.null() }).safeParse(event.details).success)
-      reasons.delete(event.id);
-  }
   const byId = new Map(leases.map((l) => [l.id, l]));
   const starts = leases
     .filter((l) => !during || l.startDate.startsWith(during))
     .map((lease) => {
-      const prior = reasons.get(lease.id);
+      const prior = lease.handover;
       const vacancy = prior?.reason === "Điện phòng trống";
       const difference = prior ? lease.startIndex - prior.previousIndex : 0;
       return {

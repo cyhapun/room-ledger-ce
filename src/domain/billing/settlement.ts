@@ -260,6 +260,12 @@ export async function settleContract(
       contract,
       period: periodOf(endedOn),
       kind: "settlement",
+      checkout: {
+        endedOn,
+        deposit: settlement.deposit,
+        retain: settlement.agreement?.retain ?? 0,
+        collected: settlement.collected,
+      },
       lines: settlement.lines,
       reading: settlement.reading,
       note,

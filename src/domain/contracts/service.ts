@@ -108,7 +108,7 @@ export async function createContract(
     await assertTenantsExist(tx, tenantIds);
     const [contract] = await tx
       .insert(contracts)
-      .values(values)
+      .values({ ...values, handover })
       .returning({ id: contracts.id });
     await saveTenants(tx, contract.id, tenantIds);
     await recordAudit(tx, actor, "contract.created", contract.id, {
@@ -174,7 +174,10 @@ export async function updateContract(
       tx,
       tenantIds.filter((tenantId) => !currentIds.includes(tenantId)),
     );
-    await tx.update(contracts).set(after).where(eq(contracts.id, id));
+    await tx
+      .update(contracts)
+      .set({ ...after, handover })
+      .where(eq(contracts.id, id));
     if (after.plannedEndDate !== before.plannedEndDate) {
       await correctLastRenewal(tx, id, after.plannedEndDate);
     }

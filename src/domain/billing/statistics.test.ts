@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { Database } from "@/db/client";
 import { contracts, meterReadings } from "@/db/schema";
 import { createTestDatabase } from "@/db/testing";
-import { recordAudit } from "@/domain/audit/log";
+
 import { issueMonthlyInvoice, voidInvoice } from "./invoices";
 import { meterHistory } from "./meter-history";
 import { recordPayment, recordRefund, reversePayment } from "./payments";
@@ -261,8 +261,6 @@ it("keeps vacancy consumption out of both leases in a same-month handover", asyn
     roomId: lease.roomId,
     startDate: "2027-06-25",
     startMeterIndex: 1135,
-  });
-  await recordAudit(db, actor, "contract.created", next.id, {
     handover: { previousIndex: 1130, reason: "Điện phòng trống" },
   });
   await issue(next.id, "2027-06");

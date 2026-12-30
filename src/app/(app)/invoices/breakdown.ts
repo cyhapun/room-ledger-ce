@@ -24,17 +24,14 @@ export function breakdown(invoice: Invoice) {
   const paid = checkout?.collected;
   if (paid) {
     const period = formatPeriod(paid.period);
-    if (
-      paid.paid >= paid.rent + paid.water &&
-      paid.paid >= (paid.total ?? Number.POSITIVE_INFINITY)
-    ) {
+    if (paid.paid >= paid.rent + paid.water && paid.paid >= paid.total) {
       rows.push(
         [`Đã thu phòng ${period}`, formatMoney(paid.rent)],
         [`Đã thu nước ${period}`, formatMoney(paid.water)],
       );
     } else rows.push([`Đã thu chung ${period}`, formatMoney(paid.paid)]);
   }
-  const retained = checkout?.agreement?.retain ?? 0;
+  const retained = checkout?.retain ?? 0;
   const lines = invoice.lines.filter(
     (line) => line.amount !== 0 || line.kind === "electricity",
   );

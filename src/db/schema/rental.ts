@@ -141,6 +141,7 @@ export const contracts = pgTable(
     /** Last day of the contract. Null while it is active. */
     endedOn: date(),
     startMeterIndex: integer().notNull(),
+    handover: jsonb().$type<{ previousIndex: number; reason: string }>(),
     /** Imported free text, such as "6 tháng". Shown and never used in rules. */
     legacyTerm: text(),
     needsReview: needsReview(),
@@ -264,6 +265,19 @@ export const invoices = pgTable(
     period: text().notNull(),
     kind: billingKind().notNull(),
     readingId: uuid().references(() => meterReadings.id),
+    previousInvoiceId: uuid(),
+    checkout: jsonb().$type<{
+      endedOn: string;
+      deposit: number;
+      retain: number;
+      collected: {
+        period: string;
+        total: number;
+        rent: number;
+        water: number;
+        paid: number;
+      } | null;
+    }>(),
     issuedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     voidedAt: timestamp({ withTimezone: true }),
     voidReason: text(),
