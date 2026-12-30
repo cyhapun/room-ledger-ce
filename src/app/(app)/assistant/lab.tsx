@@ -41,7 +41,7 @@ function Activity({ steps }: { steps: string[] }) {
     <details className="text-sm text-muted-foreground">
       <summary className="group flex w-fit cursor-pointer list-none items-center gap-2 py-1 hover:text-foreground">
         <Check className="size-4 text-primary" />
-        {steps.length === 1 ? steps[0] : `Đã thực hiện ${steps.length} bước`}
+        {`Đã thực hiện ${steps.length} bước`}
         <ChevronDown className="size-4 group-open:rotate-180" />
       </summary>
       <ol className="ml-2 space-y-2 border-l py-2 pl-4">
