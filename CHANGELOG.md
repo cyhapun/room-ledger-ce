@@ -4,7 +4,8 @@
 
 Add a staff-only assistant rehearsal on synthetic deployments. Migration
 0015 creates private encrypted rehearsal history. The web application has
-Gemini support on the synthetic deployment and prevents rental writes from a conversation.
+Gemini support on the synthetic deployment. Confirmed actions can write
+monthly readings and invoices to the synthetic Staging ledger.
 The rehearsal has a responsive transcript, conversation history, persistent
 composer and visible workflow status.
 
