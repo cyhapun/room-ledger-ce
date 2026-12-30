@@ -89,7 +89,7 @@ export async function checkScreens(
   await see("Kỳ hạn tháng này");
   await go("/rooms/new");
   assert.equal(new URL(page.url()).pathname, "/rooms");
-  for (const path of ["/accounts", "/security"]) {
+  for (const path of ["/accounts", "/security", "/assistant"]) {
     await go(path);
     assert.equal(new URL(page.url()).pathname, "/");
   }
@@ -104,9 +104,37 @@ export async function checkScreens(
   await see("Thử nghiệm · Dữ liệu giả");
   if (phone) {
     await button("Mở menu").click();
-    await button("Đóng menu").click();
+    const menu = page.getByRole("dialog", { name: "Menu", exact: true });
+    await menu.waitFor();
+    await page.keyboard.press("Escape");
+    await menu.waitFor({ state: "hidden" });
   }
   await check("Sign in and navigation");
+  await go("/assistant");
+  await button("Tạo hóa đơn phòng 9").click();
+  await see("Chỉ số trước là 12.450");
+  await field("message").fill("12.548");
+  await button("Gửi").click();
+  await see("Bạn muốn ghi chỉ số 12548 đúng không?");
+  assert.equal(
+    await page
+      .getByRole("button", { name: "Xác nhận mô phỏng", exact: true })
+      .count(),
+    0,
+  );
+  await button("Đúng, dùng chỉ số này").click();
+  await page.getByText("Hóa đơn · Lập hóa đơn tháng", { exact: true }).click();
+  await see("Kiểm tra hóa đơn đã có");
+  await see("2.373.600 đ");
+  await check("Assistant preview");
+  await page.reload();
+  await see("2.373.600 đ");
+  await button("Xác nhận mô phỏng").click();
+  await see("Đã xác nhận mô phỏng");
+  await button("Xóa hội thoại").click();
+  await button("Xóa cuộc trò chuyện này").click();
+  await button("Tạo hóa đơn phòng 9").waitFor();
+  await check("Isolated assistant rehearsal");
   await go("/security");
   await see("Phiên hiện tại");
   await see("Hoạt động gần nhất lúc");
