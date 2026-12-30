@@ -83,12 +83,8 @@
           "name": "assistant_rehearsals_owner_users_id_fk",
           "tableFrom": "assistant_rehearsals",
           "tableTo": "users",
-          "columnsFrom": [
-            "owner"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["owner"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -215,12 +211,8 @@
           "name": "credentials_user_id_users_id_fk",
           "tableFrom": "credentials",
           "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -267,9 +259,7 @@
         "rate_limits_key_unique": {
           "name": "rate_limits_key_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "key"
-          ]
+          "columns": ["key"]
         }
       },
       "policies": {},
@@ -365,12 +355,8 @@
           "name": "sessions_user_id_users_id_fk",
           "tableFrom": "sessions",
           "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -380,9 +366,7 @@
         "sessions_token_unique": {
           "name": "sessions_token_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "token"
-          ]
+          "columns": ["token"]
         }
       },
       "policies": {},
@@ -444,12 +428,8 @@
           "name": "two_factors_user_id_users_id_fk",
           "tableFrom": "two_factors",
           "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -459,9 +439,7 @@
         "two_factors_userId_unique": {
           "name": "two_factors_userId_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "user_id"
-          ]
+          "columns": ["user_id"]
         }
       },
       "policies": {},
@@ -552,16 +530,12 @@
         "users_email_unique": {
           "name": "users_email_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "email"
-          ]
+          "columns": ["email"]
         },
         "users_username_unique": {
           "name": "users_username_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "username"
-          ]
+          "columns": ["username"]
         }
       },
       "policies": {},
@@ -654,10 +628,7 @@
       "compositePrimaryKeys": {
         "legacy_documents_collection_legacy_id_pk": {
           "name": "legacy_documents_collection_legacy_id_pk",
-          "columns": [
-            "collection",
-            "legacy_id"
-          ]
+          "columns": ["collection", "legacy_id"]
         }
       },
       "uniqueConstraints": {},
@@ -821,12 +792,8 @@
           "name": "audit_log_actor_id_users_id_fk",
           "tableFrom": "audit_log",
           "tableTo": "users",
-          "columnsFrom": [
-            "actor_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["actor_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -896,12 +863,8 @@
           "name": "contract_photos_contract_id_contracts_id_fk",
           "tableFrom": "contract_photos",
           "tableTo": "contracts",
-          "columnsFrom": [
-            "contract_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["contract_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -971,12 +934,8 @@
           "name": "contract_renewals_contract_id_contracts_id_fk",
           "tableFrom": "contract_renewals",
           "tableTo": "contracts",
-          "columnsFrom": [
-            "contract_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["contract_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -1055,12 +1014,8 @@
           "name": "contract_tenants_contract_id_contracts_id_fk",
           "tableFrom": "contract_tenants",
           "tableTo": "contracts",
-          "columnsFrom": [
-            "contract_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["contract_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -1068,12 +1023,8 @@
           "name": "contract_tenants_tenant_id_tenants_id_fk",
           "tableFrom": "contract_tenants",
           "tableTo": "tenants",
-          "columnsFrom": [
-            "tenant_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["tenant_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -1081,10 +1032,7 @@
       "compositePrimaryKeys": {
         "contract_tenants_contract_id_tenant_id_pk": {
           "name": "contract_tenants_contract_id_tenant_id_pk",
-          "columns": [
-            "contract_id",
-            "tenant_id"
-          ]
+          "columns": ["contract_id", "tenant_id"]
         }
       },
       "uniqueConstraints": {},
@@ -1207,12 +1155,8 @@
           "name": "contracts_room_id_rooms_id_fk",
           "tableFrom": "contracts",
           "tableTo": "rooms",
-          "columnsFrom": [
-            "room_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["room_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -1222,9 +1166,7 @@
         "contracts_legacyId_unique": {
           "name": "contracts_legacyId_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "legacy_id"
-          ]
+          "columns": ["legacy_id"]
         }
       },
       "policies": {},
@@ -1305,12 +1247,8 @@
           "name": "invoice_lines_invoice_id_invoices_id_fk",
           "tableFrom": "invoice_lines",
           "tableTo": "invoices",
-          "columnsFrom": [
-            "invoice_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["invoice_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -1320,10 +1258,7 @@
         "invoice_lines_invoice_position_unique": {
           "name": "invoice_lines_invoice_position_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "invoice_id",
-            "position"
-          ]
+          "columns": ["invoice_id", "position"]
         }
       },
       "policies": {},
@@ -1464,12 +1399,8 @@
           "name": "invoices_contract_id_contracts_id_fk",
           "tableFrom": "invoices",
           "tableTo": "contracts",
-          "columnsFrom": [
-            "contract_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["contract_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -1477,12 +1408,8 @@
           "name": "invoices_reading_id_meter_readings_id_fk",
           "tableFrom": "invoices",
           "tableTo": "meter_readings",
-          "columnsFrom": [
-            "reading_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["reading_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -1492,9 +1419,7 @@
         "invoices_legacyId_unique": {
           "name": "invoices_legacyId_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "legacy_id"
-          ]
+          "columns": ["legacy_id"]
         }
       },
       "policies": {},
@@ -1655,12 +1580,8 @@
           "name": "meter_readings_room_id_rooms_id_fk",
           "tableFrom": "meter_readings",
           "tableTo": "rooms",
-          "columnsFrom": [
-            "room_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["room_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -1668,12 +1589,8 @@
           "name": "meter_readings_contract_id_contracts_id_fk",
           "tableFrom": "meter_readings",
           "tableTo": "contracts",
-          "columnsFrom": [
-            "contract_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["contract_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -1683,9 +1600,7 @@
         "meter_readings_legacyId_unique": {
           "name": "meter_readings_legacyId_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "legacy_id"
-          ]
+          "columns": ["legacy_id"]
         }
       },
       "policies": {},
@@ -1797,12 +1712,8 @@
           "name": "payments_invoice_id_invoices_id_fk",
           "tableFrom": "payments",
           "tableTo": "invoices",
-          "columnsFrom": [
-            "invoice_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["invoice_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -1810,12 +1721,8 @@
           "name": "payments_reverses_payment_id_payments_id_fk",
           "tableFrom": "payments",
           "tableTo": "payments",
-          "columnsFrom": [
-            "reverses_payment_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["reverses_payment_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -1823,12 +1730,8 @@
           "name": "payments_settlement_invoice_id_invoices_id_fk",
           "tableFrom": "payments",
           "tableTo": "invoices",
-          "columnsFrom": [
-            "settlement_invoice_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["settlement_invoice_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -1838,23 +1741,17 @@
         "payments_reversesPaymentId_unique": {
           "name": "payments_reversesPaymentId_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "reverses_payment_id"
-          ]
+          "columns": ["reverses_payment_id"]
         },
         "payments_idempotencyKey_unique": {
           "name": "payments_idempotencyKey_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "idempotency_key"
-          ]
+          "columns": ["idempotency_key"]
         },
         "payments_legacyId_unique": {
           "name": "payments_legacyId_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "legacy_id"
-          ]
+          "columns": ["legacy_id"]
         }
       },
       "policies": {},
@@ -1920,16 +1817,12 @@
         "rooms_number_unique": {
           "name": "rooms_number_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "number"
-          ]
+          "columns": ["number"]
         },
         "rooms_legacyId_unique": {
           "name": "rooms_legacyId_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "legacy_id"
-          ]
+          "columns": ["legacy_id"]
         }
       },
       "policies": {},
@@ -1990,12 +1883,8 @@
           "name": "tariffs_room_id_rooms_id_fk",
           "tableFrom": "tariffs",
           "tableTo": "rooms",
-          "columnsFrom": [
-            "room_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["room_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -2005,10 +1894,7 @@
         "tariffs_room_effective_from_unique": {
           "name": "tariffs_room_effective_from_unique",
           "nullsNotDistinct": true,
-          "columns": [
-            "room_id",
-            "effective_from"
-          ]
+          "columns": ["room_id", "effective_from"]
         }
       },
       "policies": {},
@@ -2118,9 +2004,7 @@
         "tenants_legacyId_unique": {
           "name": "tenants_legacyId_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "legacy_id"
-          ]
+          "columns": ["legacy_id"]
         }
       },
       "policies": {},
@@ -2132,29 +2016,17 @@
     "public.user_role": {
       "name": "user_role",
       "schema": "public",
-      "values": [
-        "admin",
-        "manager",
-        "user"
-      ]
+      "values": ["admin", "manager", "user"]
     },
     "public.audit_source": {
       "name": "audit_source",
       "schema": "public",
-      "values": [
-        "ui",
-        "assistant",
-        "import",
-        "cli"
-      ]
+      "values": ["ui", "assistant", "import", "cli"]
     },
     "public.billing_kind": {
       "name": "billing_kind",
       "schema": "public",
-      "values": [
-        "monthly",
-        "settlement"
-      ]
+      "values": ["monthly", "settlement"]
     },
     "public.line_kind": {
       "name": "line_kind",
@@ -2173,12 +2045,7 @@
     "public.payment_method": {
       "name": "payment_method",
       "schema": "public",
-      "values": [
-        "cash",
-        "transfer",
-        "other",
-        "settlement"
-      ]
+      "values": ["cash", "transfer", "other", "settlement"]
     }
   },
   "schemas": {},
