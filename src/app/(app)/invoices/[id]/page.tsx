@@ -22,6 +22,7 @@ import { today, vietnamDate } from "@/lib/dates";
 import { formatDate, formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { cancelInvoice, savePayment, undoPayment } from "../actions";
+import { breakdown } from "../breakdown";
 import { canCorrect, InvoiceBadges, invoiceTitle } from "../labels";
 import { InvoiceLines } from "../lines";
 import { NextRoom } from "../next-room";
@@ -43,6 +44,7 @@ export default async function InvoicePage({
   if (!invoice) {
     notFound();
   }
+  const { rows, groups } = breakdown(invoice);
   const { contract, payments } = invoice;
   const active = invoice.voidedAt === null;
   const editable = canWrite(user) && active;
@@ -99,11 +101,40 @@ export default async function InvoicePage({
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
-            <InvoiceLines lines={invoice.lines} reading={invoice.reading} />
+            {invoice.previousInvoiceId && (
+              <Link
+                className="text-primary underline"
+                href={`/invoices/${invoice.previousInvoiceId}`}
+              >
+                Xem hóa đơn trước khi sửa
+              </Link>
+            )}
+            {invoice.needsReview && (
+              <p className="text-destructive">Cần kiểm tra hóa đơn này.</p>
+            )}
+            {rows.map(([label, value]) => (
+              <div key={label} className="flex justify-between gap-2 text-sm">
+                <span>{label}</span>
+                <strong>{value}</strong>
+              </div>
+            ))}
+            {groups.map((group) => (
+              <section key={group.title}>
+                <h2 className="font-semibold text-primary">
+                  {group.title}
+                  {invoice.kind === "settlement" && (
+                    <span className="block tabular-nums">
+                      {formatMoney(group.subtotal)}
+                    </span>
+                  )}
+                </h2>
+                <InvoiceLines lines={group.lines} reading={invoice.reading} />
+              </section>
+            ))}
             <dl className="grid grid-cols-2 gap-y-1 border-t pt-3">
-              <dt>Tổng cộng</dt>
+              <dt>{invoice.total < 0 ? "Tổng trả khách" : "Tổng cộng"}</dt>
               <dd className="text-right tabular-nums">
-                {formatMoney(invoice.total)}
+                {formatMoney(Math.abs(invoice.total))}
               </dd>
               <dt>{invoice.paid < 0 ? "Đã trả khách" : "Đã thu"}</dt>
               <dd className="text-right font-semibold text-emerald-700 tabular-nums">
@@ -117,7 +148,7 @@ export default async function InvoicePage({
                   </dd>
                 </>
               )}
-              {active && (
+              {active && invoice.due !== 0 && (
                 <>
                   <dt className="font-bold text-base">
                     {invoice.due < 0 ? "Còn phải trả khách" : "Còn nợ"}

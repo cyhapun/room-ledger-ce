@@ -566,6 +566,7 @@ async function checkBilling(
   await see("200.000 đ");
   for (const amount of ["2.050.000", "2.400.000"]) {
     await go(`${contract}/bill`);
+    await field("note").fill("Ghi chú kỳ thu");
     if (amount === "2.400.000") await field("currentIndex").fill("1100");
     await button("Lập hóa đơn").click();
     await page.waitForURL(invoiceURL);
@@ -581,6 +582,15 @@ async function checkBilling(
   await page.waitForURL(invoiceURL);
   const credit = new URL(page.url()).pathname;
   assert.equal(await field("amount").inputValue(), "210.000");
+  await see("Chờ hoàn tiền");
+  await see("Ghi chú kỳ thu");
+  await see("Xem hóa đơn trước khi sửa");
+  await go(`${credit}/send`);
+  await page.getByRole("link", { name: "Thêm ghi chú vào ảnh" }).click();
+  await page.waitForURL("**/send?note=1");
+  await page
+    .locator('img[src$="image?note=1"]')
+    .evaluate((img: HTMLImageElement) => img.decode());
   await check("Retain payment and recognize a separate credit");
   await go(`${contract}/settle`);
   await page
@@ -599,7 +609,10 @@ async function checkBilling(
   await button("Xem trước").click();
   await see("vượt quá cọc đã nhận");
   await field("depositRefund").fill("900000");
-  await field("extraRefund").fill("185000");
+  await button("Thêm khoản trả khách").click();
+  await field("allowanceDescription-0").fill("Chuyển phòng");
+  await field("allowanceAmount-0").fill("85000");
+  await field("extraRefund").fill("100000");
   await button("Xem trước").click();
   await see("605.000 đ");
   await field("depositRefund").fill("0");
@@ -607,6 +620,7 @@ async function checkBilling(
   await see("295.000 đ");
   await see("Khách trả thêm");
   await field("depositRefund").fill("1000000");
+  await button("Bỏ khoản trả khách 1").click();
   await field("extraRefund").fill("0");
   await button("Xem trước").click();
   await see("520.000 đ");
@@ -637,6 +651,8 @@ async function checkBilling(
   const settlement = new URL(page.url()).pathname;
   assert.equal(await field("amount").inputValue(), "510.000");
   await see("210.000 đ");
+  await see("Khoản chủ trọ trả khách");
+  await see("Chờ hoàn tiền");
   await go(`${settlement}/send`);
   await page
     .locator('img[alt^="Hóa đơn"]')
@@ -652,6 +668,6 @@ async function checkBilling(
   );
   await button("Ghi trả tiền").click();
   await field("amount").waitFor({ state: "hidden" });
-  await see("Đã trả khách");
+  await see("Hoàn tất");
   await check("Pay the old credit and settlement independently");
 }

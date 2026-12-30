@@ -50,18 +50,6 @@ export function SettleForm({
   const paid = basis.collected?.find((bill) => bill.period === cycle);
   const cycleState = state.values?.endedOn === endedOn ? state : {};
   const [waive, setWaive] = useState(false);
-  const [charges, setCharges] = useState<
-    { row: number; addedAfter: SettleState }[]
-  >([]);
-  function addCharge() {
-    // Reuse a vacant slot without restoring a removed charge from the last preview.
-    let row = 0;
-    while (charges.some((charge) => charge.row === row)) row++;
-    setCharges(
-      [...charges, { row, addedAfter: state }].sort((a, b) => a.row - b.row),
-    );
-    setChangedState(state);
-  }
   // Typing after a preview makes it out of date.
   const [changedState, setChangedState] = useState<SettleState>();
   const preview = state === changedState ? undefined : state.preview;
@@ -189,51 +177,16 @@ export function SettleForm({
         money
         required
       />
-      <fieldset className="space-y-3">
-        <legend className={cn(LABEL, "mb-2")}>Khoản khác khách phải trả</legend>
-        {charges.map(({ row, addedAfter }) => (
-          <div
-            key={row}
-            className="grid gap-3 rounded-lg border p-3 sm:grid-cols-2"
-          >
-            <TextField
-              name={`chargeDescription-${row}`}
-              label="Nội dung"
-              state={addedAfter === state ? {} : state}
-            />
-            <TextField
-              name={`chargeAmount-${row}`}
-              label="Số tiền (đ)"
-              state={addedAfter === state ? {} : state}
-              money
-            />
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="justify-self-end sm:col-span-2"
-              disabled={pending}
-              onClick={() => {
-                setCharges(charges.filter((charge) => charge.row !== row));
-                setChangedState(state);
-              }}
-            >
-              Bỏ khoản {row + 1}
-            </Button>
-          </div>
-        ))}
-        {charges.length < maxCharges && (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={pending}
-            onClick={addCharge}
-          >
-            Thêm khoản
-          </Button>
-        )}
-      </fieldset>
+      {(["charge", "allowance"] as const).map((prefix) => (
+        <AdjustmentFields
+          key={prefix}
+          prefix={prefix}
+          state={state}
+          pending={pending}
+          maxCharges={maxCharges}
+          invalidate={() => setChangedState(state)}
+        />
+      ))}
       <TextField name="note" label="Ghi chú" state={state} />
 
       {preview && <Preview preview={preview} contractId={contractId} />}
@@ -357,8 +310,9 @@ function Preview({
           <dd className="text-right">{formatMoney(deposit)}</dd>
           {preview.lines
             .filter((line) => line.kind === "refund")
-            .map((line) => (
-              <div className="contents" key={line.description}>
+            .map((line, index) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: Fixed preview can contain duplicate labels.
+              <div className="contents" key={index}>
                 <dt>{line.description}</dt>
                 <dd className="text-right">{formatMoney(-line.amount)}</dd>
               </div>
@@ -382,5 +336,82 @@ function Warning({ children }: { children: React.ReactNode }) {
     <p className="rounded-lg bg-amber-100 px-3 py-2 text-amber-950 text-sm">
       {children}
     </p>
+  );
+}
+
+function AdjustmentFields({
+  prefix,
+  state,
+  pending,
+  maxCharges,
+  invalidate,
+}: {
+  prefix: "charge" | "allowance";
+  state: SettleState;
+  pending: boolean;
+  maxCharges: number;
+  invalidate: () => void;
+}) {
+  const owner = prefix === "allowance";
+  const [charges, setCharges] = useState<
+    { row: number; addedAfter: SettleState }[]
+  >([]);
+  function addCharge() {
+    // Reuse a vacant slot without restoring a removed charge from the last preview.
+    let row = 0;
+    while (charges.some((charge) => charge.row === row)) row++;
+    setCharges(
+      [...charges, { row, addedAfter: state }].sort((a, b) => a.row - b.row),
+    );
+    invalidate();
+  }
+  return (
+    <fieldset className="space-y-3">
+      <legend className={cn(LABEL, "mb-2")}>
+        {owner ? "Khoản khác chủ trọ trả khách" : "Khoản khác khách phải trả"}
+      </legend>
+      {charges.map(({ row, addedAfter }) => (
+        <div
+          key={row}
+          className="grid gap-3 rounded-lg border p-3 sm:grid-cols-2"
+        >
+          <TextField
+            name={`${prefix}Description-${row}`}
+            label="Nội dung"
+            state={addedAfter === state ? {} : state}
+          />
+          <TextField
+            name={`${prefix}Amount-${row}`}
+            label="Số tiền (đ)"
+            state={addedAfter === state ? {} : state}
+            money
+          />
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="justify-self-end sm:col-span-2"
+            disabled={pending}
+            onClick={() => {
+              setCharges(charges.filter((charge) => charge.row !== row));
+              invalidate();
+            }}
+          >
+            {owner ? "Bỏ khoản trả khách" : "Bỏ khoản"} {row + 1}
+          </Button>
+        </div>
+      ))}
+      {charges.length < maxCharges && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={pending}
+          onClick={addCharge}
+        >
+          {owner ? "Thêm khoản trả khách" : "Thêm khoản"}
+        </Button>
+      )}
+    </fieldset>
   );
 }

@@ -24,7 +24,8 @@ export function InvoiceList({ invoices }: { invoices: Invoice[] }) {
               <InvoiceBadges invoice={invoice} />
             </span>
             <span className="min-w-24 text-right font-semibold tabular-nums">
-              {formatMoney(invoice.total)}
+              {invoice.total < 0 ? "Trả " : ""}
+              {formatMoney(Math.abs(invoice.total))}
             </span>
           </Link>
         </li>

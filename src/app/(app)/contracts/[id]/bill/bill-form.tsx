@@ -2,7 +2,12 @@
 
 import { useActionState, useState } from "react";
 import { InvoiceLines } from "@/app/(app)/invoices/lines";
-import { type FormAction, FormActions, FormError } from "@/components/form";
+import {
+  type FormAction,
+  FormActions,
+  FormError,
+  TextField,
+} from "@/components/form";
 import { LinkButton } from "@/components/link-button";
 import { MeterFields } from "@/components/meter-fields";
 import { Button } from "@/components/ui/button";
@@ -36,6 +41,7 @@ export function BillForm({
     <form
       action={formAction}
       onChange={(event) => {
+        if (!utilities || event.target.getAttribute("name") === "note") return;
         const fields = new FormData(event.currentTarget);
         setPreview(
           previewInvoice(() => draftMonthlyInvoice(month, readReading(fields))),
@@ -81,6 +87,7 @@ export function BillForm({
           </p>
         )}
       </section>
+      <TextField name="note" label="Ghi chú" state={state} />
       <FormError state={state} />
       <FormActions>
         <Button type="submit" disabled={pending || !draft}>

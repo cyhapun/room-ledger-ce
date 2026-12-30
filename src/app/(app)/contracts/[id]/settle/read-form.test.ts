@@ -37,6 +37,7 @@ it("leaves out what was not filled in", () => {
     note: undefined,
     reading: { currentIndex: 1100 },
     charges: [],
+    allowances: [],
   });
 });
 

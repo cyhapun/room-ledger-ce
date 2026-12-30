@@ -17,10 +17,10 @@ const settlementForm = z.object({
 });
 
 /** The charges are numbered fields. A row left empty is ignored. */
-function readCharges(formData: FormData) {
+function readCharges(formData: FormData, prefix: string) {
   return Array.from({ length: MAX_CHARGES }, (_, row) => {
-    const description = `chargeDescription-${row}`;
-    const amount = `chargeAmount-${row}`;
+    const description = `${prefix}Description-${row}`;
+    const amount = `${prefix}Amount-${row}`;
     if (!formData.get(description) && !formData.get(amount)) {
       return [];
     }
@@ -113,6 +113,7 @@ export function readSettlement(
           .filter((k) => k.startsWith("water-"))
           .map((k) => k.slice(6))
       : undefined,
-    charges: readCharges(formData),
+    charges: readCharges(formData, "charge"),
+    allowances: readCharges(formData, "allowance"),
   };
 }
