@@ -5,10 +5,17 @@ A web app for running a rental house, on phones and computers. The interface is 
 - **Rooms and tenants**: who lives where, who signed, and where each contract stands with its payments.
 - **Contracts**: photos of the signed paper, reminders before they expire, renewals with their history, and settlement with the deposit.
 - **Electricity and invoices**: one invoice for each room and month, corrections that keep the original, partial payments, and a picture with a transfer QR code to send or print.
-- **Dashboard**: debts, income by month and by room, electricity, due days and the longest stays.
+- **Dashboard**: debts, income by month and by contract, electricity, due days and the longest stays.
 - **Accounts**: administrators, managers and read-only users. National IDs, phone numbers and contract photos are encrypted.
 
-The app is not deployed yet. An AI chatbot that prepares drafts for the owner to confirm is planned and not built.
+## Project History
+
+Room Ledger follows an earlier rental application built with FastAPI and MongoDB.
+
+Development moved to Room Ledger in December 2026. The new application uses Next.js, TypeScript and PostgreSQL. The [migration guide](docs/MIGRATION.md) describes how to import records from a legacy backup and reconcile the results.
+
+- **Billing and contracts** — Monthly invoices and move-out settlements have separate breakdowns. Corrections preserve the original invoice, and payments determine the outstanding balance.
+- **Security and recovery** — Role checks protect records. Users can enable two-factor authentication and review active sessions.
 
 ## Development
 
@@ -48,6 +55,7 @@ The bank account for the QR code is optional: see the `BANK_*` lines in `.env.ex
 
 ## Documentation
 
+- [Release history](CHANGELOG.md)
 - [Contributing](CONTRIBUTING.md)
 - [Project constitution](.specify/memory/constitution.md)
 - [Tech stack](docs/TECH_STACK.md)
