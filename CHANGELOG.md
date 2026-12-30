@@ -1,5 +1,11 @@
 # Release history
 
+## 1.4.0 — Unreleased
+
+Add a staff-only assistant rehearsal on synthetic deployments. Migration
+0015 creates private encrypted rehearsal history. The web application has
+no Gemini connection and cannot write rental data from a conversation.
+
 ## 1.3.1 — 2026-12-30
 
 Update README navigation.
