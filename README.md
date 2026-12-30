@@ -8,6 +8,10 @@ A web app for running a rental house, on phones and computers. The interface is 
 - **Dashboard**: debts, income by month and by contract, electricity, due days and the longest stays.
 - **Accounts**: administrators, managers and read-only users. National IDs, phone numbers and contract photos are encrypted.
 
+## Live Demo
+
+[Try Room Ledger](https://room-ledger-demo.vercel.app) and choose **Trải nghiệm ngay** for a 30-minute read-only session. The demo uses synthetic data.
+
 ## Project History
 
 Room Ledger follows an earlier rental application built with FastAPI and MongoDB.
