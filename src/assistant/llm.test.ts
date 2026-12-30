@@ -78,3 +78,21 @@ describe("Gemini rehearsal", () => {
     ).rejects.toThrow("Gemini");
   });
 });
+
+it("distinguishes quota, permissions and upstream errors", async () => {
+  for (const [status, message] of [
+    [429, "giới hạn lượt gọi"],
+    [403, "chưa truy cập được model"],
+    [503, "lỗi tạm thời"],
+    [400, "không chấp nhận yêu cầu"],
+  ] as const) {
+    await expect(
+      interpretWithGemini(
+        prior,
+        "12548",
+        config,
+        async () => new Response("example private upstream error", { status }),
+      ),
+    ).rejects.toThrow(message);
+  }
+});

@@ -123,7 +123,7 @@ export function Lab({
   async function send(event: Event | null, newThread = false) {
     if (inFlight.current) return;
     inFlight.current = true;
-    if (newThread) open();
+
     const target = newThread ? undefined : current;
     const id = target?.id ?? crypto.randomUUID();
     const message = event
@@ -131,6 +131,7 @@ export function Lab({
         ? event.text
         : buttons[event.button]
       : undefined;
+    if (event && "text" in event) edit(event.text);
     notify("");
     setPending({
       caption: event

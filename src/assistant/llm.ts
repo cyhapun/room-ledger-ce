@@ -55,6 +55,26 @@ export function minimize(text: string) {
 }
 
 export class GeminiError extends Error {}
+function providerFailure(status: number): GeminiError {
+  // Do not log the request, response body, credential or tenant information.
+  console.warn("room-ledger.gemini.http", { status });
+  if (status === 429)
+    return new GeminiError(
+      "Gemini đang giới hạn lượt gọi. Hãy chờ rồi gửi lại. Tin nhắn vẫn ở ô nhập.",
+    );
+  if (status === 401 || status === 403 || status === 404)
+    return new GeminiError(
+      "Gemini chưa truy cập được model trên bản thử. Vui lòng báo người quản lý.",
+    );
+  if (status >= 500)
+    return new GeminiError(
+      "Gemini đang gặp lỗi tạm thời. Bạn có thể gửi lại sau.",
+    );
+  return new GeminiError(
+    "Gemini không chấp nhận yêu cầu này. Hãy thử viết ngắn hơn.",
+  );
+}
+
 function invalid(): never {
   throw new GeminiError("Phản hồi Gemini chưa rõ. Bạn hãy gửi lại yêu cầu.");
 }
@@ -134,12 +154,17 @@ export async function interpretWithGemini(
         redirect: "error",
       },
     );
-    if (!response.ok)
-      throw new GeminiError("Không gọi được Gemini. Hãy thử lại sau.");
+    if (!response.ok) throw providerFailure(response.status);
     output = await response.json();
   } catch (error) {
     if (error instanceof GeminiError) throw error;
-    throw new GeminiError("Không kết nối được Gemini. Hãy thử lại.");
+    const timedOut = error instanceof Error && error.name === "TimeoutError";
+    console.warn("room-ledger.gemini.transport", { timedOut });
+    throw new GeminiError(
+      timedOut
+        ? "Gemini phản hồi quá lâu. Bạn có thể gửi lại."
+        : "Mất kết nối với Gemini. Bạn có thể gửi lại.",
+    );
   }
   const envelope = z
     .object({
