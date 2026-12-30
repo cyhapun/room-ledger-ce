@@ -1,5 +1,9 @@
 # Release history
 
+## 1.2.1 — 2026-12-30
+
+Document the transition from Rental Management to Room Ledger and clarify the local setup example. Documentation only.
+
 ## 1.2.0 — 2026-12-30
 
 Serve the backup homepage and privacy policy on the main host. Check
