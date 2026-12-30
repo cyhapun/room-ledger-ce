@@ -28,6 +28,10 @@ const prepare = target.extend({
     .optional(),
 });
 const tools = {
+  discard_draft: [
+    z.strictObject({}),
+    "Only when explicitly asked to abandon the current draft. No ledger changes.",
+  ],
   list_invoices: [
     filters,
     "Read monthly bills across all rooms or one room. Omit period for all months. open includes partial and unpaid. unpaid means zero collected. Results include exact total due across matches.",

@@ -8,14 +8,8 @@ import type { Vault } from "@/lib/vault";
 import { guidanceFor } from "./guidance";
 import { buttons } from "./labels";
 import { confirmLedger, ledgerContext } from "./ledger";
-import type { Answer, Exchange } from "./llm";
-import {
-  eventSchema,
-  type Proposal,
-  type State,
-  start,
-  step,
-} from "./workflow";
+import type { AgentResult, Exchange } from "./llm";
+import { eventSchema, type State, start, step } from "./workflow";
 
 const version = { id: z.uuid(), revision: z.int().min(0).max(40) };
 const request = z.union([
@@ -24,12 +18,15 @@ const request = z.union([
   z.strictObject({ ...version, event: eventSchema }),
 ]);
 export type Thread = {
+  title?: string;
+  suspended?: State;
   id: string;
   revision: number;
   state: State;
   guidance?: ReturnType<typeof guidanceFor>;
   turns: {
     agent?: boolean;
+    activity?: string[];
     sequence: number;
     question: string;
     answer: string;
@@ -46,6 +43,13 @@ function read(vault: Vault, row: Row): Thread {
     throw Error("Invalid history binding");
   return { ...thread, guidance: guidanceFor(thread.state) };
 }
+function activeState(thread?: Thread): State {
+  const previous = thread?.suspended ?? thread?.state;
+  if (!previous) return start;
+  if (previous.expires !== undefined && previous.expires <= Date.now())
+    return start;
+  return previous;
+}
 export class RehearsalError extends Error {}
 function reject(): never {
   throw new RehearsalError(
@@ -61,11 +65,12 @@ export async function converse(
     state: State,
     text: string,
     recent: Exchange[],
-  ) => Promise<string | Proposal | Answer>,
+    first: boolean,
+  ) => Promise<string | AgentResult>,
   ledger = false,
 ): Promise<Thread[]> {
   const command = request.parse(input);
-  let modelText: string | Proposal | Answer | undefined;
+  let modelText: string | AgentResult | undefined;
   if (interpret && "event" in command && "text" in command.event) {
     const [actor] = await db
       .select({ role: user.role })
@@ -88,7 +93,7 @@ export async function converse(
       (!ledger && previous && !previous.state.actions.length)
     )
       reject();
-    const state = previous?.state ?? start;
+    const state = activeState(previous);
     // Expiry is decided by the workflow even if the provider is unavailable.
     if (ledger || state.expires === undefined || state.expires > Date.now())
       modelText = await interpret(
@@ -98,6 +103,7 @@ export async function converse(
           .filter((turn) => turn.agent)
           .slice(-4)
           .map(({ question, answer }) => ({ question, answer })) ?? [],
+        !previous,
       );
   }
   return db.transaction(async (tx) => {
@@ -132,7 +138,8 @@ export async function converse(
       return others;
     }
     const { event } = command;
-    const prior = previous?.state ?? start;
+    const prior =
+      "text" in event ? activeState(previous) : (previous?.state ?? start);
     if ("button" in event && !prior.actions.includes(event.button)) reject();
     if (!ledger && previous && !prior.actions.length) reject();
     if (revision >= 40)
@@ -204,13 +211,28 @@ export async function converse(
         : ledger && event.button === "confirm"
           ? "Xác nhận ghi vào Staging"
           : buttons[event.button];
+    const result = typeof modelText === "object" ? modelText : undefined;
+    const suspended =
+      result &&
+      "answer" in result &&
+      !result.discard &&
+      prior.room &&
+      prior.mode &&
+      prior.expires &&
+      prior.expires > now &&
+      prior.actions.length
+        ? prior
+        : undefined;
     const thread = {
+      suspended,
+      title: previous?.title ?? result?.title,
       id,
       revision: revision + 1,
       state,
       turns: [
         ...(previous?.turns ?? []),
         {
+          activity: result?.activity,
           agent: !!interpret && ledger,
           sequence: revision + 1,
           question,

@@ -56,6 +56,46 @@ it("commits standalone readings and the corresponding bill only after confirmed 
       contractId: contract.id,
       period: previous,
     });
+    const interrupted = randomUUID();
+    async function turn(
+      revision: number,
+      text: string,
+      reply: import("./llm").Answer | import("./workflow").Proposal,
+    ) {
+      return (
+        await converse(
+          db,
+          vault,
+          owner[0].id,
+          { id: interrupted, revision, event: { text } },
+          async (state) => {
+            if (revision === 3)
+              expect(state).toMatchObject({
+                room: 9,
+                status: "falling",
+                period: current,
+              });
+            return reply;
+          },
+          true,
+        )
+      )[0];
+    }
+    await turn(0, "Tạo hóa đơn phòng 9", { room: 9, mode: "invoice" });
+    expect((await turn(1, "111", { room: 9, index: 111 })).state.status).toBe(
+      "falling",
+    );
+    const aside = await turn(2, "Bạn giúp được gì?", {
+      answer: "Tra cứu hóa đơn.",
+    });
+    expect(aside.state.actions).toEqual([]);
+    const resumed = await turn(3, "à nhầm 1040", { room: 9, index: 1040 });
+    expect(resumed.state).toMatchObject({
+      room: 9,
+      period: current,
+      index: 1040,
+      status: "preview",
+    });
     const id = randomUUID();
     const send = (id: string, revision: number, event: object) =>
       converse(

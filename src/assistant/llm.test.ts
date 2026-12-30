@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import type { Database } from "@/db/client";
-import { agentTurn } from "./llm";
+import { agentTurn, Overloaded } from "./llm";
 import { start, step } from "./workflow";
 
 const db = {} as Database;
@@ -111,4 +111,58 @@ it("distinguishes upstream failures", async () => {
         async () => new Response(null, { status }),
       ),
     ).rejects.toThrow(msg);
+});
+
+it("extracts a first-turn title and reports the actual tool without exposing its arguments", async () => {
+  const progress = vi.fn();
+  const response = await agentTurn(
+    db,
+    "fake",
+    start,
+    "Lập hóa đơn phòng 8",
+    [],
+    vi.fn(),
+    async () =>
+      result(call("prepare_invoice", { room: 8, title: "Hóa đơn phòng 8" })),
+    progress,
+    true,
+  );
+  expect(response).toMatchObject({
+    room: 8,
+    title: "Hóa đơn phòng 8",
+    mode: "invoice",
+  });
+  expect(progress.mock.calls).toEqual([["Kiểm tra kỳ và hóa đơn"]]);
+  const direct = await agentTurn(
+    db,
+    "fake",
+    start,
+    "bạn giúp gì?",
+    [],
+    vi.fn(),
+    async () =>
+      result({ text: "TITLE: Khám phá trợ lý\nTôi có thể ghi điện." }),
+    progress,
+    true,
+  );
+  expect(direct).toMatchObject({
+    title: "Khám phá trợ lý",
+    answer: "Tôi có thể ghi điện.",
+  });
+});
+it("marks only provider 503 as automatically retryable", async () => {
+  for (const code of [429, 500, 503]) {
+    const promise = agentTurn(
+      db,
+      "fake",
+      start,
+      "P8",
+      [],
+      vi.fn(),
+      async () => new Response(null, { status: code }),
+    );
+
+    if (code === 503) await expect(promise).rejects.toBeInstanceOf(Overloaded);
+    else await expect(promise).rejects.not.toBeInstanceOf(Overloaded);
+  }
 });
