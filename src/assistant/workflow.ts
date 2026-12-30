@@ -7,6 +7,7 @@ import {
 } from "@/domain/billing/draft";
 import { BusinessRuleError } from "@/domain/errors";
 import { formatNumber } from "@/lib/format";
+import type { GuidanceReason } from "./guidance";
 import { buttons } from "./labels";
 
 function sameSnapshot(a: unknown, b: unknown) {
@@ -25,7 +26,12 @@ function buttonsKeys() {
   return Object.keys(buttons) as (keyof typeof buttons)[];
 }
 type Event = z.infer<typeof eventSchema>;
-type Input = { room?: number; index?: number; mode?: "invoice" | "meter" };
+type Input = {
+  room?: number;
+  index?: number;
+  mode?: "invoice" | "meter";
+  dotted?: number;
+};
 export const start: State = {
   status: "idle",
   message: "Bạn muốn thử lập hóa đơn hay ghi điện?",
@@ -34,6 +40,7 @@ export const start: State = {
 export type State = Input & {
   status:
     | "idle"
+    | "meterFormat"
     | "reading"
     | "room"
     | "choice"
@@ -50,6 +57,7 @@ export type State = Input & {
   message: string;
   actions: (keyof typeof buttons)[];
   draft?: MonthlyDraft;
+  reason?: GuidanceReason;
   expires?: number;
   early?: boolean;
   checked?: boolean;
@@ -65,31 +73,36 @@ export function normalize(text: string) {
     .trim()
     .replace(/\s+/g, " ");
 }
+const invoiceCommand = /\b(?:tao|len|lap) (?:hoa don|hd|bill)\b/;
+
 // Deliberately bounded grammar. Never extract a plausible number from arbitrary prose.
 export function interpret(text: string): Input | null {
   let t = normalize(text)
     .replace(/^nham,? /, "")
     .replace(/ thang nay$/, "")
-    .replace(
-      /(^| )(\d{1,3}(?:\.\d{3}){1,2})$/,
-      (_, prefix, value) => prefix + value.replaceAll(".", ""),
-    )
     .replace(/^(?:giup toi |cho toi )/, "")
     .replace(/ (?:giup toi|nhe|di)$/, "");
   const room = t.match(/\b(?:phong|p) *(\d{1,2})\b/);
   if (room) t = t.replace(room[0], " ").trim();
-  const invoice = /\b(?:tao|len|lap) (?:hoa don|hd|bill)\b/;
+  const invoice = invoiceCommand;
   const requested = invoice.test(t);
   t = t.replace(invoice, " ").trim().replace(/\s+/g, " ");
   const meter = /^(?:ghi )?(?:chi so )?dien(?: moi)?(?: la)?(?: |$)/;
   const measured = meter.test(t);
   t = t.replace(meter, "").trim();
-  if ((!room && !requested && !measured && !t) || (t && !/^\d{1,8}$/.test(t)))
+  const dotted = /^\d{1,3}(?:\.\d{3}){1,2}$/.test(t)
+    ? Number(t.replaceAll(".", ""))
+    : undefined;
+  if (
+    (!room && !requested && !measured && !t) ||
+    (t && dotted === undefined && !/^\d{1,8}$/.test(t))
+  )
     return null;
   return {
     room: room ? Number(room[1]) : undefined,
     mode: requested ? "invoice" : undefined,
-    index: t ? Number(t) : undefined,
+    index: t && dotted === undefined ? Number(t) : undefined,
+    dotted,
   };
 }
 
@@ -172,11 +185,50 @@ export function step(
       return { ...s, message: "Hãy bấm nút Xác nhận mô phỏng để hoàn tất." };
     }
     if (s.status === "falling" && /thay|doi cong to/.test(text))
-      return stop(
-        "blocked",
-        "Thay đồng hồ cần chỉ số cuối của đồng hồ cũ và chỉ số đầu của đồng hồ mới. Bản thử chưa hỗ trợ thao tác này.",
-      );
-    const parsed = interpret(event.text);
+      return {
+        ...ask(
+          "blocked",
+          "Thay đồng hồ cần chỉ số cuối của đồng hồ cũ và chỉ số đầu của đồng hồ mới. Hãy dùng biểu mẫu lập hóa đơn.",
+        ),
+        reason: "replacement",
+      };
+    if (/\b(chuyen khoan|dong tien|thu tien|da thu)\b/.test(text))
+      return {
+        ...ask(
+          "unclear",
+          "Bạn muốn tiếp tục lập hóa đơn hay ghi nhận thanh toán? Hãy nhập lại yêu cầu nếu muốn tiếp tục. Bản thử chưa hỗ trợ thu tiền.",
+        ),
+        reason: "ambiguous",
+        draft: s.draft,
+      };
+    const rooms = [...text.matchAll(/\b(?:phong|p) *\d{1,2}\b/g)];
+    if (
+      rooms.length > 1 ||
+      /\b(?:phong|p) *\d{1,2}(?:,| va | voi | hoac | &) *\d{1,2}\b/.test(text)
+    ) {
+      input.mode ??= invoiceCommand.test(text) ? "invoice" : undefined;
+      return {
+        ...ask(
+          "room",
+          "Bạn muốn xử lý phòng nào trước? Mỗi phòng có kỳ tính tiền riêng.",
+        ),
+        reason: "ambiguous",
+      };
+    }
+    const requestedPeriod =
+      /\bthang +(\d{1,2})(?:(?: +nam +|\/)(\d{4}))?$/.exec(text);
+    const command = requestedPeriod
+      ? text.slice(0, requestedPeriod.index).trim()
+      : text;
+    const parsed = command
+      ? interpret(
+          s.status === "meterFormat"
+            ? command.replace(/^khong,? /, "")
+            : command,
+        )
+      : requestedPeriod && s.room !== undefined
+        ? {}
+        : null;
     if (!parsed)
       return ask(
         "unclear",
@@ -207,10 +259,32 @@ export function step(
         input.checked = false;
       }
     }
-    input.mode = parsed.mode ?? s.mode;
+    input.mode = parsed.mode ?? input.mode;
+    if (requestedPeriod && !requestedPeriod[2])
+      return {
+        ...ask(
+          "unclear",
+          "Bạn muốn chọn tháng và năm nào? Bản thử hiện có kỳ tháng 01/2027.",
+        ),
+        reason: "ambiguous",
+      };
+    if (
+      requestedPeriod &&
+      (Number(requestedPeriod[1]) !== 1 || requestedPeriod[2] !== "2027")
+    )
+      return ask(
+        "unclear",
+        "Bản thử hiện chỉ có kỳ tháng 01/2027. Hãy nhập kỳ đó để tiếp tục.",
+      );
+    input.dotted = parsed.dotted;
+    if (input.dotted !== undefined) input.index = undefined;
   } else if (button === "invoice" || button === "meter") input.mode = button;
   else if (button === "early") input.early = true;
   else if (button === "review") input.checked = true;
+  else if (button === "acceptIndex") {
+    input.index = s.dotted;
+    input.checked = false;
+  }
   if (input.room === undefined)
     return ask("room", "Bạn muốn thao tác với phòng nào?");
   const room = input.room;
@@ -218,8 +292,11 @@ export function step(
     return stop("blocked", "Chỉ có phòng mẫu từ 1 đến 99.");
   const context = lookup(room);
   const { month, existing, recorded } = context;
-  const block = (reason: string) =>
-    stop("blocked", `Phòng ${room} · ${reason}`);
+  const block = (reason: string) => ({
+    ...stop("blocked", `Phòng ${room} · ${reason}`),
+    mode: input.mode,
+    room,
+  });
   if (s.context && !sameSnapshot(s.context, context))
     return block("Dữ liệu đã thay đổi. Hãy mở lại bản thử.");
   input.context = context;
@@ -227,6 +304,7 @@ export function step(
   if (existing) {
     const status = existing === "paid" ? "đã thanh toán" : "đang chờ thu";
     input.index = undefined;
+    input.dotted = undefined;
     if (button === "view")
       return {
         ...block(
@@ -243,16 +321,34 @@ export function step(
   }
   if (context.missing)
     return block(
-      "Thiếu kỳ trước. Cần kiểm tra lịch sử điện trước khi tiếp tục.",
+      "Thiếu hóa đơn tháng 12/2026. Cần kiểm tra lịch sử điện trước khi tiếp tục.",
     );
-  if (!month.utilities && (input.index !== undefined || input.mode === "meter"))
-    return block("Tháng đầu chỉ thu tiền phòng và nước.");
+  if (
+    !month.utilities &&
+    (input.index !== undefined ||
+      input.dotted !== undefined ||
+      input.mode === "meter")
+  )
+    return block(
+      "Tháng đầu chỉ thu tiền phòng và nước. Chỉ số nhận phòng nằm trong hợp đồng.",
+    );
+  if (input.dotted !== undefined)
+    return ask(
+      "meterFormat",
+      `Bạn muốn ghi chỉ số ${input.dotted} đúng không?`,
+      "acceptIndex",
+    );
   if (
     recorded !== undefined &&
     input.index !== undefined &&
     recorded !== input.index
   )
-    return block(`Đã ghi chỉ số ${formatNumber(recorded)}. Không tự ghi đè.`);
+    return {
+      ...block(
+        `Đã ghi chỉ số ${formatNumber(recorded)}. Xem lịch sử điện để xác định bản ghi cần xử lý.`,
+      ),
+      reason: "recorded",
+    };
   if (!input.mode && recorded !== undefined)
     return ask(
       "choice",
@@ -270,7 +366,7 @@ export function step(
   if (context.early && !input.early && input.mode === "invoice")
     return ask(
       "early",
-      "Chưa đến ngày tính tiền. Bạn muốn thử lập sớm?",
+      "Kỳ 01/2027 đến hạn ngày 15/01/2027. Bạn muốn thử lập sớm?",
       "early",
     );
   input.index ??= recorded;
@@ -322,10 +418,13 @@ export function step(
   if (button === "confirm") {
     if (!sameSnapshot({ ...s, message: preview.message }, preview))
       return block("Bản xem trước đã thay đổi. Hãy thử lại.");
-    return stop(
-      "complete",
-      "Đã xác nhận mô phỏng. Không ghi điện hoặc tạo hóa đơn trong sổ.",
-    );
+    return {
+      ...stop(
+        "complete",
+        "Đã xác nhận mô phỏng. Không ghi điện hoặc tạo hóa đơn trong sổ.",
+      ),
+      mode: input.mode,
+    };
   }
   return preview;
 }

@@ -4,6 +4,7 @@ import type { Database } from "@/db/client";
 import { rehearsals as table, user } from "@/db/schema";
 import { hasPermission } from "@/lib/auth/permissions";
 import type { Vault } from "@/lib/vault";
+import { guidanceFor } from "./guidance";
 import { buttons } from "./labels";
 import { eventSchema, type State, start, step } from "./workflow";
 
@@ -17,6 +18,7 @@ export type Thread = {
   id: string;
   revision: number;
   state: State;
+  guidance?: ReturnType<typeof guidanceFor>;
   turns: { sequence: number; question: string; answer: string }[];
 };
 type Row = typeof table.$inferSelect;
@@ -28,7 +30,7 @@ function read(vault: Vault, row: Row): Thread {
     row.revision !== thread.revision
   )
     throw Error("Invalid history binding");
-  return thread;
+  return { ...thread, guidance: guidanceFor(thread.state) };
 }
 export class RehearsalError extends Error {}
 function reject(): never {
@@ -101,6 +103,6 @@ export async function converse(
     const values = { revision: thread.revision, envelope };
     if (previous) await tx.update(table).set(values).where(target);
     else await tx.insert(table).values({ ...values, id, owner });
-    return [thread, ...others];
+    return [{ ...thread, guidance: guidanceFor(state) }, ...others];
   });
 }

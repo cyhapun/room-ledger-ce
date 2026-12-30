@@ -170,6 +170,18 @@ export function Lab({ initial }: { initial: Thread[] }) {
           )}
         </div>
       )}
+      {current?.guidance && (
+        <details className="text-muted-foreground text-sm">
+          <summary className="cursor-pointer">
+            {current.guidance.domain} · {current.guidance.title}
+          </summary>
+          <ul className="list-disc space-y-1 pl-5 pt-2">
+            {current.guidance.rules.map((rule) => (
+              <li key={rule.id}>{rule.label}</li>
+            ))}
+          </ul>
+        </details>
+      )}
       {error && (
         <p role="alert" className="text-destructive">
           {error}

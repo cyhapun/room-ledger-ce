@@ -97,7 +97,10 @@ it("keeps button-only approval and strictly separates existing bill review", () 
   expect(send("12548", send("tạo hóa đơn phòng 9 tháng này")).status).toBe(
     "preview",
   );
-  expect(send("tạo hóa đơn phòng 9 điện 12.548").index).toBe(12548);
+  const dotted = send("tạo hóa đơn phòng 9 điện 12.548");
+  expect(dotted.index).toBeUndefined();
+  expect(dotted.status).toBe("meterFormat");
+  expect(step(dotted, { button: "acceptIndex" }, now).index).toBe(12548);
   expect(send("P9 điện 12.3 tạo hóa đơn").draft).toBeUndefined();
   expect(send("ghi điện p7").actions).not.toContain("meter");
 });

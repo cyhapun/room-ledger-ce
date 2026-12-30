@@ -110,8 +110,18 @@ export async function checkScreens(
   await go("/assistant");
   await button("Tạo hóa đơn phòng 9").click();
   await see("Chỉ số trước là 12.450");
-  await field("message").fill("12548");
+  await field("message").fill("12.548");
   await button("Gửi").click();
+  await see("Bạn muốn ghi chỉ số 12548 đúng không?");
+  assert.equal(
+    await page
+      .getByRole("button", { name: "Xác nhận mô phỏng", exact: true })
+      .count(),
+    0,
+  );
+  await button("Đúng, dùng chỉ số này").click();
+  await page.getByText("Hóa đơn · Lập hóa đơn tháng", { exact: true }).click();
+  await see("Kiểm tra hóa đơn đã có");
   await see("2.373.600 đ");
   await check("Assistant preview");
   await page.reload();
