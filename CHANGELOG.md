@@ -5,6 +5,8 @@
 Add a staff-only assistant rehearsal on synthetic deployments. Migration
 0015 creates private encrypted rehearsal history. The web application has
 no Gemini connection and cannot write rental data from a conversation.
+The rehearsal has a responsive transcript, conversation history, persistent
+composer and visible workflow status.
 
 ## 1.3.1 — 2026-12-30
 
