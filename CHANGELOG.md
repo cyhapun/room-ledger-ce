@@ -1,5 +1,9 @@
 # Release history
 
+## 1.3.1 — 2026-12-30
+
+Update README navigation.
+
 ## 1.3.0 — 2026-12-30
 
 Offer a read-only tour of synthetic records on Staging. Restrict visitor sessions to the demo environment, protect staff session details and keep the live hostname out of public links.
