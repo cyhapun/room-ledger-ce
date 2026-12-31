@@ -807,10 +807,12 @@ export async function checkAssistantPrivacy(
     await login("owner", password);
     await go("/assistant");
     const composer = field("message");
-    const toggle = page.getByRole("checkbox", { name: "Che thông tin" });
+    const privacyMode = page.getByRole("combobox", { name: "Quyền riêng tư" });
     const preview = button("Xem trước tin gửi Gemini");
-    const dialog = page.getByRole("dialog", { name: "Tin nhắn gửi Gemini" });
-    assert.equal(await toggle.isChecked(), true);
+    const dialog = page.getByRole("dialog", {
+      name: "Xem trước nội dung tin nhắn",
+    });
+    assert.equal(await privacyMode.inputValue(), "v1");
     await composer.fill("Tra cứu @Phong 9");
     if (width < 600) await button("Phòng 9").click();
     else await composer.press("Enter");
@@ -881,7 +883,7 @@ export async function checkAssistantPrivacy(
     assert.equal(protectedInput.privacy, true);
     assert.equal(protectedInput.event.text, "Tra cứu @ref_0_1 x");
     await page.getByText("Phản hồi thử", { exact: true }).waitFor();
-    assert.equal(await toggle.isDisabled(), true);
+    assert.equal(await privacyMode.isDisabled(), true);
     const invoices = page.getByRole("region", { name: "Hóa đơn phòng 9" });
     const december = invoices.getByRole("link", {
       name: /12\/2026.*Đã thanh toán/,
@@ -902,7 +904,7 @@ export async function checkAssistantPrivacy(
     );
     if (width < 600) await button("Mở lịch sử").click();
     await button("Cuộc trò chuyện mới").click();
-    await toggle.uncheck();
+    await privacyMode.selectOption("off");
     await composer.fill("Tra cứu phòng 9 theo dữ liệu giả");
     await preview.click();
     await dialog
@@ -915,6 +917,22 @@ export async function checkAssistantPrivacy(
     assert.equal(comparison.event.text, "Tra cứu phòng 9 theo dữ liệu giả");
     assert.deepEqual(comparison.references, []);
     assert.notEqual(comparison.id, protectedInput.id);
+    await page.getByText("Phản hồi thử", { exact: true }).last().waitFor();
+    if (width < 600) await button("Mở lịch sử").click();
+    await button("Cuộc trò chuyện mới").click();
+    await privacyMode.selectOption("v2");
+    await composer.fill("Kiểm tra chỉ số");
+    await page.getByLabel("Kỳ tính tiền").fill("2027-01");
+    await page.getByLabel("Chỉ số điện").fill("12345");
+    const privateRequest = page.waitForRequest("**/api/assistant");
+    await button("Gửi").click();
+    const privateInput = (await privateRequest).postDataJSON();
+    assert.equal(privateInput.privacy, "v2");
+    assert.equal(privateInput.event.text, "Kiểm tra chỉ số");
+    assert.deepEqual(privateInput.structured, {
+      period: "2027-01",
+      index: "12345",
+    });
     console.log(`Assistant privacy passed at ${width}px`);
   } finally {
     await context.close();
