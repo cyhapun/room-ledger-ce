@@ -2,7 +2,7 @@ import { and, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "@/db/client";
 import { contracts, invoices, rooms } from "@/db/schema";
-import { invoiceTotal } from "@/domain/billing/calculate";
+import { invoiceTotal, usageOf } from "@/domain/billing/calculate";
 import { PERIOD_PATTERN } from "@/domain/billing/period";
 import {
   contractReadings,
@@ -255,11 +255,16 @@ export async function executeTool(
   const readings = await contractReadings(db, contract.id);
   return {
     data: {
-      initial: contract.initial,
+      contractStartIndex: input.period ? null : contract.initial,
       readings: readings
         .filter((r) => !input.period || r.period === input.period)
         .slice(-12)
-        .map((r) => ({ period: r.period, index: r.currentIndex })),
+        .map((r) => ({
+          period: r.period,
+          previousIndex: r.previousIndex,
+          index: r.currentIndex,
+          usage: r.needsReview ? null : usageOf(r),
+        })),
     },
   };
 }

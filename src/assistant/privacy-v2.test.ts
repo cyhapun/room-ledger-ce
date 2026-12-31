@@ -58,10 +58,19 @@ it("keeps invoice, contract, tariff and meter values out of tool results sent to
   const meter = session.project(
     "get_meter_readings",
     {
-      data: { initial: 66554, readings: [{ period: "2026-11", index: 66775 }] },
+      data: {
+        contractStartIndex: 66554,
+        readings: [
+          { period: "2026-11", previousIndex: 66700, index: 66775, usage: 75 },
+        ],
+      },
     },
     { room: 8 },
   );
+  if (!("readings" in meter) || !meter.readings)
+    throw Error("Expected meter values");
+  expect(await session.display(meter.readings[0].previousIndex)).toBe("66.700");
+  expect(await session.display(meter.readings[0].usage ?? "")).toBe("75");
   const outbound = JSON.stringify([list, room, meter]);
   for (const value of [
     "2026-11",
@@ -72,6 +81,7 @@ it("keeps invoice, contract, tariff and meter values out of tool results sent to
     "8881",
     "8882",
     "66554",
+    "66700",
     "66775",
     "synthetic-invoice-id",
     "synthetic-contract-id",

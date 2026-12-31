@@ -290,19 +290,44 @@ export function privateConversation(
     if (name === "get_meter_readings") {
       const meter = z
         .strictObject({
-          initial: z.number().nullable(),
+          contractStartIndex: z.number().nullable(),
           readings: z.array(
-            z.strictObject({ period: z.string(), index: z.number() }),
+            z.strictObject({
+              period: z.string(),
+              previousIndex: z.number(),
+              index: z.number(),
+              usage: z.number().nullable(),
+            }),
           ),
         })
         .parse(data);
       return {
-        initial:
-          meter.initial === null
+        contractStartIndex:
+          meter.contractStartIndex === null
             ? null
-            : issue("READING", meter.initial, source, "initial-index"),
+            : issue(
+                "READING",
+                meter.contractStartIndex,
+                source,
+                "initial-index",
+              ),
         readings: meter.readings.map((row) => ({
           period: periodToken(row.period),
+          previousIndex: issue(
+            "READING",
+            row.previousIndex,
+            JSON.stringify([args.room, row.period]),
+            "period-start",
+          ),
+          usage:
+            row.usage === null
+              ? null
+              : issue(
+                  "READING",
+                  row.usage,
+                  JSON.stringify([args.room, row.period]),
+                  "period-usage",
+                ),
           index: issue(
             "READING",
             row.index,
