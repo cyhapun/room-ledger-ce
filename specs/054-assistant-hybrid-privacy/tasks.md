@@ -24,9 +24,9 @@
 ## Phase 5 — Evaluation (FR6)
 
 - [x] T010 Freeze the case manifest and expected outcomes. Run local checks.
-- [ ] T011 Verify synthetic Staging scope and free quota. Execute paired batches.
+- [ ] T011 Execute the remaining paired batches. Synthetic Staging was verified and the final batch paused on Gemini HTTP 429.
 
 ## Phase 6 — Review (FR1–FR6)
 
 - [x] T012 Audit provider payloads, access and regression results. Report gaps.
-- [ ] T013 Present evidence to the owner with the PR open. Keep Production unchanged.
+- [x] T013 Present evidence to the owner with the PR open. Keep Production unchanged.
