@@ -130,6 +130,8 @@ export type Answer = { discard?: boolean; answer: string; list?: BillList };
 export type Target = {
   alias: string;
   kind: string;
+  entityId?: string;
+  label?: string;
   room: number;
   period?: string;
   invoiceId?: string;
@@ -174,7 +176,7 @@ export async function agentTurn(
       : undefined,
   });
   const referenceHint = confidential
-    ? "\nUse typed references for all tool arguments except status and topic. Copy exact references to cite values. Use input.index for new readings and input.period for explicitly selected periods. A mention or the current room gives the room reference. Ask the user to select missing references. Never use literal room numbers, periods or indices in a tool call. A tool only prepares a draft. The UI confirms it."
+    ? "\nUse typed references for all tool arguments except status and topic. Copy exact references to cite values. Use input.index for new readings and input.period for explicitly selected periods. Use ROOM, PERSON or CONTRACT references as room selectors and INVOICE references as invoice selectors. Ask the user to select missing references. Never use literal room numbers, periods or indices in a tool call. A tool only prepares a draft. The UI confirms it."
     : targets.length
       ? "\nRoom Ledger resolved the listed mentions. Use the exact reference alias in the reference argument of a room tool to look up or prepare work for that mention. Never guess the room number for a reference. For an invoice mention, use list_invoices to read the selected invoice. Echo the alias when referring to a mention in an answer. A [Đã che] marker has no lookup value."
       : "";

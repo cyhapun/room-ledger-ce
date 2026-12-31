@@ -70,11 +70,18 @@ export function privateConversation(
     issue("PERIOD", value, "calendar", "period");
   const scopeByToken = new Map<string, Target>();
   for (const target of targets) {
-    const kind = target.kind === "invoice" ? "INVOICE" : "ROOM";
+    const kind =
+      target.kind === "invoice"
+        ? "INVOICE"
+        : target.kind === "tenant"
+          ? "PERSON"
+          : target.kind === "contract"
+            ? "CONTRACT"
+            : "ROOM";
     const token = issue(
       kind,
-      kind === "INVOICE" ? (target.invoiceId ?? "") : target.room,
-      `mention:${target.invoiceId ?? target.contractId ?? target.room}`,
+      kind === "ROOM" ? target.room : (target.label ?? String(target.room)),
+      `mention:${target.entityId ?? target.invoiceId ?? target.contractId ?? target.room}`,
       kind === "INVOICE" ? "invoice" : "room",
     );
     scopeByToken.set(token, target);
@@ -144,7 +151,7 @@ export function privateConversation(
     const args = privateArgs.parse(input);
     async function selector(
       token: string,
-      kind: "ROOM" | "PERIOD" | "INVOICE" | "READING",
+      kind: "ROOM" | "PERIOD" | "INVOICE" | "READING" | "PERSON" | "CONTRACT",
       purpose: string,
     ) {
       // Selectors are immutable identifiers or explicit values for this request.
@@ -183,11 +190,17 @@ export function privateConversation(
       }
       if (!target) throw new Error("Unavailable invoice");
     }
-    const room = args.room
-      ? await selector(args.room, "ROOM", "room")
-      : target
-        ? target.room
-        : undefined;
+    let room: string | number | undefined = target?.room;
+    if (args.room) {
+      const kind =
+        target?.kind === "tenant"
+          ? "PERSON"
+          : target?.kind === "contract"
+            ? "CONTRACT"
+            : "ROOM";
+      const value = await selector(args.room, kind, "room");
+      room = target?.room ?? value;
+    }
     return {
       target: target || undefined,
       args: {

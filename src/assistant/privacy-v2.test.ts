@@ -92,3 +92,34 @@ it("keeps invoice, contract, tariff and meter values out of tool results sent to
   const values = outbound.match(/\[MONEY_[a-f0-9]{32}\]/g) ?? [];
   expect(await session.display(values[0] ?? "")).toBe("999.333");
 });
+
+it("uses a typed person reference for a tenant mention and resolves the room locally", async () => {
+  const registry = new ReferenceRegistry({
+    owner: "synthetic-owner",
+    threadId: "9c714e6a-c302-4d48-9153-09beab6fcbf3",
+    revision: 0,
+    expiresAt: Date.now() + 60000,
+  });
+  const turn = privateConversation(
+    { registry },
+    start,
+    "Tra cứu @ref_0_1",
+    [],
+    [
+      {
+        alias: "@ref_0_1",
+        kind: "tenant",
+        entityId: "tenant-id",
+        label: "Nguyễn Văn Mẫu",
+        room: 8,
+      },
+    ],
+    "2027-01-01",
+  );
+  expect(turn.safe.message).not.toContain("Nguyễn Văn Mẫu");
+  const room = turn.safe.message.match(/\[PERSON_[a-f0-9]{32}\]/)?.[0] ?? "";
+  expect(await turn.decode("get_room", { room })).toMatchObject({
+    args: { room: 8 },
+  });
+  expect(await turn.display(room)).toBe("Nguyễn Văn Mẫu");
+});

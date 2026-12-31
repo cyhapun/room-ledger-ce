@@ -53,6 +53,8 @@ export async function runChat(input: unknown, progress?: Progress) {
                     {
                       alias,
                       kind,
+                      entityId: id,
+                      label: option.label,
                       room: option.room,
                       period: option.period,
                       invoiceId: kind === "invoice" ? id : undefined,
