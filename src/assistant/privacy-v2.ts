@@ -55,6 +55,7 @@ export function privateConversation(
     value: string | number,
     source: string,
     purpose: string,
+    displayLabel?: string,
   ) {
     return registry.issue({
       kind,
@@ -62,6 +63,7 @@ export function privateConversation(
       source,
       purpose,
       version: String(value),
+      displayLabel,
     });
   }
   const roomToken = (value: number) =>
@@ -235,7 +237,13 @@ export function privateConversation(
           room: /^\d+$/.test(row.room)
             ? roomToken(Number(row.room))
             : undefined,
-          invoice: issue("INVOICE", row.id, row.id, "invoice"),
+          invoice: issue(
+            "INVOICE",
+            row.id,
+            row.id,
+            "invoice",
+            `Hóa đơn phòng ${row.room} · ${row.period.split("-").reverse().join("/")}`,
+          ),
           period: periodToken(row.period),
           status: row.status,
           due: issue("MONEY", row.due, row.id, "due"),
@@ -265,6 +273,7 @@ export function privateConversation(
               result.contractId,
               result.contractId,
               "display-contract",
+              `Hợp đồng phòng ${args.room}`,
             )
           : undefined,
         start: issue("DATE", room.start, source, "contract-start"),

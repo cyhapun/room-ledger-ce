@@ -20,6 +20,7 @@ const fieldSchema = z.strictObject({
   purpose: z.string().min(1),
   version: z.string().min(1),
   value: z.union([z.string(), z.number()]),
+  displayLabel: z.string().min(1).max(120).optional(),
 });
 type ReferenceField = Readonly<z.infer<typeof fieldSchema>>;
 
@@ -53,6 +54,7 @@ function fieldKey(field: ReferenceField) {
     field.purpose,
     field.version,
     field.value,
+    field.displayLabel,
   ]);
 }
 
@@ -117,7 +119,7 @@ export class ReferenceRegistry {
     const field = this.fields.get(token);
     if (!field || !this.active() || !(await authorize(field)) || !this.active())
       return undefined;
-    return field.value;
+    return field.displayLabel ?? field.value;
   }
 
   async resolveOperation(

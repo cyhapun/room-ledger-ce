@@ -83,6 +83,11 @@ it("keeps invoice, contract, tariff and meter values out of tool results sent to
   }
   expect(list).toMatchObject({ hasMore: true, rows: [{ status: "partial" }] });
   const invoice = outbound.match(/\[INVOICE_[a-f0-9]{32}\]/)?.[0];
+  expect(await session.display(invoice ?? "")).toBe(
+    "Hóa đơn phòng 8 · 11/2026",
+  );
+  const contract = outbound.match(/\[CONTRACT_[a-f0-9]{32}\]/)?.[0] ?? "";
+  expect(await session.display(contract)).toBe("Hợp đồng phòng 8");
   expect(await session.decode("list_invoices", { invoice })).toMatchObject({
     invoiceId: "synthetic-invoice-id",
   });
