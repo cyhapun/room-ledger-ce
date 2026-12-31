@@ -1,10 +1,37 @@
 import { headers } from "next/headers";
 import { demoEnabled } from "@/lib/auth/demo";
-import { type CurrentUser, canWrite } from "@/lib/auth/session";
+import { hasPermission } from "@/lib/auth/permissions";
+import type { CurrentUser } from "@/lib/auth/session";
+
+export function assistantAccessFor(
+  actor: CurrentUser,
+  host: string | null,
+  env: NodeJS.ProcessEnv,
+) {
+  if (actor.guest || !hasPermission(actor.role, "records:write")) return "off";
+  if (env.ASSISTANT_DISABLED !== undefined && env.ASSISTANT_DISABLED !== "0")
+    return "off";
+  if (demoEnabled(host, env)) return "staging";
+  // Live access is limited to a status page pending outbound policy review.
+  if (
+    env.ASSISTANT_OWNER_PREVIEW === "1" &&
+    actor.role === "admin" &&
+    actor.id &&
+    actor.id === env.ASSISTANT_OWNER_ID &&
+    env.VERCEL_ENV === "production" &&
+    host &&
+    host !== "room-ledger-demo.vercel.app" &&
+    host === env.VERCEL_PROJECT_PRODUCTION_URL &&
+    env.BETTER_AUTH_URL?.replace(/\/$/, "") === `https://${host}`
+  )
+    return "owner-status";
+  return "off";
+}
+
+export async function assistantAccess(actor: CurrentUser) {
+  return assistantAccessFor(actor, (await headers()).get("host"), process.env);
+}
+
 export async function labAccess(actor: CurrentUser) {
-  return (
-    !actor.guest &&
-    canWrite(actor) &&
-    demoEnabled((await headers()).get("host"))
-  );
+  return (await assistantAccess(actor)) === "staging";
 }
