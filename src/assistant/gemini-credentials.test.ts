@@ -1,5 +1,8 @@
 import { expect, it, vi } from "vitest";
-import { geminiCredentialTransport } from "./gemini-credentials";
+import {
+  geminiBackupKey,
+  geminiCredentialTransport,
+} from "./gemini-credentials";
 
 const endpoint =
   "https://generativelanguage.googleapis.com/v1beta/models/example:generateContent";
@@ -90,4 +93,29 @@ it("honors the request budget before making a backup request", async () => {
   );
   await expect(request(endpoint, primary)).rejects.toThrow("budget exhausted");
   expect(send).toHaveBeenCalledTimes(1);
+});
+
+it("isolates live and staging backup credentials", () => {
+  const env = {
+    NODE_ENV: "test",
+    GEMINI_API_KEY: "demo",
+    GEMINI_API_KEY_BACKUP: "demo2",
+    ASSISTANT_LIVE_GEMINI_API_KEY_BACKUP: " live2 ",
+  } as const;
+  expect(geminiBackupKey("live", "live", env)).toBe("live2");
+  expect(geminiBackupKey("staging", "demo", env)).toBe("demo2");
+  expect(
+    geminiBackupKey("staging", "demo", {
+      ...env,
+      GEMINI_API_KEY_BACKUP: undefined,
+    }),
+  ).toBeUndefined();
+  for (const value of [undefined, "  ", " live ", "demo", " demo2 "]) {
+    expect(
+      geminiBackupKey("live", "live", {
+        ...env,
+        ASSISTANT_LIVE_GEMINI_API_KEY_BACKUP: value,
+      }),
+    ).toBeUndefined();
+  }
 });

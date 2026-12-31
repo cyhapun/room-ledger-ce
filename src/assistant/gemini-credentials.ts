@@ -1,5 +1,24 @@
 import { z } from "zod";
 
+export function geminiBackupKey(
+  access: "live" | "staging",
+  primary: string,
+  env: NodeJS.ProcessEnv,
+) {
+  const stagingBackup = env.GEMINI_API_KEY_BACKUP?.trim();
+  const backup =
+    access === "live"
+      ? env.ASSISTANT_LIVE_GEMINI_API_KEY_BACKUP?.trim()
+      : stagingBackup;
+  if (!backup || backup === primary) return undefined;
+  if (
+    access === "live" &&
+    (backup === env.GEMINI_API_KEY?.trim() || backup === stagingBackup)
+  )
+    return undefined;
+  return backup;
+}
+
 const credentialFailure = z.object({
   error: z.object({
     details: z.array(
