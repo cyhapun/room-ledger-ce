@@ -8,7 +8,7 @@ import type { Vault } from "@/lib/vault";
 import { guidanceFor } from "./guidance";
 import { buttons } from "./labels";
 import { confirmLedger, ledgerContext } from "./ledger";
-import type { AgentResult, Exchange } from "./llm";
+import type { AgentContext, AgentResult, Exchange } from "./llm";
 import {
   type PrivacyMode,
   privacyModeSchema,
@@ -58,11 +58,13 @@ export type Thread = ChatMode & {
   }[];
 };
 type StoredThread = Thread & {
+  lastInvoiceLookup?: AgentContext["lastInvoiceLookup"];
   registry?: ReturnType<ReferenceRegistry["snapshotForNextRevision"]>;
   providerHistory?: Exchange[];
 };
 function publicThread({
   registry: _registry,
+  lastInvoiceLookup: _lastInvoiceLookup,
   providerHistory: _history,
   ...thread
 }: StoredThread): Thread {
@@ -118,7 +120,7 @@ export async function converse(
   owner: string,
   input: unknown,
   interpret?: (
-    state: State,
+    state: AgentContext,
     text: string,
     recent: Exchange[],
     first: boolean,
@@ -191,7 +193,11 @@ export async function converse(
     // Expiry is decided by the workflow even if the provider is unavailable.
     if (ledger || state.expires === undefined || state.expires > Date.now())
       modelText = await interpret(
-        state,
+        {
+          ...state,
+          lastInvoiceLookup:
+            previous?.lastInvoiceLookup ?? previous?.state.list?.filter,
+        },
         command.event.text,
         registry
           ? (previous?.providerHistory ?? [])
@@ -348,6 +354,10 @@ export async function converse(
         : undefined;
     const providerExchange = result?.providerExchange;
     const thread: StoredThread = {
+      lastInvoiceLookup:
+        state.list?.filter ??
+        previous?.lastInvoiceLookup ??
+        previous?.state.list?.filter,
       registry: registry?.snapshotForNextRevision(),
       providerHistory: registry
         ? [

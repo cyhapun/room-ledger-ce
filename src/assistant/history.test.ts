@@ -224,3 +224,100 @@ it("persists V2 references and provider history without returning either to the 
     await db.$client.close();
   }
 });
+
+it("checks the chat limit before using a Gemini request", async () => {
+  const db = await createTestDatabase();
+  try {
+    const owner = "synthetic-full-history";
+    const vault = createVault(randomBytes(32).toString("base64"));
+    await db.insert(user).values({
+      id: owner,
+      username: owner,
+      name: owner,
+      email: "full-history@example.invalid",
+      role: "admin",
+    });
+    const create = () => ({
+      id: randomUUID(),
+      revision: 0,
+      privacy: "v1.5",
+      event: { text: "Xem hóa đơn mẫu" },
+    });
+    let providerCalls = 0;
+    const respond = async () => {
+      providerCalls++;
+      return { answer: "Hóa đơn mẫu" };
+    };
+    const first = create();
+    await converse(db, vault, owner, first, respond, true);
+    for (let i = 1; i < 20; i++)
+      await converse(db, vault, owner, create(), respond, true);
+    const extra = create();
+    await expect(
+      converse(db, vault, owner, extra, respond, true),
+    ).rejects.toThrow("20 cuộc trò chuyện");
+    expect(providerCalls).toBe(20);
+    await converse(
+      db,
+      vault,
+      owner,
+      { id: first.id, revision: 1, remove: true },
+      respond,
+      true,
+    );
+    await converse(db, vault, owner, extra, respond, true);
+    expect(providerCalls).toBe(21);
+  } finally {
+    await db.$client.close();
+  }
+});
+
+it("keeps the most recent invoice lookup after a side question without returning it as private state", async () => {
+  const db = await createTestDatabase();
+  try {
+    const owner = "synthetic-lookup-history";
+    const vault = createVault(randomBytes(32).toString("base64"));
+    await db.insert(user).values({
+      id: owner,
+      username: owner,
+      name: owner,
+      email: "lookup-history@example.invalid",
+      role: "admin",
+    });
+    const id = randomUUID();
+    for (const [revision, room] of [9, 5, undefined, undefined].entries()) {
+      const [current] = await converse(
+        db,
+        vault,
+        owner,
+        {
+          id,
+          revision,
+          privacy: "v1.5",
+          event: { text: "Tra cứu hóa đơn mẫu" },
+        },
+        async (context) => {
+          expect(context.lastInvoiceLookup?.room).toBe(
+            [undefined, 9, 5, 5][revision],
+          );
+          return {
+            answer: "Đã nhận",
+            list: room
+              ? {
+                  filter: { room, period: "2027-01" },
+                  count: 0,
+                  totalDue: 0,
+                  rows: [],
+                }
+              : undefined,
+          };
+        },
+        true,
+      );
+      expect(current).not.toHaveProperty("lastInvoiceLookup");
+      if (!room) expect(current.state.list).toBeUndefined();
+    }
+  } finally {
+    await db.$client.close();
+  }
+});

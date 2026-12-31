@@ -23,7 +23,7 @@
 
 ## Phase 5 — Evaluation (FR6)
 
-- [ ] T010 Freeze the case manifest and expected outcomes. Run local checks.
+- [x] T010 Freeze the case manifest and expected outcomes. Run local checks.
 - [ ] T011 Verify synthetic Staging scope and free quota. Execute paired batches.
 
 ## Phase 6 — Review (FR1–FR6)

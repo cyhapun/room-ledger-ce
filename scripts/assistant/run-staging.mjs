@@ -13,6 +13,13 @@ assert(
   !realpathSync(root).startsWith(resolve(".") + sep) &&
     realpathSync(root) !== resolve("."),
 );
+const batch = process.argv.find((argument) => argument.startsWith("--cases="));
+const caseIds = batch?.slice("--cases=".length).split(",").map(Number);
+if (caseIds)
+  assert(
+    caseIds.every((id) => Number.isInteger(id) && id > 0),
+    "Invalid hosted case",
+  );
 const base = "https://room-ledger-demo.vercel.app";
 const viewport = { width: 1280, height: 880 };
 const options = { channel: "chrome", headless: false };
@@ -126,6 +133,7 @@ try {
     before,
     readInvoices,
     canonical,
+    caseIds,
   });
 } finally {
   if (browser) await browser.close();

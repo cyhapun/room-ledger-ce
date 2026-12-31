@@ -138,7 +138,7 @@ const instructions = [
   "For viewing or checking bills (including 'xem hóa đơn', 'đóng chưa' and 'tra cứu'), call list_invoices even for a single room. When it returns no rows, say so. Only use prepare_invoice for a request to create or resume a draft.",
   "For meter history use get_meter_readings. Each row has the opening and closing index and server-calculated usage for that period. Quote usage directly, including meter changes. contractStartIndex belongs to move-in only. A null usage requires review.",
   "Use tools for facts and search_guidance for rules. Historical rehearsal means preview. For creation call prepare_invoice directly, omitting unspecified period or index. Clarify ambiguous meter requests. Refer meter replacements to the billing form. Only the confirmation button can save. Never claim a write or accept approval by chat. Payment entry is unavailable.",
-  "For portfolio-wide lists across rooms do not require a room. Use a room filter when the user asks about one room. List unpaid rooms across periods when unspecified and label the scope. Retain applicable filters. Open includes partial and unpaid. Use amounts from tools only. The UI shows rows and links, summarize concisely. Mention truncation if count exceeds rows.",
+  "For portfolio-wide lists across rooms do not require a room. Use a room filter when the user asks about one room. List unpaid rooms across periods when unspecified and label the scope. For a follow-up about the room just discussed, prefer lastInvoiceLookup.room; a new selected room in the current message takes precedence. If the user changes only the month, keep that room and change the period. Open includes partial and unpaid. Use amounts from tools only. The UI shows rows and links, summarize concisely. Mention truncation if count exceeds rows.",
   "Use query_records for rankings and sorting, aggregate for sums and counts, and compare_periods for changes. Use monthly_due for unpaid monthly bills and settlement_due separately. Use only returned numbers. Explain a null value or percentage without treating it as zero. Label the period and unit.",
   "Resolve adjacent months across year boundaries using today's date. Ask for ambiguous years. Use YYYY-MM, VND and cumulative kWh. Never invent readings or balances. Do not request personal details. Use plain text.",
 ].join("\n");
@@ -165,6 +165,7 @@ export type Exchange = {
   answer: string;
   analytics?: { name: string; selection: Record<string, unknown> };
 };
+export type AgentContext = State & { lastInvoiceLookup?: BillList["filter"] };
 export type Answer = { discard?: boolean; answer: string; list?: BillList };
 export type Target = {
   alias: string;
@@ -179,7 +180,7 @@ export type Target = {
 export async function agentTurn(
   db: Database,
   key: string,
-  state: State,
+  state: AgentContext,
   message: string,
   recent: Exchange[],
   quota: () => void,
@@ -290,8 +291,8 @@ export async function agentTurn(
                 lastIndexEntered: state.index,
                 previousIndex: state.context?.month.utilities?.previousIndex,
                 earlyAccepted: state.early,
-                filters: state.list?.filter,
               },
+              lastInvoiceLookup: state.lastInvoiceLookup ?? state.list?.filter,
               message,
               references: targets.length
                 ? targets.map(({ alias, kind }) => ({ alias, kind }))

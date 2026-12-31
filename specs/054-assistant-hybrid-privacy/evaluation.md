@@ -58,3 +58,14 @@ slots across the four modes. Local cases and live cases are reported separately.
 V2 comparisons need two valid period references. The current composer can
 select one period per message. A one-turn comparison may need a follow-up
 in V2. Record that as an input limitation when reporting paired scores.
+
+## Run selection and summaries
+
+The hosted runner supports `--cases=102,101,128` to choose an explicit batch
+and `--keep-test-session` to reuse the isolated Chrome profile in the results
+directory. Resume in the same directory only for the same deployment and
+fixture. Keep the directory outside Git and use the test account only.
+
+Pass the matching `results.jsonl` to `summarize-staging.mjs`. The comparison
+counts a case only after all four modes attempted it. Unavailable responses
+and manual judgments are distinct from verified correct turns.

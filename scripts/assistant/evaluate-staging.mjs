@@ -172,6 +172,7 @@ export async function evaluate({
   canonical,
   root,
   pause,
+  caseIds,
 }) {
   assert.equal(base, "https://room-ledger-demo.vercel.app");
   assert.equal(page.url(), `${base}/assistant`);
@@ -187,12 +188,19 @@ export async function evaluate({
   );
   const modes = [false, true, "v1.5", "v2"];
   let next = 0;
-  const selected = [
+  const availableCases = [
     ...longChats.toReversed(),
     ...hybridCases.filter((scenario) => scenario.steps),
     ...hybridCases.filter((scenario) => !scenario.steps),
     ...cases.filter((c) => !c.local),
   ];
+  const selected = caseIds
+    ? caseIds.map((id) => {
+        const item = availableCases.find((scenario) => scenario.id === id);
+        assert(item, `Unknown hosted case ${id}`);
+        return item;
+      })
+    : availableCases;
   for (const scenario of selected) {
     for (let n = 0; n < modes.length; n++) {
       const mode = modes[(scenario.id + n) % modes.length];

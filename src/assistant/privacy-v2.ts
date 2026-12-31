@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { isAnalyticsTool } from "./analytics";
-import type { Exchange, Target } from "./llm";
+import type { AgentContext, Exchange, Target } from "./llm";
 import type { structuredInputSchema } from "./privacy";
 import type { ReferenceRegistry } from "./reference-registry";
 import { declarations, type ToolResult } from "./tools";
@@ -79,7 +79,7 @@ function projectDeclarations(hybrid: boolean) {
 
 export function privateConversation(
   { registry, structured, hybrid }: PrivateTurn,
-  state: State,
+  state: AgentContext,
   message: string,
   recent: Exchange[],
   targets: Target[],
@@ -138,6 +138,7 @@ export function privateConversation(
   const inputIndex = structured?.index
     ? issue("READING", structured.index, "input", "input-index")
     : undefined;
+  const lastInvoiceLookup = state.lastInvoiceLookup ?? state.list?.filter;
   const safe = {
     date,
     recent: recent
@@ -166,8 +167,10 @@ export function privateConversation(
               "previous-index",
             ),
       earlyAccepted: state.early,
-      filters: state.list ? projectFilter(state.list.filter) : undefined,
     },
+    lastInvoiceLookup: lastInvoiceLookup
+      ? projectFilter(lastInvoiceLookup)
+      : undefined,
     message,
     references: hybrid
       ? [...scopeByToken].map(([reference, { kind }]) => ({ reference, kind }))
