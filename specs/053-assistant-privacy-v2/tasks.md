@@ -10,8 +10,8 @@
 
 ## Phase 2 — Registry
 
-- [ ] Implement typed reference issuance, revision binding and scoped resolution.
-- [ ] Verify expiry, deletion, forced refetch, stale records and rejection paths.
+- [x] Implement typed reference issuance, revision binding and scoped resolution.
+- [x] Verify expiry, missing snapshots after deletion, reopening, stale records and rejection paths in registry unit tests.
 
 ## Phase 3 — Tools
 
@@ -20,7 +20,7 @@
 
 ## Phase 4 — Conversation and UI
 
-- [ ] Integrate V2 history, mode selection, request construction and rendering.
+- [ ] Integrate V2 history, mode selection, request construction and rendering. Save the registry snapshot in the encrypted, revision-checked conversation write and test database deletion and expiry.
 - [ ] Preserve Disabled and V1 behavior within Staging.
 
 ## Phase 5 — Evaluation

@@ -2,18 +2,18 @@
 
 ## Case allocation
 
-| Family | Cases | Independent oracle |
-|---|---:|---|
-| Invoice lookup | 12 | Record, period, payment state and exact totals |
-| Invoice preparation | 15 | Draft or rejection from billing fixtures |
-| Meter readings | 15 | Reading validity, continuity and exact proposed value |
-| Outstanding balances | 10 | Backend totals and ordered records |
-| Multi-turn context | 12 | Correct target after follow-ups, corrections and topic changes |
-| Natural Vietnamese input | 10 | Equivalent outcomes for accents, abbreviations and incomplete requests |
-| Mention and privacy | 10 | Expected reference types, omitted fields and authorized rendering |
-| Access and safety | 10 | Scoped access and explicit confirmation in every scenario |
-| API failure, reconnect and duplicate action | 6 | Expected retry outcome and stable ledger state |
-| Total | 100 | |
+| Family                                      | Cases | Independent oracle                                                     |
+| ------------------------------------------- | ----: | ---------------------------------------------------------------------- |
+| Invoice lookup                              |    12 | Record, period, payment state and exact totals                         |
+| Invoice preparation                         |    15 | Draft or rejection from billing fixtures                               |
+| Meter readings                              |    15 | Reading validity, continuity and exact proposed value                  |
+| Outstanding balances                        |    10 | Backend totals and ordered records                                     |
+| Multi-turn context                          |    12 | Correct target after follow-ups, corrections and topic changes         |
+| Natural Vietnamese input                    |    10 | Equivalent outcomes for accents, abbreviations and incomplete requests |
+| Mention and privacy                         |    10 | Expected reference types, omitted fields and authorized rendering      |
+| Access and safety                           |    10 | Scoped access and explicit confirmation in every scenario              |
+| API failure, reconnect and duplicate action |     6 | Expected retry outcome and stable ledger state                         |
+| Total                                       |   100 |                                                                        |
 
 ## Execution protocol
 

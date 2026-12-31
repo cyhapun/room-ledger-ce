@@ -11,12 +11,12 @@ The existing access gate limits the assistant to Staging.
 
 ## Reference registry
 
-| Kind | Examples | Resolution policy |
-|---|---|---|
-| PERSON, ROOM, CONTRACT, INVOICE | Record references | Resolve an authorized record in the conversation |
-| PERIOD, DATE | Billing period or start date | Format in the user's locale |
-| MONEY, RATE, READING | VND amount, tariff, cumulative meter reading | Render the exact backend value without arithmetic by the model |
-| PHONE, NATIONAL_ID, ADDRESS | Approved contact or identity UI fields | Deferred tool scope, masked or authorized local display only |
+| Kind                            | Examples                                     | Resolution policy                                              |
+| ------------------------------- | -------------------------------------------- | -------------------------------------------------------------- |
+| PERSON, ROOM, CONTRACT, INVOICE | Record references                            | Resolve an authorized record in the conversation               |
+| PERIOD, DATE                    | Billing period or start date                 | Format in the user's locale                                    |
+| MONEY, RATE, READING            | VND amount, tariff, cumulative meter reading | Render the exact backend value without arithmetic by the model |
+| PHONE, NATIONAL_ID, ADDRESS     | Approved contact or identity UI fields       | Deferred tool scope, masked or authorized local display only   |
 
 Provider format is an opaque type-prefixed reference such as `[MONEY_k8F3rQ]`.
 The example is shortened. Generate identifiers with the runtime's secure
@@ -46,15 +46,15 @@ Do not include mapping data or resolved values in provider telemetry.
 
 ## Existing tool contracts for V2
 
-| Tool | Provider arguments | Model-visible result |
-|---|---|---|
-| `list_invoices` | Optional ROOM or INVOICE reference, PERIOD reference and status enum | Invoice, room, period and money references, status and safe pagination flags |
-| `get_room` | ROOM reference and optional PERIOD reference | Contract and date references, MONEY and RATE references, active status |
-| `get_meter_readings` | ROOM reference and optional PERIOD reference | PERIOD and READING references, meter status |
-| `prepare_invoice` | ROOM, PERIOD and optional confirmed READING reference | Validated draft or duplicate state, reference-based display fields and allowed next action |
-| `prepare_meter_reading` | ROOM, PERIOD and confirmed READING reference when required | Validated draft or request for missing input |
-| `discard_draft` | Existing explicit discard instruction | Outcome enum |
-| `search_guidance` | Topic enum | Approved guidance applicable to the current operation |
+| Tool                    | Provider arguments                                                   | Model-visible result                                                                       |
+| ----------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `list_invoices`         | Optional ROOM or INVOICE reference, PERIOD reference and status enum | Invoice, room, period and money references, status and safe pagination flags               |
+| `get_room`              | ROOM reference and optional PERIOD reference                         | Contract and date references, MONEY and RATE references, active status                     |
+| `get_meter_readings`    | ROOM reference and optional PERIOD reference                         | PERIOD and READING references, meter status                                                |
+| `prepare_invoice`       | ROOM, PERIOD and optional confirmed READING reference                | Validated draft or duplicate state, reference-based display fields and allowed next action |
+| `prepare_meter_reading` | ROOM, PERIOD and confirmed READING reference when required           | Validated draft or request for missing input                                               |
+| `discard_draft`         | Existing explicit discard instruction                                | Outcome enum                                                                               |
+| `search_guidance`       | Topic enum                                                           | Approved guidance applicable to the current operation                                      |
 
 Use explicit selections for record identity and numeric inputs that would
 otherwise be anonymous references. A wrong or unknown room or period prompts
