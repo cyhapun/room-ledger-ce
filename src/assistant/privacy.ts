@@ -16,7 +16,7 @@ export const referenceSchema = z.strictObject({
 });
 export type Reference = z.infer<typeof referenceSchema>;
 export const referencesSchema = z.array(referenceSchema).max(8);
-export type Span = { start: number; end: number; mention: Mention };
+export type Span = { start: number; end: number; mention?: Mention };
 
 export function replaceText(
   text: string,
@@ -51,8 +51,23 @@ export function trackEdit(before: string, after: string, spans: Span[]) {
     end--;
     newEnd--;
   }
-  return replaceText(before, spans, start, end, after.slice(start, newEnd))
-    .spans;
+  const updated = replaceText(
+    before,
+    spans,
+    start,
+    end,
+    after.slice(start, newEnd),
+  ).spans;
+  const touched = spans.filter(
+    (span) => !span.mention && span.start < end && span.end > start,
+  );
+  if (!touched.length) return updated;
+  const first = Math.min(start, ...touched.map((span) => span.start));
+  const last = Math.max(
+    newEnd,
+    ...touched.map((span) => span.end + newEnd - end),
+  );
+  return first < last ? [...updated, { start: first, end: last }] : updated;
 }
 
 export function prepareMessage(text: string, spans: Span[], revision: number) {
@@ -61,9 +76,14 @@ export function prepareMessage(text: string, spans: Span[], revision: number) {
   const ordered = [...spans].sort((a, b) => b.start - a.start);
   for (const [index, span] of ordered.entries()) {
     const alias = `@ref_${revision}_${ordered.length - index}`;
-    const { id, kind } = span.mention;
-    references.unshift({ id, kind, alias });
-    message = message.slice(0, span.start) + alias + message.slice(span.end);
+    if (span.mention) {
+      const { id, kind } = span.mention;
+      references.unshift({ id, kind, alias });
+    }
+    message =
+      message.slice(0, span.start) +
+      (span.mention ? alias : "[Đã che]") +
+      message.slice(span.end);
   }
   return { text: message.trim(), references };
 }

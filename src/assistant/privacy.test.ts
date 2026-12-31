@@ -16,6 +16,17 @@ const tenant: Mention = {
 };
 const selected = { start: 0, end: 13, mention: tenant };
 
+it("removes manual spans from the request, including after editing a mask", () => {
+  const text = "Khách tên Thử Mẫu hỏi phòng.";
+  const span = { start: 10, end: 17 };
+  const changed = text.replace("Mẫu", "Khác");
+  const spans = trackEdit(text, changed, [span]);
+  expect(prepareMessage(changed, spans, 0)).toEqual({
+    text: "Khách tên [Đã che] hỏi phòng.",
+    references: [],
+  });
+});
+
 describe("assistant mentions", () => {
   it("finds Vietnamese names without accents and distinguishes rooms", () => {
     expect(searchMentions([tenant], "nguyen phong 5")).toEqual([tenant]);

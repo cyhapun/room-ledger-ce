@@ -10,9 +10,11 @@ import {
   FileText,
   History,
   LoaderCircle,
+  LockKeyhole,
   Plus,
   RotateCw,
   Trash2,
+  X,
   Zap,
 } from "lucide-react";
 import Link from "next/link";
@@ -141,6 +143,7 @@ export function Lab({
   const [text, edit] = useState("");
   const [spans, setSpans] = useState<Span[]>([]);
   const [cursor, setCursor] = useState(0);
+  const [selectionEnd, setSelectionEnd] = useState(0);
   const [dismissed, dismiss] = useState(false);
   const [mentionIndex, setMentionIndex] = useState(0);
   const [error, notify] = useState("");
@@ -192,6 +195,15 @@ export function Lab({
   const finished = state?.actions.length === 0;
   const busy = pending !== undefined;
   const canMention = gemini && ledger && !busy && spans.length < 8;
+  const canMask =
+    canMention &&
+    cursor < selectionEnd &&
+    !spans.some((span) => span.start < selectionEnd && span.end > cursor);
+  function maskSelection() {
+    if (!canMask) return;
+    setSpans([...spans, { start: cursor, end: selectionEnd }]);
+    dismiss(true);
+  }
   const trigger = /(?:^|\s)@([^@\n]*)$/.exec(text.slice(0, cursor));
   const triggerStart = trigger ? cursor - trigger[1].length - 1 : cursor;
   const matches =
@@ -211,6 +223,7 @@ export function Lab({
     setSpans(trackEdit(text, next, spans));
     edit(next);
     setCursor(position);
+    setSelectionEnd(position);
     dismiss(false);
     setMentionIndex(0);
   }
@@ -247,6 +260,7 @@ export function Lab({
     edit("");
     setSpans([]);
     setCursor(0);
+    setSelectionEnd(0);
     dismiss(true);
     notify("");
     remove(undefined);
@@ -742,6 +756,45 @@ export function Lab({
                 </Button>
               </div>
             </dialog>
+            {gemini && ledger && (spans.length > 0 || canMask) && (
+              <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                {spans.map((span) => (
+                  <Button
+                    key={span.start}
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={busy}
+                    className="h-8 min-w-0 max-w-full"
+                    aria-label={
+                      span.mention
+                        ? `Bỏ liên kết ${span.mention.label}`
+                        : "Bỏ che đoạn văn"
+                    }
+                    onClick={() =>
+                      setSpans(spans.filter((item) => item !== span))
+                    }
+                  >
+                    {span.mention ? <AtSign /> : <LockKeyhole />}
+                    <span className="truncate">
+                      {span.mention?.label ?? text.slice(span.start, span.end)}
+                    </span>
+                    <X />
+                  </Button>
+                ))}
+                {canMask && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={maskSelection}
+                  >
+                    <LockKeyhole /> Che đoạn đã chọn
+                  </Button>
+                )}
+              </div>
+            )}
             {matches && (
               <div className="max-h-48 overflow-auto rounded-xl border bg-card p-1">
                 {matches.length === 0 && (
@@ -834,7 +887,10 @@ export function Lab({
                   notify("");
                   typeText(e.target.value, e.target.selectionStart);
                 }}
-                onSelect={(e) => setCursor(e.currentTarget.selectionStart)}
+                onSelect={(e) => {
+                  setCursor(e.currentTarget.selectionStart);
+                  setSelectionEnd(e.currentTarget.selectionEnd);
+                }}
                 onKeyDown={(e) => {
                   if (e.nativeEvent.isComposing) return;
                   if (matches && e.key === "Escape") {
@@ -882,9 +938,14 @@ export function Lab({
                 <ArrowUp />
               </Button>
             </form>
+            {canMention && text && !spans.length && (
+              <p className="text-center text-muted-foreground text-xs">
+                Bôi đen một đoạn trong ô nhập để che trước khi gửi.
+              </p>
+            )}
             <p className="text-center text-muted-foreground text-xs">
               {ledger && gemini
-                ? "Staging · Gemini nhận nguyên văn tin nhắn. Chỉ nhập dữ liệu giả."
+                ? "Staging · Chỉ dùng dữ liệu giả."
                 : ledger
                   ? "Staging · Ghi vào sổ dữ liệu mẫu khi xác nhận"
                   : "Mô phỏng tháng 01/2027 · Không ghi vào sổ trọ"}
