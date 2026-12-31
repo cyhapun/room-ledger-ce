@@ -24,6 +24,31 @@ const privateArgs = z.strictObject({
   status: invoiceStatus.optional(),
 });
 
+const hybridPeriod = z
+  .string()
+  .regex(/^(?:\d{4}-(?:0[1-9]|1[0-2])|(?:0?[1-9]|1[0-2])\/\d{4})$/)
+  .transform((value) => {
+    if (!value.includes("/")) return value;
+    const [month, year] = value.split("/");
+    return `${year}-${month.padStart(2, "0")}`;
+  });
+const hybridIndex = z.union([
+  z.string().regex(/^(?:\d{1,8}|\d{1,3}(?:\.\d{3}){1,2})$/),
+  z.int().min(0).max(99999999).transform(String),
+]);
+const hybridReference = z
+  .string()
+  .transform((value) =>
+    /^[A-Z]+_[a-f0-9]{32}$/.test(value) ? `[${value}]` : value,
+  )
+  .pipe(reference);
+const hybridArgs = privateArgs.extend({
+  room: hybridReference.optional(),
+  invoice: hybridReference.optional(),
+  period: hybridPeriod.optional(),
+  index: hybridIndex.optional(),
+});
+
 export const privateDeclarations = projectDeclarations(false);
 export const hybridDeclarations = projectDeclarations(true);
 
@@ -144,6 +169,9 @@ export function privateConversation(
       filters: state.list ? projectFilter(state.list.filter) : undefined,
     },
     message,
+    references: hybrid
+      ? [...scopeByToken].map(([reference, { kind }]) => ({ reference, kind }))
+      : undefined,
     input: {
       period: structured?.period ? periodToken(structured.period) : undefined,
       index: inputIndex,
@@ -184,20 +212,9 @@ export function privateConversation(
     const analyticsArgs = isAnalyticsTool(name)
       ? { metric, operation, group, limit, order }
       : {};
-    const args = (
-      hybrid
-        ? privateArgs.extend({
-            period: z
-              .string()
-              .regex(/^\d{4}-(0[1-9]|1[0-2])$/)
-              .optional(),
-            index: z
-              .string()
-              .regex(/^(?:\d{1,8}|\d{1,3}(?:\.\d{3}){1,2})$/)
-              .optional(),
-          })
-        : privateArgs
-    ).parse(isAnalyticsTool(name) ? selectors : input);
+    const args = (hybrid ? hybridArgs : privateArgs).parse(
+      isAnalyticsTool(name) ? selectors : input,
+    );
     async function selector(
       token: string,
       kind: "ROOM" | "PERIOD" | "INVOICE" | "READING" | "PERSON" | "CONTRACT",
@@ -266,7 +283,7 @@ export function privateConversation(
           ? {}
           : {
               otherPeriod: hybrid
-                ? otherPeriod
+                ? hybridPeriod.parse(otherPeriod)
                 : await selector(
                     reference.parse(otherPeriod),
                     "PERIOD",

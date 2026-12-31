@@ -170,7 +170,21 @@ it("keeps hybrid identity references opaque while retaining period and index", a
   ).toMatchObject({
     args: { room: 8, period: "2027-01", index: "2111" },
   });
+  expect(turn.safe.references).toEqual([{ reference: room, kind: "tenant" }]);
+  expect(
+    await turn.decode("prepare_meter_reading", {
+      room,
+      period: "01/2027",
+      index: 2111,
+    }),
+  ).toMatchObject({ args: { room: 8, period: "2027-01", index: "2111" } });
   await expect(turn.decode("prepare_invoice", { room: 8 })).rejects.toThrow();
+  await expect(
+    turn.decode("prepare_meter_reading", { room, index: 2111.5 }),
+  ).rejects.toThrow();
+  await expect(
+    turn.decode("prepare_meter_reading", { room, period: "99/2027" }),
+  ).rejects.toThrow();
 });
 
 it("projects ranked balances without room numbers or internal identifiers", async () => {

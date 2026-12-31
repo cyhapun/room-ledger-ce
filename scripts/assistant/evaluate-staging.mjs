@@ -189,7 +189,8 @@ export async function evaluate({
   let next = 0;
   const selected = [
     ...longChats.toReversed(),
-    ...hybridCases,
+    ...hybridCases.filter((scenario) => scenario.steps),
+    ...hybridCases.filter((scenario) => !scenario.steps),
     ...cases.filter((c) => !c.local),
   ];
   for (const scenario of selected) {
@@ -296,6 +297,7 @@ export async function evaluate({
             }
             turns.push({
               unavailable: result.code,
+              diagnostic: result.diagnostic,
               tools: events.flatMap((event) =>
                 event.label ? [event.label] : [],
               ),

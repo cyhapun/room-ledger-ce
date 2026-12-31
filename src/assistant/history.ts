@@ -152,6 +152,21 @@ export async function converse(
       (!ledger && previous && !previous.state.actions.length)
     )
       reject();
+    if (!previous) {
+      const [usage] = await db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(table)
+        .where(
+          and(
+            eq(table.owner, owner),
+            sql`${table.createdAt} > now()-interval '720 hours'`,
+          ),
+        );
+      if (usage.count >= 20)
+        throw new RehearsalError(
+          "Đã có 20 cuộc trò chuyện. Hãy xóa một cuộc cũ để thử tiếp.",
+        );
+    }
     const privacy = chatPrivacy(previous, command.privacy);
     if (command.structured && privacy !== "v2") reject();
     if (privacy === "v2" || privacy === "v1.5")

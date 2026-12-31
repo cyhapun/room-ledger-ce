@@ -11,7 +11,21 @@ import {
 import { type BillList, declarations, executeTool } from "./tools";
 import type { Proposal, State } from "./workflow";
 export class GeminiError extends Error {}
-class InvalidGeminiResponse extends GeminiError {}
+export class InvalidGeminiResponse extends GeminiError {
+  constructor(
+    readonly diagnostic:
+      | "response_shape"
+      | "output_limit"
+      | "malformed_call"
+      | "tool_arguments"
+      | "tool_batch"
+      | "empty_answer"
+      | "round_limit"
+      | "tool_name",
+  ) {
+    super("Phản hồi Gemini chưa rõ. Bạn hãy gửi lại yêu cầu.");
+  }
+}
 export class Overloaded extends GeminiError {}
 export class RateLimited extends GeminiError {}
 function providerFailure(status: number): GeminiError {
@@ -38,10 +52,8 @@ function providerFailure(status: number): GeminiError {
   );
 }
 
-function invalid(): never {
-  throw new InvalidGeminiResponse(
-    "Phản hồi Gemini chưa rõ. Bạn hãy gửi lại yêu cầu.",
-  );
+function invalid(diagnostic: InvalidGeminiResponse["diagnostic"]): never {
+  throw new InvalidGeminiResponse(diagnostic);
 }
 
 const responseSchema = z.object({
@@ -101,7 +113,20 @@ async function generate(key: string, body: object, transport: typeof fetch) {
   }
 
   const parsed = responseSchema.safeParse(output);
-  if (!parsed.success) invalid();
+  if (!parsed.success) {
+    const reason = z
+      .object({
+        candidates: z.array(z.object({ finishReason: z.string().optional() })),
+      })
+      .safeParse(output).data?.candidates[0]?.finishReason;
+    invalid(
+      reason === "MAX_TOKENS"
+        ? "output_limit"
+        : reason === "MALFORMED_FUNCTION_CALL"
+          ? "malformed_call"
+          : "response_shape",
+    );
+  }
   return parsed.data.candidates[0].content;
 }
 
@@ -113,7 +138,7 @@ const instructions = [
   "For viewing or checking bills (including 'xem hóa đơn', 'đóng chưa' and 'tra cứu'), call list_invoices even for a single room. When it returns no rows, say so. Only use prepare_invoice for a request to create or resume a draft.",
   "For meter history use get_meter_readings. Each row has the opening and closing index and server-calculated usage for that period. Quote usage directly, including meter changes. contractStartIndex belongs to move-in only. A null usage requires review.",
   "Use tools for facts and search_guidance for rules. Historical rehearsal means preview. For creation call prepare_invoice directly, omitting unspecified period or index. Clarify ambiguous meter requests. Refer meter replacements to the billing form. Only the confirmation button can save. Never claim a write or accept approval by chat. Payment entry is unavailable.",
-  "For lists never request a single room. List unpaid rooms across periods when unspecified and label the scope. Retain applicable filters. Open includes partial and unpaid. Use amounts from tools only. The UI shows rows and links, summarize concisely. Mention truncation if count exceeds rows.",
+  "For portfolio-wide lists across rooms do not require a room. Use a room filter when the user asks about one room. List unpaid rooms across periods when unspecified and label the scope. Retain applicable filters. Open includes partial and unpaid. Use amounts from tools only. The UI shows rows and links, summarize concisely. Mention truncation if count exceeds rows.",
   "Use query_records for rankings and sorting, aggregate for sums and counts, and compare_periods for changes. Use monthly_due for unpaid monthly bills and settlement_due separately. Use only returned numbers. Explain a null value or percentage without treating it as zero. Label the period and unit.",
   "Resolve adjacent months across year boundaries using today's date. Ask for ambiguous years. Use YYYY-MM, VND and cumulative kWh. Never invent readings or balances. Do not request personal details. Use plain text.",
 ].join("\n");
@@ -192,7 +217,7 @@ export async function agentTurn(
       : undefined,
   });
   const referenceHint = privateTurn?.hybrid
-    ? "\nUse exact typed references for room and invoice selectors. Ask for a room mention if no reference is available. Use literal YYYY-MM periods and copy the exact new reading digits into index. Reuse the latest analytics selection for follow-up filters unless the user changes it. Quote exact identity references for local display. Do not invent identities or values."
+    ? "\nCopy exact room and invoice tokens from references, current or authorized tool results. Ask for a room mention if no reference is available. Use YYYY-MM periods and copy the exact new reading digits into index. Use a single prepare tool call for an edit. Reuse the latest analytics selection for follow-up filters unless the user changes it. Quote exact identity references for local display. Do not invent identities or values."
     : confidential
       ? "\nUse typed references for selector arguments room, invoice, index and period. Keep the title, status and topic in plain text. Copy exact references to cite values. Use input.index for new readings and input.period for explicitly selected periods. Use ROOM, PERSON or CONTRACT references as room selectors and INVOICE references as invoice selectors. Ask the user to select missing references. Never use literal room numbers, periods or indices in a tool call. Use list_invoices for lookup. Preparation tools produce drafts for UI confirmation. Use Vietnamese payment labels and include units for money and meter values."
       : targets.length
@@ -219,7 +244,9 @@ export async function agentTurn(
               description: "Short Vietnamese chat title",
             },
           },
-          required: [...(tool.parameters.required ?? []), "title"],
+          required: privateTurn?.hybrid
+            ? tool.parameters.required
+            : [...(tool.parameters.required ?? []), "title"],
         },
       }))
     : baseDeclarations;
@@ -320,12 +347,12 @@ export async function agentTurn(
         .map((p) => p.text ?? "")
         .join("")
         .trim();
-      if (!answer || answer.length > 1800) invalid();
+      if (!answer || answer.length > 1800) invalid("empty_answer");
       const named = first ? /^TITLE:\s*([^\n]+)\n+/i.exec(answer) : null;
       if (named)
         title ??= named[1].replace(referencePattern, "").trim().slice(0, 64);
       const reply = answer.slice(named?.[0].length ?? 0).trim();
-      if (!reply) invalid();
+      if (!reply) invalid("empty_answer");
       return finish(
         {
           answer: confidential ? await confidential.display(reply) : reply,
@@ -342,13 +369,14 @@ export async function agentTurn(
       ) &&
         calls.length > 1)
     ) {
-      if (repair(new InvalidGeminiResponse(), round)) continue;
-      invalid();
+      if (repair(new InvalidGeminiResponse("tool_batch"), round)) continue;
+      invalid("tool_batch");
     }
     const parts = [];
     const replay = [];
     for (const { name, args, id, thoughtSignature } of calls) {
-      if (!declarations.some((tool) => tool.name === name)) invalid();
+      if (!declarations.some((tool) => tool.name === name))
+        invalid("tool_name");
       try {
         const params = z.record(z.string(), z.unknown()).parse(args);
         const replayTitle =
@@ -376,7 +404,7 @@ export async function agentTurn(
         if (confidential) {
           const decoded = await confidential
             .decode(name, params)
-            .catch(() => invalid());
+            .catch(() => invalid("tool_arguments"));
           const result = await executeTool(
             db,
             name,
@@ -418,7 +446,7 @@ export async function agentTurn(
                 .properties ?? {})
             )
           )
-            invalid();
+            invalid("tool_arguments");
           delete params.reference;
           params.room = target.room;
           if (target.period) params.period = target.period;
@@ -437,7 +465,7 @@ export async function agentTurn(
         parts.push({ functionResponse: { id, name, response: result.data } });
       } catch (error) {
         if (repair(error, round)) continue providerRounds;
-        if (error instanceof z.ZodError) invalid();
+        if (error instanceof z.ZodError) invalid("tool_arguments");
         throw error;
       }
     }
@@ -446,5 +474,5 @@ export async function agentTurn(
       parts,
     });
   }
-  invalid();
+  invalid("round_limit");
 }

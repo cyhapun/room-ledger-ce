@@ -3,6 +3,7 @@ import { converse, RehearsalError } from "@/assistant/history";
 import {
   agentTurn,
   GeminiError,
+  InvalidGeminiResponse,
   Overloaded,
   type Progress,
   RateLimited,
@@ -85,6 +86,8 @@ export async function runChat(input: unknown, progress?: Progress) {
     };
   } catch (error) {
     return {
+      diagnostic:
+        error instanceof InvalidGeminiResponse ? error.diagnostic : undefined,
       code:
         error instanceof Overloaded
           ? "overload"

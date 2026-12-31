@@ -14,12 +14,19 @@ assert(
     realpathSync(root) !== resolve("."),
 );
 const base = "https://room-ledger-demo.vercel.app";
-const browser = await chromium.launch({ channel: "chrome", headless: false });
+const viewport = { width: 1280, height: 880 };
+const options = { channel: "chrome", headless: false };
+const browser = process.argv.includes("--keep-test-session")
+  ? undefined
+  : await chromium.launch(options);
+const context = browser
+  ? await browser.newContext({ viewport })
+  : await chromium.launchPersistentContext(resolve(root, "test-chrome"), {
+      ...options,
+      viewport,
+    });
 try {
-  const context = await browser.newContext({
-    viewport: { width: 1280, height: 880 },
-  });
-  const page = await context.newPage();
+  const page = context.pages()[0] ?? (await context.newPage());
   await page.goto(`${base}/assistant`);
   await page.waitForFunction(
     () =>
@@ -121,5 +128,6 @@ try {
     canonical,
   });
 } finally {
-  await browser.close();
+  if (browser) await browser.close();
+  else await context.close();
 }
