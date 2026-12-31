@@ -88,6 +88,7 @@ export async function ledgerContext(
       period: row.period,
       id: row.id,
       paid: row.status === "paid",
+      status: row.movedToSettlement ? ("moved" as const) : row.status,
     }));
   const period =
     requested ??
@@ -101,6 +102,7 @@ export async function ledgerContext(
       contractId: contract.id,
       existing: existing.status === "paid" ? "paid" : "open",
       existingInvoiceId: existing.id,
+      invoiceStatus: existing.movedToSettlement ? "moved" : existing.status,
       nearby: requested ? undefined : nearby,
     };
   if (

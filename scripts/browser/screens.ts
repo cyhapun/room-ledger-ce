@@ -138,9 +138,7 @@ export async function checkScreens(
     0,
   );
   await button("Đúng, dùng chỉ số này").click();
-  await page.getByText("Chờ bạn xác nhận", { exact: true }).click();
-  await see("Hóa đơn · Lập hóa đơn tháng");
-  await see("Kiểm tra hóa đơn đã có");
+  await see("Chờ bạn xác nhận");
   await see("2.373.600 đ");
   await check("Assistant preview");
   await page.reload();
@@ -156,8 +154,41 @@ export async function checkScreens(
     .getByRole("button", { name: "Tạo hóa đơn phòng 9", exact: true })
     .click();
   if (phone) await history.waitFor({ state: "hidden" });
-  await button("Xóa hội thoại").click();
-  await button("Xóa cuộc trò chuyện này").click();
+  if (phone) await button("Mở lịch sử").click();
+  const trigger = button("Tùy chọn Tạo hóa đơn phòng 9");
+  const menu = page.getByRole("menu", { name: "Tùy chọn Tạo hóa đơn phòng 9" });
+  await trigger.click();
+  await menu.waitFor();
+  const anchor = await trigger.boundingBox();
+  const popup = await menu.boundingBox();
+  assert(anchor && popup);
+  assert(
+    popup.y >= anchor.y + anchor.height,
+    "Conversation menu must open below the first row",
+  );
+  assert(
+    popup.x >= 0 && popup.x + popup.width <= width,
+    "Conversation menu must fit the viewport",
+  );
+  await page.keyboard.press("Escape");
+  await menu.waitFor({ state: "hidden" });
+  await trigger.press("Enter");
+  await menu.getByRole("menuitem", { name: "Xóa cuộc trò chuyện" }).click();
+  const deletion = page.getByRole("dialog", { name: "Xóa cuộc trò chuyện?" });
+  await deletion
+    .getByText("Tạo hóa đơn phòng 9", { exact: false })
+    .last()
+    .waitFor();
+  await deletion.getByRole("button", { name: "Giữ lại" }).click();
+  await deletion.waitFor({ state: "hidden" });
+  await trigger.click();
+  await menu.getByRole("menuitem", { name: "Xóa cuộc trò chuyện" }).click();
+  await deletion
+    .getByRole("button", { name: "Xóa cuộc trò chuyện này" })
+    .click();
+  await page
+    .getByRole("heading", { name: "Hôm nay bạn cần làm gì?" })
+    .waitFor();
   await button("Tạo hóa đơn phòng 9").waitFor();
   await check("Isolated assistant rehearsal");
   await go("/security");
@@ -807,7 +838,30 @@ export async function checkAssistantPrivacy(
                 id: input.id,
                 revision: 1,
                 privacy: input.privacy,
-                state: { status: "idle", actions: [], message: "" },
+                state: input.privacy
+                  ? {
+                      status: "blocked",
+                      room: 9,
+                      actions: [],
+                      message: "",
+                      context: {
+                        existingInvoiceId: "paid-january",
+                        nearby: [
+                          {
+                            id: "paid-december",
+                            period: "2026-12",
+                            paid: true,
+                          },
+                          {
+                            id: "paid-january",
+                            period: "2027-01",
+                            paid: false,
+                            status: "partial",
+                          },
+                        ],
+                      },
+                    }
+                  : { status: "idle", actions: [], message: "" },
                 turns: [
                   {
                     sequence: 1,
@@ -828,6 +882,24 @@ export async function checkAssistantPrivacy(
     assert.equal(protectedInput.event.text, "Tra cứu @ref_0_1 x");
     await page.getByText("Phản hồi thử", { exact: true }).waitFor();
     assert.equal(await toggle.isDisabled(), true);
+    const invoices = page.getByRole("region", { name: "Hóa đơn phòng 9" });
+    const december = invoices.getByRole("link", {
+      name: /12\/2026.*Đã thanh toán/,
+    });
+    const january = invoices.getByRole("link", {
+      name: /01\/2027.*Đã thu một phần/,
+    });
+    assert.equal(
+      await december.getAttribute("href"),
+      "/invoices/paid-december",
+    );
+    assert.equal(await january.getAttribute("href"), "/invoices/paid-january");
+    assert.equal(
+      await page
+        .getByText("Hóa đơn · Lập hóa đơn tháng", { exact: true })
+        .count(),
+      0,
+    );
     if (width < 600) await button("Mở lịch sử").click();
     await button("Cuộc trò chuyện mới").click();
     await toggle.uncheck();

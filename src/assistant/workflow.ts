@@ -9,7 +9,7 @@ import { formatPeriod } from "@/domain/billing/period";
 import { BusinessRuleError } from "@/domain/errors";
 import { formatDate, formatNumber } from "@/lib/format";
 import type { GuidanceReason } from "./guidance";
-import { buttons } from "./labels";
+import { buttons, invoiceStatusText } from "./labels";
 
 function sameSnapshot(a: unknown, b: unknown) {
   // Compare the persisted representation. Optional undefined fields disappear in JSON.
@@ -117,10 +117,17 @@ export function interpret(text: string): Input | null {
   };
 }
 
+type ReportedInvoiceStatus = keyof typeof invoiceStatusText;
 export type Context = {
   contractId?: string;
   existingInvoiceId?: string;
-  nearby?: { period: string; id: string; paid: boolean }[];
+  invoiceStatus?: ReportedInvoiceStatus;
+  nearby?: {
+    period: string;
+    id: string;
+    paid: boolean;
+    status?: ReportedInvoiceStatus;
+  }[];
   dueOn?: string;
   problem?: string;
   outstanding?: number;
@@ -393,7 +400,10 @@ export function step(
   if (context.problem) return block(context.problem);
   if (context.vacant) return block("Phòng trống. Hãy thử phòng khác.");
   if (existing) {
-    const status = existing === "paid" ? "đã thanh toán" : "đang chờ thu";
+    const status =
+      invoiceStatusText[
+        context.invoiceStatus ?? (existing === "paid" ? "paid" : "unpaid")
+      ].toLowerCase();
     input.index = undefined;
     input.dotted = undefined;
     if (ledger && context.existingInvoiceId) {
@@ -401,7 +411,7 @@ export function step(
         ? context.nearby
             .map(
               (bill) =>
-                `${formatPeriod(bill.period)} ${bill.paid ? "đã thanh toán" : "đang chờ thu"}`,
+                `${formatPeriod(bill.period)} ${invoiceStatusText[bill.status ?? (bill.paid ? "paid" : "unpaid")].toLowerCase()}`,
             )
             .join(", ")
         : `${formatPeriod(month.period)} ${status}`;

@@ -1,3 +1,11 @@
+export const invoiceStatusText = {
+  paid: "Đã thanh toán",
+  unpaid: "Đang chờ thu",
+  partial: "Đã thu một phần",
+  refund_due: "Chờ hoàn tiền",
+  moved: "Đã chuyển sang thanh lý",
+} as const;
+
 export const buttons = {
   invoice: "Ghi điện và lập hóa đơn",
   meter: "Chỉ ghi điện",

@@ -1,7 +1,9 @@
 "use client";
 
+import { Menu } from "@base-ui/react/menu";
 import {
   ArrowUp,
+  ArrowUpRight,
   AtSign,
   Check,
   ChevronDown,
@@ -21,7 +23,7 @@ import {
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Thread } from "@/assistant/history";
-import { buttons } from "@/assistant/labels";
+import { buttons, invoiceStatusText } from "@/assistant/labels";
 import {
   type Mention,
   prepareMessage,
@@ -441,34 +443,34 @@ export function Lab({
                 >
                   {title}
                 </button>
-                <details
-                  className="relative"
-                  onBlur={(e) => {
-                    if (!e.currentTarget.contains(e.relatedTarget))
-                      e.currentTarget.open = false;
-                  }}
-                >
-                  <summary
-                    aria-label={`Tùy chọn ${title}`}
-                    className="flex size-9 cursor-pointer list-none items-center justify-center rounded-lg text-muted-foreground hover:bg-muted md:opacity-0 md:group-hover/row:opacity-100 md:focus-visible:opacity-100"
-                  >
-                    <Ellipsis className="size-4" />
-                  </summary>
-                  <button
-                    type="button"
+                <Menu.Root modal={false}>
+                  <Menu.Trigger
                     disabled={busy}
-                    className="absolute right-0 bottom-0 z-10 flex w-max items-center gap-2 rounded-xl border bg-card px-4 py-2 text-sm text-destructive shadow-lg"
-                    onClick={(e) => {
-                      e.currentTarget
-                        .closest("details")
-                        ?.removeAttribute("open");
-                      askDelete(thread);
-                    }}
+                    aria-label={`Tùy chọn ${title}`}
+                    className="mb-1 flex size-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted data-popup-open:bg-muted md:opacity-0 md:group-hover/row:opacity-100 md:focus-visible:opacity-100 md:data-popup-open:opacity-100"
                   >
-                    <Trash2 className="size-4" />
-                    Xóa cuộc trò chuyện
-                  </button>
-                </details>
+                    <Ellipsis className="size-4" aria-hidden />
+                  </Menu.Trigger>
+                  <Menu.Portal>
+                    <Menu.Positioner
+                      side="bottom"
+                      align="end"
+                      sideOffset={4}
+                      collisionPadding={8}
+                      className="z-50"
+                    >
+                      <Menu.Popup className="max-w-[calc(100vw-1rem)] rounded-xl border bg-card p-1 shadow-lg outline-none">
+                        <Menu.Item
+                          className="flex min-h-9 cursor-pointer items-center gap-2 rounded-lg px-3 text-sm text-destructive outline-none data-highlighted:bg-muted"
+                          onClick={() => askDelete(thread)}
+                        >
+                          <Trash2 className="size-4 shrink-0" aria-hidden />
+                          Xóa cuộc trò chuyện
+                        </Menu.Item>
+                      </Menu.Popup>
+                    </Menu.Positioner>
+                  </Menu.Portal>
+                </Menu.Root>
               </div>
             );
           })}
@@ -580,9 +582,11 @@ export function Lab({
                     {turn.sequence === current.revision && state && (
                       <>
                         {state.list && <InvoiceResults list={state.list} />}
-                        {state.status !== "idle" && (
-                          <details className="text-sm">
-                            <summary className="group flex w-fit cursor-pointer list-none items-center gap-2 rounded-lg bg-card px-2.5 py-1.5 font-medium text-muted-foreground hover:text-foreground">
+                        {state.context?.existingInvoiceId ? (
+                          <ExistingInvoices state={state} />
+                        ) : (
+                          state.status !== "idle" && (
+                            <p className="flex w-fit items-center gap-2 rounded-lg bg-card px-2.5 py-1.5 font-medium text-muted-foreground text-sm">
                               <span
                                 aria-hidden
                                 className={cn(
@@ -590,36 +594,11 @@ export function Lab({
                                   finished && "bg-muted-foreground",
                                 )}
                               />
-                              <span>
-                                {state.receipt
-                                  ? "Đã ghi vào Staging"
-                                  : state.context?.existingInvoiceId
-                                    ? "Đã tìm thấy hóa đơn"
-                                    : statuses[state.status]}
-                              </span>
-                              {current.guidance && (
-                                <ChevronDown
-                                  aria-hidden
-                                  className="size-4 group-open:rotate-180"
-                                />
-                              )}
-                            </summary>
-                            {current.guidance && (
-                              <div className="mt-2 max-w-xl rounded-xl border bg-card p-3 text-muted-foreground">
-                                <p className="font-medium text-foreground">
-                                  {current.guidance.domain} ·{" "}
-                                  {current.guidance.title}
-                                </p>
-                                <ul className="mt-2 list-disc space-y-1 pl-4">
-                                  {current.guidance.rules.map(
-                                    ({ id, label }) => (
-                                      <li key={id}>{label}</li>
-                                    ),
-                                  )}
-                                </ul>
-                              </div>
-                            )}
-                          </details>
+                              {state.receipt
+                                ? "Đã ghi vào Staging"
+                                : statuses[state.status]}
+                            </p>
+                          )
                         )}
                         <Preview state={state} />
                         {state.status === "preview" &&
@@ -631,32 +610,17 @@ export function Lab({
                               dõi riêng
                             </p>
                           )}
-                        {state.context?.nearby &&
-                        state.context.nearby.length > 1 ? (
-                          <div className="flex flex-wrap gap-3">
-                            {state.context.nearby.map((bill) => (
-                              <Link
-                                className="py-2 text-primary hover:underline"
-                                key={bill.id}
-                                href={`/invoices/${bill.id}`}
-                              >
-                                Mở hóa đơn {formatPeriod(bill.period)}
-                              </Link>
-                            ))}
-                          </div>
-                        ) : (
-                          state.link && (
-                            <Link
-                              href={state.link}
-                              className="inline-block rounded-lg px-2 py-1 font-medium text-primary underline-offset-4 hover:underline"
-                            >
-                              {state.link.startsWith("/invoices/")
-                                ? "Mở hóa đơn"
-                                : state.link === "/readings"
-                                  ? "Mở lịch sử điện"
-                                  : "Mở biểu mẫu lập hóa đơn"}
-                            </Link>
-                          )
+                        {state.link && !state.context?.existingInvoiceId && (
+                          <Link
+                            href={state.link}
+                            className="inline-block rounded-lg px-2 py-1 font-medium text-primary underline-offset-4 hover:underline"
+                          >
+                            {state.link.startsWith("/invoices/")
+                              ? "Mở hóa đơn"
+                              : state.link === "/readings"
+                                ? "Mở lịch sử điện"
+                                : "Mở biểu mẫu lập hóa đơn"}
+                          </Link>
                         )}
                         {!removing && state.actions.length > 0 && (
                           <div className="flex flex-wrap gap-2">
@@ -1074,6 +1038,55 @@ export function Lab({
           </div>
         </footer>
       </div>
+    </section>
+  );
+}
+
+function ExistingInvoices({ state }: { state: Thread["state"] }) {
+  const context = state.context;
+  if (!context?.existingInvoiceId) return null;
+  const bills = context.nearby?.length
+    ? context.nearby
+    : [
+        {
+          id: context.existingInvoiceId,
+          period: context.month.period,
+          paid: context.existing === "paid",
+          status: context.invoiceStatus,
+        },
+      ];
+
+  return (
+    <section
+      aria-label={`Hóa đơn phòng ${state.room}`}
+      className="max-w-xl rounded-xl border bg-card text-sm"
+    >
+      <p className="px-3 py-2 font-medium">Hóa đơn phòng {state.room}</p>
+      <ul>
+        {bills.map((bill) => (
+          <li className="border-t" key={bill.id}>
+            <Link
+              href={`/invoices/${bill.id}`}
+              className="flex min-h-11 items-center gap-2 px-3 py-2 hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
+            >
+              <span className="font-medium text-primary">
+                Kỳ {formatPeriod(bill.period)}
+              </span>
+              <span className="ml-auto text-right text-muted-foreground">
+                {
+                  invoiceStatusText[
+                    bill.status ?? (bill.paid ? "paid" : "unpaid")
+                  ]
+                }
+              </span>
+              <ArrowUpRight
+                aria-hidden
+                className="size-4 shrink-0 text-muted-foreground"
+              />
+            </Link>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

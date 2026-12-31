@@ -230,7 +230,7 @@ it("shows December and January and follows up in the same room", async () => {
       true,
     );
     expect(first.message).toContain("12/2026 đã thanh toán");
-    expect(first.message).toContain("01/2027 đang chờ thu");
+    expect(first.message).toContain("01/2027 đã thu một phần");
     const january = await ledgerContext(db, 5, "2026-12-31", "01");
     const follow = step(
       first,
