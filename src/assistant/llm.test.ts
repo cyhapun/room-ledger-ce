@@ -215,7 +215,15 @@ it("does not accept a reference number as a meter reading", async () => {
   ).rejects.toThrow();
 });
 
-it("projects each V2 provider round and resolves only issued references on display", async () => {
+it("projects each V2 provider round and resolves only issued references on display", async ({
+  onTestFinished,
+}) => {
+  // Exercise the month boundary where today's public date contains the private period.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  vi.setSystemTime(new Date("2026-12-31T17:00:00Z"));
   const { ReferenceRegistry } = await import("./reference-registry");
   const registry = new ReferenceRegistry({
     owner: "synthetic-user",
@@ -233,6 +241,7 @@ it("projects each V2 provider round and resolves only issued references on displ
       }),
     }),
   } as unknown as Database;
+  const requests: string[] = [];
   let sentRoom = "";
   const response = await agentTurn(
     synthetic,
@@ -243,23 +252,15 @@ it("projects each V2 provider round and resolves only issued references on displ
     vi.fn(),
     async (_, init) => {
       const body = JSON.parse(String(init?.body));
-      expect(init?.body).not.toContain("88776");
-      expect(init?.body).not.toContain("2027-01");
-      expect(init?.body).not.toContain("should not replay");
+      requests.push(String(init?.body));
       const context = JSON.parse(body.contents[0].parts[0].text);
       if (body.contents.length === 1) {
         sentRoom = context.message.match(/\[ROOM_[a-f0-9]+\]/)[0];
-        expect(context.input.index).toMatch(/^\[READING_/);
         return result(
           { text: "should not replay" },
           { ...call("get_room", { room: sentRoom }), thoughtSignature: "sig" },
         );
       }
-      expect(body.contents[1].parts).toHaveLength(1);
-      expect(body.contents[1].parts[0].thoughtSignature).toBe("sig");
-      expect(body.contents[2].parts[0].functionResponse.response).toEqual({
-        active: false,
-      });
       return result({
         text: `Phòng ${sentRoom} [MONEY_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa]`,
       });
@@ -269,6 +270,27 @@ it("projects each V2 provider round and resolves only issued references on displ
     [{ alias: "@ref_0_1", kind: "room", room: 9 }],
     { registry, structured: { index: "88776", period: "2027-01" } },
   );
+  // Assert outside the transport so assertion failures are not wrapped as network errors.
+  expect(requests).toHaveLength(2);
+  for (const request of requests) {
+    const body = JSON.parse(request);
+    const part = body.contents[0].parts[0];
+    const { date, ...context } = JSON.parse(part.text);
+    expect(date).toBe("2027-01-01");
+    expect(context.current.period).toMatch(/^\[PERIOD_/);
+    expect(context.input.period).toMatch(/^\[PERIOD_/);
+    expect(context.input.index).toMatch(/^\[READING_/);
+    part.text = JSON.stringify(context);
+    expect(JSON.stringify(body)).not.toContain("2027-01");
+    expect(request).not.toContain("88776");
+    expect(request).not.toContain("should not replay");
+  }
+  const followUp = JSON.parse(requests[1]);
+  expect(followUp.contents[1].parts).toHaveLength(1);
+  expect(followUp.contents[1].parts[0].thoughtSignature).toBe("sig");
+  expect(followUp.contents[2].parts[0].functionResponse.response).toEqual({
+    active: false,
+  });
   expect(response).toMatchObject({ answer: "Phòng 9 [Không có dữ liệu]" });
   expect(response.providerExchange?.answer).toContain(sentRoom);
   expect(response.providerExchange?.question).not.toContain("88776");
