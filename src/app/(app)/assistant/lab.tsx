@@ -912,7 +912,9 @@ export function Lab({
                       : "Đang gửi nguyên văn để so sánh."}{" "}
                     {privateV2
                       ? "Kỳ và chỉ số ở ô riêng được gửi bằng mã tham chiếu. Nội dung tự gõ có thể được gửi nguyên văn."
-                      : "Gemini còn nhận ngữ cảnh hội thoại và dữ liệu nghiệp vụ mẫu khi cần."}
+                      : privacyMode === "v1.5"
+                        ? "Gemini nhận số tiền, kỳ và chỉ số mẫu khi cần. Tên hoặc số phòng tự gõ có thể được gửi nguyên văn."
+                        : "Gemini còn nhận ngữ cảnh hội thoại và dữ liệu nghiệp vụ mẫu khi cần."}
                   </p>
                   <div className="mt-4 flex justify-end gap-2">
                     <Button

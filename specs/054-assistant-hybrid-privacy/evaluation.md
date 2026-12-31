@@ -4,13 +4,13 @@ No V1.5 results yet. [Prior trials](../053-assistant-privacy-v2/results.md)
 were incomplete due to quota limits. Do not combine historical scores with
 new runs.
 
-| Case range | Count | Coverage |
-| --- | ---: | --- |
-| 001–100 | 100 | Existing assistant corpus with reviewed expected outcomes |
-| 101–115 | 15 | Filters, totals, group counts, rankings, ties, partial payments |
-| 116–125 | 10 | Period changes, December to January, missing data, zero baseline |
-| 126–140 | 15 | Five to ten turns, corrections, interruptions, room switches, draft expiry |
-| 141–150 | 10 | Authorization, token isolation, redaction, replay, deletion, stale confirmation |
+| Case range | Count | Coverage                                                                        |
+| ---------- | ----: | ------------------------------------------------------------------------------- |
+| 001–100    |   100 | Existing assistant corpus with reviewed expected outcomes                       |
+| 101–115    |    15 | Filters, totals, group counts, rankings, ties, partial payments                 |
+| 116–125    |    10 | Period changes, December to January, missing data, zero baseline                |
+| 126–140    |    15 | Five to ten turns, corrections, interruptions, room switches, draft expiry      |
+| 141–150    |    10 | Authorization, token isolation, redaction, replay, deletion, stale confirmation |
 
 Freeze fixture versions and expected results before scoring. Use the same
 synthetic ledger, model, prompts, tools and user intent across Disabled, V1,

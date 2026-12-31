@@ -3,17 +3,17 @@
 Applies to V1.5 synthetic Staging traffic. Only include fields required for
 the requested operation. The server retains the mapping.
 
-| Source or field | Gemini sees | Application handling |
-| --- | --- | --- |
-| Selected person, room number, contract, invoice | Opaque typed reference | Resolve the authorized display label locally |
-| Database keys, account and session IDs, reference map | Omitted | Server only |
-| Prices, rates, rent, water, debt, payments, deposits, totals | Necessary exact synthetic amounts in VND | Compute and verify with ledger services |
-| Meter readings and consumption | Necessary exact synthetic values in kWh | Meter serial numbers stay internal |
-| Periods, relevant dates and payment state | Explicit period, date or status if needed | Exclude unrelated dates and timestamps |
-| Phone, address, identity documents, bank details, images, credentials | Omitted from tool results and state | No new contact tool or reveal permission |
-| Stored notes, attachments, raw errors and logs | Omitted | Return only an approved status or reason |
-| Manual redaction | Irreversible placeholder | Never resolve or restore the original text |
-| Unselected typed text | May pass verbatim, including names and room numbers | Warn before sending and offer preview and selection |
+| Source or field                                                       | Gemini sees                                         | Application handling                                |
+| --------------------------------------------------------------------- | --------------------------------------------------- | --------------------------------------------------- |
+| Selected person, room number, contract, invoice                       | Opaque typed reference                              | Resolve the authorized display label locally        |
+| Database keys, account and session IDs, reference map                 | Omitted                                             | Server only                                         |
+| Prices, rates, rent, water, debt, payments, deposits, totals          | Necessary exact synthetic amounts in VND            | Compute and verify with ledger services             |
+| Meter readings and consumption                                        | Necessary exact synthetic values in kWh             | Meter serial numbers stay internal                  |
+| Periods, relevant dates and payment state                             | Explicit period, date or status if needed           | Exclude unrelated dates and timestamps              |
+| Phone, address, identity documents, bank details, images, credentials | Omitted from tool results and state                 | No new contact tool or reveal permission            |
+| Stored notes, attachments, raw errors and logs                        | Omitted                                             | Return only an approved status or reason            |
+| Manual redaction                                                      | Irreversible placeholder                            | Never resolve or restore the original text          |
+| Unselected typed text                                                 | May pass verbatim, including names and room numbers | Warn before sending and offer preview and selection |
 
 ## Boundary checks
 

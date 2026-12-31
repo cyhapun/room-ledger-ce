@@ -19,11 +19,11 @@ Offer the same operations across evaluation modes with mode-specific output.
 Restrict queries to authorized, named metrics and bounded filters. Reject
 arbitrary SQL, source identifiers, unsupported dimensions and invalid periods.
 
-| Proposed tool | Input | Server result |
-| --- | --- | --- |
-| query_records | Allowed record kind, period, status, room scope, grouping, order, limit | Ordered rows, matching count, unit, truncation and tie metadata |
-| aggregate | Metric, filters, grouping, count, sum, min, max or mean | Value, population, unit, rounding basis and missing-data status |
-| compare_periods | Metric, two explicit intervals and common filters | Both values, absolute change and percentage where defined |
+| Proposed tool   | Input                                                   | Server result                                                   |
+| --------------- | ------------------------------------------------------- | --------------------------------------------------------------- |
+| query_records   | Metric, period, room scope, order, limit                | Ordered rows, matching count, unit, truncation and tie metadata |
+| aggregate       | Metric, filters, grouping, count, sum, min, max or mean | Value, population, unit, rounding basis and missing-data status |
+| compare_periods | Metric, two explicit intervals and common filters       | Both values, absolute change and percentage where defined       |
 
 Use the approved dashboard and ledger definitions. Apply filters before
 aggregation and ranking. Aggregates cover the full authorized selection unless
@@ -35,8 +35,7 @@ Use the existing guidance tool for rule questions. No new accounting rules.
 
 Keep one Vietnamese composer with mentions, manual masking and preview.
 Store minimal authorized state for selected entities, period, corrected reading,
-filter and active draft separately from recent text. Preserve the existing
-history window and retention. A side question leaves a valid draft intact.
+filter and active draft separately from recent text. Keep up to ten exchanges in V1.5. Preserve the retention period and the other mode windows. A side question leaves a valid draft intact.
 Revalidate after a topic change. Superseded drafts lose confirmation eligibility.
 Only an explicit UI action can confirm the exact current draft.
 
