@@ -136,3 +136,91 @@ it("locks comparison mode per thread and keeps its text out of protected history
     await db.$client.close();
   }
 });
+
+it("persists V2 references and provider history without returning either to the client", async () => {
+  const db = await createTestDatabase();
+  try {
+    const vault = createVault(randomBytes(32).toString("base64"));
+    const owner = "private-v2-editor";
+    await db.insert(user).values({
+      id: owner,
+      username: owner,
+      name: owner,
+      email: "v2@example.invalid",
+      role: "admin",
+    });
+    const id = randomUUID();
+    const initial = {
+      id,
+      revision: 0,
+      privacy: "v2",
+      event: { text: "Xem tiền phòng" },
+    };
+    let token = "";
+    const [created] = await converse(
+      db,
+      vault,
+      owner,
+      initial,
+      async (_state, _text, recent, _first, _references, privateTurn) => {
+        expect(recent).toEqual([]);
+        token =
+          privateTurn?.registry.issue({
+            kind: "MONEY",
+            source: "synthetic-bill",
+            version: "1",
+            purpose: "rent",
+            value: 969696,
+          }) ?? "";
+        expect(token).toMatch(/^\[MONEY_/);
+        return {
+          answer: "969.696",
+          providerExchange: { question: "Xem tiền phòng", answer: token },
+        };
+      },
+      true,
+    );
+    expect(created.turns[0].answer).toBe("969.696");
+    expect(JSON.stringify(created)).not.toContain(token);
+    expect(created).not.toHaveProperty("registry");
+    const [row] = await db
+      .select()
+      .from(rehearsals)
+      .where(eq(rehearsals.id, id));
+    expect(row.envelope).not.toContain(token);
+    await expect(
+      converse(
+        db,
+        vault,
+        owner,
+        { ...initial, revision: 1, privacy: true },
+        async () => ({ answer: "unused" }),
+        true,
+      ),
+    ).rejects.toThrow("mới");
+    const [updated] = await converse(
+      db,
+      vault,
+      owner,
+      { ...initial, revision: 1 },
+      async (_state, _text, recent, _first, _references, privateTurn) => {
+        expect(recent).toEqual([{ question: "Xem tiền phòng", answer: token }]);
+        expect(
+          await privateTurn?.registry.resolveDisplay(token, () => true),
+        ).toBe(969696);
+        return { answer: "Đã kiểm tra" };
+      },
+      true,
+    );
+    await converse(db, vault, owner, {
+      id,
+      revision: updated.revision,
+      remove: true,
+    });
+    expect(
+      await db.select().from(rehearsals).where(eq(rehearsals.id, id)),
+    ).toHaveLength(0);
+  } finally {
+    await db.$client.close();
+  }
+});

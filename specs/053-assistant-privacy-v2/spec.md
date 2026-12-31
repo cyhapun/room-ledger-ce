@@ -1,6 +1,6 @@
 # Feature Specification — Assistant Privacy V2
 
-**Status** — Design approved by the owner. Phase 2 registry implemented locally.
+**Status** — Design approved by the owner. Phases 2–4 implemented. Staging evaluation pending.
 
 **Baseline** — [Spec 052](../052-assistant-privacy/spec.md)
 

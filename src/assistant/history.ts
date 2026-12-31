@@ -9,7 +9,15 @@ import { guidanceFor } from "./guidance";
 import { buttons } from "./labels";
 import { confirmLedger, ledgerContext } from "./ledger";
 import type { AgentResult, Exchange } from "./llm";
-import { type Reference, referencesSchema } from "./privacy";
+import {
+  type PrivacyMode,
+  privacyModeSchema,
+  type Reference,
+  referencesSchema,
+  structuredInputSchema,
+} from "./privacy";
+import type { PrivateTurn } from "./privacy-v2";
+import { ReferenceRegistry } from "./reference-registry";
 import { eventSchema, type State, start, step } from "./workflow";
 
 const version = { id: z.uuid(), revision: z.int().min(0).max(40) };
@@ -20,11 +28,12 @@ const request = z.union([
     ...version,
     event: eventSchema,
     references: referencesSchema.optional(),
-    privacy: z.boolean().optional(),
+    privacy: privacyModeSchema.optional(),
+    structured: structuredInputSchema.optional(),
   }),
 ]);
-type ChatMode = { privacy?: boolean };
-export function chatPrivacy(previous?: ChatMode, proposed?: boolean) {
+type ChatMode = { privacy?: PrivacyMode };
+export function chatPrivacy(previous?: ChatMode, proposed?: PrivacyMode) {
   const mode = previous ? (previous.privacy ?? false) : (proposed ?? true);
   if (previous && proposed !== undefined && proposed !== mode)
     throw new RehearsalError(
@@ -48,8 +57,37 @@ export type Thread = ChatMode & {
     answer: string;
   }[];
 };
+type StoredThread = Thread & {
+  registry?: ReturnType<ReferenceRegistry["snapshotForNextRevision"]>;
+  providerHistory?: Exchange[];
+};
+function publicThread({
+  registry: _registry,
+  providerHistory: _history,
+  ...thread
+}: StoredThread): Thread {
+  return thread;
+}
+const retentionMs = 30 * 24 * 60 * 60 * 1000;
+function registryFor(
+  owner: string,
+  id: string,
+  revision: number,
+  previous?: StoredThread,
+) {
+  return new ReferenceRegistry(
+    {
+      owner,
+      threadId: id,
+      revision,
+      expiresAt:
+        previous?.registry?.binding.expiresAt ?? Date.now() + retentionMs,
+    },
+    previous?.registry,
+  );
+}
 type Row = typeof table.$inferSelect;
-function read(vault: Vault, row: Row): Thread {
+function read(vault: Vault, row: Row): StoredThread {
   const { owner, ...thread } = JSON.parse(vault.decrypt(row.envelope));
   if (
     thread.id !== row.id ||
@@ -83,10 +121,12 @@ export async function converse(
     recent: Exchange[],
     first: boolean,
     references: Reference[],
+    privateTurn?: PrivateTurn,
   ) => Promise<string | AgentResult>,
   ledger = false,
 ): Promise<Thread[]> {
   const command = request.parse(input);
+  let registry: ReferenceRegistry | undefined;
   let modelText: string | AgentResult | undefined;
   if (interpret && "event" in command && "text" in command.event) {
     const [actor] = await db
@@ -111,6 +151,9 @@ export async function converse(
     )
       reject();
     const privacy = chatPrivacy(previous, command.privacy);
+    if (command.structured && privacy !== "v2") reject();
+    if (privacy === "v2")
+      registry = registryFor(owner, command.id, command.revision, previous);
     const references = command.references ?? [];
     const expected = new Set(
       command.event.text.match(/@ref_\d{1,2}_\d{1,2}(?!\d)/g),
@@ -132,10 +175,12 @@ export async function converse(
       modelText = await interpret(
         state,
         command.event.text,
-        previous?.turns
-          .filter((turn) => turn.agent)
-          .slice(-4)
-          .map(({ question, answer }) => ({ question, answer })) ?? [],
+        registry
+          ? (previous?.providerHistory ?? [])
+          : (previous?.turns
+              .filter((turn) => turn.agent)
+              .slice(-4)
+              .map(({ question, answer }) => ({ question, answer })) ?? []),
         !previous,
         [
           ...(previous?.turns
@@ -143,6 +188,7 @@ export async function converse(
             .flatMap((turn) => turn.references ?? []) ?? []),
           ...references,
         ],
+        registry && { registry, structured: command.structured },
       );
   }
   return db.transaction(async (tx) => {
@@ -161,7 +207,7 @@ export async function converse(
       .where(eq(table.owner, owner))
       .orderBy(desc(table.createdAt));
     const all = rows.map((row) => read(vault, row));
-    if ("list" in command) return all;
+    if ("list" in command) return all.map(publicThread);
     const { id, revision } = command;
     const previous = all.find((t) => t.id === id);
     if ((previous?.revision ?? 0) !== revision) reject();
@@ -174,10 +220,15 @@ export async function converse(
     if ("remove" in command) {
       if (!previous) reject();
       await tx.delete(table).where(target);
-      return others;
+      return others.map(publicThread);
     }
     const { event } = command;
     const privacy = chatPrivacy(previous, command.privacy);
+    if (privacy === "v2" && (!ledger || ("text" in event && !registry)))
+      reject();
+    if (command.structured && !registry) reject();
+    if (privacy === "v2" && !registry)
+      registry = registryFor(owner, id, revision, previous);
     const prior =
       "text" in event ? activeState(previous) : (previous?.state ?? start);
     if ("button" in event && !prior.actions.includes(event.button)) reject();
@@ -247,7 +298,14 @@ export async function converse(
       );
     const question =
       "text" in event
-        ? event.text
+        ? [
+            event.text,
+            command.structured?.period && `Kỳ ${command.structured.period}`,
+            command.structured?.index &&
+              `Chỉ số ${command.structured.index} kWh`,
+          ]
+            .filter(Boolean)
+            .join(" · ")
         : ledger && event.button === "confirm"
           ? "Xác nhận ghi vào Staging"
           : buttons[event.button];
@@ -263,7 +321,15 @@ export async function converse(
       prior.actions.length
         ? prior
         : undefined;
-    const thread = {
+    const providerExchange = result?.providerExchange;
+    const thread: StoredThread = {
+      registry: registry?.snapshotForNextRevision(),
+      providerHistory: registry
+        ? [
+            ...(previous?.providerHistory ?? []),
+            ...(providerExchange ? [providerExchange] : []),
+          ].slice(-4)
+        : undefined,
       privacy,
       suspended,
       title: previous?.title ?? result?.title,
@@ -286,6 +352,9 @@ export async function converse(
     const values = { revision: thread.revision, envelope };
     if (previous) await tx.update(table).set(values).where(target);
     else await tx.insert(table).values({ ...values, id, owner });
-    return [{ ...thread, guidance: guidanceFor(state) }, ...others];
+    return [
+      publicThread({ ...thread, guidance: guidanceFor(state) }),
+      ...others.map(publicThread),
+    ];
   });
 }

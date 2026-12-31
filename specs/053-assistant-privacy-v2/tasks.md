@@ -15,13 +15,14 @@
 
 ## Phase 3 — Tools
 
-- [ ] Add field-level provider schemas for existing tools and active state.
-- [ ] Verify correct values and authorization for display and draft preparation.
+- [x] Add field-level provider schemas for existing tools and active state.
+- [x] Verify correct values and authorization for display and draft preparation.
 
 ## Phase 4 — Conversation and UI
 
-- [ ] Integrate V2 history, mode selection, request construction and rendering. Save the registry snapshot in the encrypted, revision-checked conversation write and test database deletion and expiry.
-- [ ] Preserve Disabled and V1 behavior within Staging.
+- [x] Integrate V2 history, mode selection, request construction and rendering. Save the registry snapshot in the encrypted, revision-checked conversation write and test database deletion.
+- [ ] Exercise V2 expiry and the confirmation flow in the Staging browser.
+- [x] Preserve Disabled and V1 behavior within Staging.
 
 ## Phase 5 — Evaluation
 

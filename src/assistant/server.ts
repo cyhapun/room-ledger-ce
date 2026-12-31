@@ -37,7 +37,7 @@ export async function runChat(input: unknown, progress?: Progress) {
       actor.id,
       input,
       enabled && ledger
-        ? async (state, text, recent, first, references) => {
+        ? async (state, text, recent, first, references, privateTurn) => {
             const key = process.env.GEMINI_API_KEY;
             if (!key)
               throw new GeminiError("Gemini chưa được cấu hình trên bản thử.");
@@ -72,6 +72,7 @@ export async function runChat(input: unknown, progress?: Progress) {
               progress,
               first,
               targets,
+              privateTurn,
             );
           }
         : undefined,

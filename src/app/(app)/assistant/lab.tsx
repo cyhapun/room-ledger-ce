@@ -26,6 +26,7 @@ import type { Thread } from "@/assistant/history";
 import { buttons, invoiceStatusText } from "@/assistant/labels";
 import {
   type Mention,
+  type PrivacyMode,
   prepareMessage,
   replaceText,
   type Span,
@@ -153,7 +154,9 @@ export function Lab({
   const [removing, remove] = useState<Thread>();
   const dialog = useRef<HTMLDialogElement>(null);
   const previewDialog = useRef<HTMLDialogElement>(null);
-  const [newChatPrivacy, setNewChatPrivacy] = useState(true);
+  const [newChatPrivacy, setNewChatPrivacy] = useState<PrivacyMode>(true);
+  const [period, setPeriod] = useState("");
+  const [meterIndex, setMeterIndex] = useState("");
   const composer = useRef<HTMLTextAreaElement>(null);
   const nextCaret = useRef<number | undefined>(undefined);
   const maskRange = useRef<{ start: number; end: number } | undefined>(
@@ -209,7 +212,9 @@ export function Lab({
   const state = current?.state;
   const finished = state?.actions.length === 0;
   const busy = pending !== undefined;
-  const privacy = current ? current.privacy === true : newChatPrivacy;
+  const privacyMode = current ? (current.privacy ?? false) : newChatPrivacy;
+  const privacy = privacyMode !== false;
+  const privateV2 = privacyMode === "v2";
   const canCompare = gemini && ledger;
   const canMention = canCompare && privacy && !busy && spans.length < 8;
   const outgoing = prepareMessage(
@@ -217,11 +222,6 @@ export function Lab({
     privacy ? spans : [],
     current?.revision ?? 0,
   );
-  function togglePrivacy() {
-    if (current || busy) return;
-    setNewChatPrivacy(!privacy);
-    dismiss(true);
-  }
   const canMask =
     canMention &&
     cursor < selectionEnd &&
@@ -292,6 +292,8 @@ export function Lab({
     select(id);
     edit("");
     setSpans([]);
+    setPeriod("");
+    setMeterIndex("");
     maskRange.current = undefined;
     if (!id) setNewChatPrivacy(true);
     setCursor(0);
@@ -350,7 +352,13 @@ export function Lab({
         ...(prepared
           ? {
               event: { text: prepared.text },
-              privacy,
+              privacy: privacyMode,
+              structured: privateV2
+                ? {
+                    period: period || undefined,
+                    index: meterIndex || undefined,
+                  }
+                : undefined,
               references: prepared.references,
             }
           : event
@@ -847,13 +855,24 @@ export function Lab({
               <>
                 <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs">
                   <label className="inline-flex min-h-8 items-center gap-2">
-                    <input
-                      type="checkbox"
-                      checked={privacy}
+                    Quyền riêng tư
+                    <select
+                      aria-label="Quyền riêng tư"
+                      className="min-h-8 rounded-md border bg-card px-2"
+                      value={privateV2 ? "v2" : privacy ? "v1" : "off"}
                       disabled={busy || !!current}
-                      onChange={togglePrivacy}
-                    />
-                    Che thông tin
+                      onChange={(event) => {
+                        const value = event.target.value;
+                        setNewChatPrivacy(
+                          value === "v2" ? "v2" : value === "v1",
+                        );
+                        dismiss(true);
+                      }}
+                    >
+                      <option value="off">Tắt</option>
+                      <option value="v1">V1</option>
+                      <option value="v2">V2</option>
+                    </select>
                   </label>
                   <Button
                     type="button"
@@ -871,7 +890,7 @@ export function Lab({
                   className="m-auto w-[calc(100%-2rem)] max-w-md rounded-xl border bg-card p-5 text-foreground backdrop:bg-black/60"
                 >
                   <h2 id="assistant-privacy-preview" className="font-semibold">
-                    Tin nhắn gửi Gemini
+                    Xem trước nội dung tin nhắn
                   </h2>
                   <p className="mt-3 max-h-48 overflow-auto whitespace-pre-wrap wrap-anywhere rounded-lg bg-muted p-3 text-sm">
                     {outgoing.text}
@@ -880,8 +899,9 @@ export function Lab({
                     {privacy
                       ? `${spans.length} đoạn hoặc mục đã che.`
                       : "Đang gửi nguyên văn để so sánh."}{" "}
-                    Gemini còn nhận ngữ cảnh hội thoại và dữ liệu nghiệp vụ mẫu
-                    khi cần.
+                    {privateV2
+                      ? "Kỳ và chỉ số ở ô riêng được gửi bằng mã tham chiếu. Nội dung tự gõ có thể được gửi nguyên văn."
+                      : "Gemini còn nhận ngữ cảnh hội thoại và dữ liệu nghiệp vụ mẫu khi cần."}
                   </p>
                   <div className="mt-4 flex justify-end gap-2">
                     <Button
@@ -1021,6 +1041,33 @@ export function Lab({
                 <ArrowUp />
               </Button>
             </form>
+            {privateV2 && (
+              <div className="flex flex-wrap gap-2 text-xs">
+                <label className="flex items-center gap-2">
+                  Kỳ tính tiền
+                  <input
+                    type="month"
+                    className="min-h-8 rounded-md border bg-card px-2"
+                    value={period}
+                    disabled={busy}
+                    onChange={(event) => setPeriod(event.target.value)}
+                  />
+                </label>
+                <label className="flex items-center gap-2">
+                  Chỉ số điện
+                  <input
+                    inputMode="numeric"
+                    maxLength={8}
+                    className="min-h-8 w-24 rounded-md border bg-card px-2"
+                    value={meterIndex}
+                    disabled={busy}
+                    onChange={(event) =>
+                      setMeterIndex(event.target.value.replace(/\D/g, ""))
+                    }
+                  />
+                </label>
+              </div>
+            )}
             {canMention && text && !spans.length && (
               <p className="text-center text-muted-foreground text-xs">
                 Bôi đen một đoạn trong ô nhập để che trước khi gửi.
@@ -1028,9 +1075,11 @@ export function Lab({
             )}
             <p className="text-center text-muted-foreground text-xs">
               {ledger && gemini
-                ? privacy
-                  ? "Staging · Dữ liệu giả · Chỉ che các đoạn và mục đã chọn"
-                  : "Staging · Dữ liệu giả · Gửi nguyên văn để so sánh"
+                ? privateV2
+                  ? "Staging · Dữ liệu giả · Chọn phòng bằng @ và nhập kỳ hoặc chỉ số vào ô riêng"
+                  : privacy
+                    ? "Staging · Dữ liệu giả · Chỉ che các đoạn và mục đã chọn"
+                    : "Staging · Dữ liệu giả · Gửi nguyên văn để so sánh"
                 : ledger
                   ? "Staging · Ghi vào sổ dữ liệu mẫu khi xác nhận"
                   : "Mô phỏng tháng 01/2027 · Không ghi vào sổ trọ"}
