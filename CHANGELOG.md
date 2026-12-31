@@ -1,6 +1,11 @@
 # Release history
 
-## 1.4.1 — Unreleased
+## 1.4.2 — Unreleased
+
+Fix a false positive in the V2 privacy test when the current month matches
+the protected billing period. No runtime changes.
+
+## 1.4.1 — 2027-01-01
 
 Allow a separate optional Gemini backup for the designated administrator
 when the live primary credential is explicitly rejected as invalid or expired.
