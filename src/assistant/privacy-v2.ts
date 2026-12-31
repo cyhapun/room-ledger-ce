@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isAnalyticsTool } from "./analytics";
 import type { Exchange, Target } from "./llm";
 import type { structuredInputSchema } from "./privacy";
 import type { ReferenceRegistry } from "./reference-registry";
@@ -31,7 +32,10 @@ function projectDeclarations(hybrid: boolean) {
     const properties = Object.fromEntries(
       Object.entries(tool.parameters.properties ?? {}).map(([key, value]) => [
         key,
-        (hybrid ? ["room"] : ["room", "period", "index"]).includes(key)
+        (hybrid
+          ? ["room"]
+          : ["room", "period", "otherPeriod", "index"]
+        ).includes(key)
           ? {
               type: "string",
               description: `Exact ${key} reference from the conversation`,
@@ -164,6 +168,18 @@ export function privateConversation(
       )?.parameters.properties ?? {};
     if (Object.keys(input).some((key) => !(key in properties)))
       throw new Error("Invalid tool arguments");
+    const {
+      metric,
+      operation,
+      group,
+      limit,
+      order,
+      otherPeriod,
+      ...selectors
+    } = input;
+    const analyticsArgs = isAnalyticsTool(name)
+      ? { metric, operation, group, limit, order }
+      : {};
     const args = (
       hybrid
         ? privateArgs.extend({
@@ -177,7 +193,7 @@ export function privateConversation(
               .optional(),
           })
         : privateArgs
-    ).parse(input);
+    ).parse(isAnalyticsTool(name) ? selectors : input);
     async function selector(
       token: string,
       kind: "ROOM" | "PERIOD" | "INVOICE" | "READING" | "PERSON" | "CONTRACT",
@@ -237,6 +253,22 @@ export function privateConversation(
     return {
       target: target || undefined,
       args: {
+        ...Object.fromEntries(
+          Object.entries(analyticsArgs).filter(
+            ([, value]) => value !== undefined,
+          ),
+        ),
+        ...(otherPeriod === undefined
+          ? {}
+          : {
+              otherPeriod: hybrid
+                ? otherPeriod
+                : await selector(
+                    reference.parse(otherPeriod),
+                    "PERIOD",
+                    "period",
+                  ),
+            }),
         ...(room === undefined ? {} : { room }),
         ...(target?.period
           ? { period: target.period }
@@ -266,6 +298,56 @@ export function privateConversation(
   ) {
     const data = result.data;
     if ("ask" in data) return { needsInput: true };
+    if (result.statistics) {
+      const {
+        metric,
+        unit,
+        basis,
+        period,
+        otherPeriod,
+        count,
+        rows,
+        cutoffTie,
+        value,
+        second,
+        change,
+        percent,
+      } = result.statistics;
+      const projectValue = (
+        amount: number | null | undefined,
+        label: string,
+      ) =>
+        amount == null || unit === "count"
+          ? amount
+          : scalar(
+              unit === "VND" ? "MONEY" : "READING",
+              amount,
+              JSON.stringify(args),
+              label,
+            );
+      return {
+        metric,
+        unit,
+        basis,
+        count,
+        cutoffTie,
+        period: period ? periodToken(period) : undefined,
+        otherPeriod: otherPeriod ? periodToken(otherPeriod) : undefined,
+        rows: rows?.map((row) => ({
+          room: /^\d+$/.test(row.room)
+            ? roomToken(Number(row.room))
+            : undefined,
+          value: projectValue(row.value, `row:${row.room}`),
+        })),
+        value: projectValue(value, "aggregate"),
+        second: projectValue(second, "comparison-second"),
+        change: projectValue(change, "comparison-change"),
+        percent:
+          percent == null
+            ? percent
+            : scalar("RATE", percent, JSON.stringify(args), "percentage"),
+      };
+    }
     if (result.list) {
       const { rows, filter, count, totalDue } = result.list;
       return {

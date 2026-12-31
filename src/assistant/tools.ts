@@ -10,6 +10,7 @@ import {
   loadInvoices,
 } from "@/domain/billing/queries";
 import catalog from "../../knowledge/assistant.json";
+import { analytics, analyticsTools, isAnalyticsTool } from "./analytics";
 import { guidanceFor } from "./guidance";
 import type { Proposal, State } from "./workflow";
 
@@ -28,6 +29,7 @@ const prepare = target.extend({
     .optional(),
 });
 const tools = {
+  ...analyticsTools,
   discard_draft: [
     z.strictObject({}),
     "Only when explicitly asked to abandon the current draft. No ledger changes.",
@@ -143,6 +145,7 @@ export type ToolResult = {
   list?: BillList;
   proposal?: Proposal;
   contractId?: string;
+  statistics?: Awaited<ReturnType<typeof analytics>>;
 };
 export async function executeTool(
   db: Database,
@@ -153,6 +156,12 @@ export async function executeTool(
   date: string,
   scope?: ReferenceScope,
 ): Promise<ToolResult> {
+  if (isAnalyticsTool(name)) {
+    if (scope?.invoiceId)
+      return { data: { ask: "Select a room or omit the invoice reference." } };
+    const statistics = await analytics(db, name, args, scope?.contractId);
+    return { data: statistics, statistics };
+  }
   if (name === "list_invoices") {
     const list = await listBills(db, filters.parse(args), scope);
     return {

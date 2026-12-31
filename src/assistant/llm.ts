@@ -110,11 +110,15 @@ const instructions = [
   "For viewing or checking bills (including 'xem hóa đơn', 'đóng chưa' and 'tra cứu'), call list_invoices even for a single room. When it returns no rows, say so. Only use prepare_invoice for a request to create or resume a draft.",
   "For meter history use get_meter_readings. Each row has the opening and closing index and server-calculated usage for that period. Quote usage directly, including meter changes. contractStartIndex belongs to move-in only. A null usage requires review.",
   "Use tools for facts and search_guidance for rules. Historical rehearsal means preview. For creation call prepare_invoice directly, omitting unspecified period or index. Clarify ambiguous meter requests. Refer meter replacements to the billing form. Only the confirmation button can save. Never claim a write or accept approval by chat. Payment entry is unavailable.",
-  "For lists never request a single room. Ask which month or all periods before listing unpaid rooms if unspecified. Retain applicable filters. Open includes partial and unpaid. Use amounts from tools only. The UI shows rows and links, summarize concisely. Mention truncation if count exceeds rows.",
+  "For lists never request a single room. List unpaid rooms across periods when unspecified and label the scope. Retain applicable filters. Open includes partial and unpaid. Use amounts from tools only. The UI shows rows and links, summarize concisely. Mention truncation if count exceeds rows.",
+  "Use query_records for rankings and sorting, aggregate for sums and counts, and compare_periods for changes. Use monthly_due for unpaid monthly bills and settlement_due separately. Use only returned numbers. Explain a null value or percentage without treating it as zero. Label the period and unit.",
   "Resolve adjacent months across year boundaries using today's date. Ask for ambiguous years. Use YYYY-MM, VND and cumulative kWh. Never invent readings or balances. Do not request personal details. Use plain text.",
 ].join("\n");
 export type Progress = (label: string) => void;
 const activity: Record<string, string> = {
+  query_records: "Lọc và xếp hạng theo phòng",
+  aggregate: "Tính tổng và thống kê",
+  compare_periods: "So sánh số liệu giữa hai kỳ",
   list_invoices: "Tra cứu hóa đơn và số tiền còn phải thu",
   get_room: "Tra cứu hợp đồng và đơn giá",
   get_meter_readings: "Đọc lịch sử điện",
