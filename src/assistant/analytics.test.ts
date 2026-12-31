@@ -32,7 +32,28 @@ it("ranks grouped balances with stable ties and counts the full population", () 
       { metric: "monthly_due", operation: "count", group: "room" },
       rows,
     ),
-  ).toMatchObject({ value: 3 });
+  ).toMatchObject({
+    value: 3,
+    group: "room",
+    distinctRooms: 3,
+    matchingRecords: 4,
+  });
+  expect(
+    summarizeAnalytics(
+      "aggregate",
+      {
+        metric: "monthly_due",
+        operation: "count",
+        group: "record",
+      },
+      rows,
+    ),
+  ).toMatchObject({
+    value: 4,
+    group: "record",
+    distinctRooms: 3,
+    matchingRecords: 4,
+  });
 });
 
 it("filters each comparison period and distinguishes absence from zero", () => {

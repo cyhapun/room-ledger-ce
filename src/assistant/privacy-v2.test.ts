@@ -244,3 +244,33 @@ it("projects ranked balances without room numbers or internal identifiers", asyn
     ).rejects.toThrow();
   }
 });
+
+it("projects the latest invoice room independently of a pending draft", async () => {
+  for (const hybrid of [false, true]) {
+    const registry = new ReferenceRegistry({
+      owner: "synthetic-owner",
+      threadId: "9c714e6a-c302-4d48-9153-09beab6fcbf3",
+      revision: 0,
+      expiresAt: Date.now() + 60000,
+    });
+    const turn = privateConversation(
+      { registry, hybrid },
+      { ...start, room: 9, lastInvoiceLookup: { room: 5, period: "2026-12" } },
+      "Xem phòng vừa tra",
+      [],
+      [],
+      "2027-01-01",
+    );
+    const latestRoom = turn.safe.lastInvoiceLookup?.room;
+    expect(latestRoom).toMatch(/^\[ROOM_/);
+    expect(latestRoom).not.toBe(turn.safe.current.room);
+    expect(turn.safe.lastInvoiceLookup?.period).toEqual(
+      hybrid ? "2026-12" : expect.stringMatching(/^\[PERIOD_/),
+    );
+    expect(
+      await turn.decode("list_invoices", { room: latestRoom }),
+    ).toMatchObject({
+      args: { room: 5 },
+    });
+  }
+});

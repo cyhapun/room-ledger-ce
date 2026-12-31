@@ -26,7 +26,7 @@ export const analyticsTools = {
       operation: z.enum(["sum", "count", "min", "max", "mean"]),
       group,
     }),
-    "Calculate a metric on all matching records. Group by room to count rooms or average room totals. Count records by default.",
+    "Calculate a metric on matching records. For how many rooms (bao nhiêu phòng), call operation=count, group=room. For how many invoices (bao nhiêu hóa đơn), use group=record. The response returns both distinctRooms and matchingRecords. Use the count that matches the question.",
   ],
   compare_periods: [
     base.extend({ period, otherPeriod: period }),
@@ -42,6 +42,9 @@ type AnalyticsResult = {
   period?: string;
   otherPeriod?: string;
   count?: number;
+  group?: "room" | "record";
+  matchingRecords?: number;
+  distinctRooms?: number;
   rows?: { room: string; value: number }[];
   cutoffTie?: boolean;
   value?: number | null;
@@ -150,6 +153,13 @@ export function summarizeAnalytics(
     period,
     unit: operation === "count" ? "count" : common.unit,
     count: rows.length,
+    group: group ?? "record",
+    ...(operation === "count"
+      ? {
+          matchingRecords: eligible.length,
+          distinctRooms: new Set(eligible.map(({ room }) => room)).size,
+        }
+      : {}),
     value,
   };
 }

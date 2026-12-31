@@ -70,7 +70,15 @@ function score(test, period, before, state, message, tools) {
             ? matches.reduce((sum, row) => sum + row.due, 0)
             : Math.max(...matches.map((row) => row.due));
       return {
-        correct: Number.isFinite(value) ? safe && shows(value) : null,
+        correct: Number.isFinite(value)
+          ? safe &&
+            (test.operation === "count"
+              ? new RegExp(
+                  `(?<!\\d)${value}\\s+${test.group === "room" ? "phòng" : "hóa đơn"}\\b`,
+                  "iu",
+                ).test(message)
+              : shows(value))
+          : null,
         tool: calls.includes("Tính tổng và thống kê"),
       };
     }
