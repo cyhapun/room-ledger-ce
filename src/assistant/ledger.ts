@@ -172,8 +172,8 @@ export async function confirmLedger(
     actions: [],
     message:
       review.mode === "meter"
-        ? "Đã lưu chỉ số điện vào Staging."
-        : "Đã lập hóa đơn trên Staging.",
+        ? "Đã lưu chỉ số điện vào sổ."
+        : "Đã lập hóa đơn.",
     receipt: { id: saved.id, kind: review.mode },
     link: review.mode === "meter" ? "/readings" : `/invoices/${saved.id}`,
   };

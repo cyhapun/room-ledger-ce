@@ -14,9 +14,7 @@ export default async function AssistantPage() {
       <section className="space-y-2">
         <h1 className="text-xl font-semibold">Trợ lý Room Ledger</h1>
         <p>Quyền riêng tư V1.5</p>
-        <p>
-          Trợ lý đang tắt. Quyền gửi dữ liệu cho Gemini đang chờ chủ trọ duyệt.
-        </p>
+        <p>Trợ lý đang chờ cấu hình Gemini cho dữ liệu thật.</p>
       </section>
     );
   const result = await runRehearsal({ list: true });
@@ -29,6 +27,7 @@ export default async function AssistantPage() {
           : []
       }
       initial={result.threads}
+      live={access === "live"}
       fixedPrivacy={fixedAssistantPrivacy(access)}
       gemini={process.env.ASSISTANT_GEMINI === "1"}
       ledger={process.env.ASSISTANT_LEDGER === "1"}

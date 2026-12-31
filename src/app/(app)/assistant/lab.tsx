@@ -137,12 +137,14 @@ export function Lab({
   ledger,
   mentions,
   fixedPrivacy,
+  live = false,
 }: {
   initial: Thread[];
   gemini: boolean;
   ledger: boolean;
   mentions: Mention[];
   fixedPrivacy?: "v1.5";
+  live?: boolean;
 }) {
   const [threads, setThreads] = useState(initial);
   const [selected, select] = useState<string | undefined>(initial[0]?.id);
@@ -281,7 +283,9 @@ export function Lab({
 
   const label = (key: keyof typeof buttons) =>
     ledger && key === "confirm"
-      ? "Xác nhận ghi vào Staging"
+      ? live
+        ? "Xác nhận ghi vào sổ"
+        : "Xác nhận ghi vào Staging"
       : ledger && key === "view"
         ? "Xem hóa đơn"
         : buttons[key];
@@ -509,7 +513,9 @@ export function Lab({
             </h1>
             <p className="truncate text-muted-foreground text-xs">
               {gemini
-                ? "Gemini 3.5 Flash-Lite · Dữ liệu mẫu"
+                ? live
+                  ? "Gemini 3.5 Flash-Lite"
+                  : "Gemini 3.5 Flash-Lite · Dữ liệu mẫu"
                 : "Thử nghiệm · Dữ liệu mẫu"}
             </p>
           </div>
@@ -555,7 +561,9 @@ export function Lab({
                   </h2>
                   <p className="text-muted-foreground text-sm">
                     {ledger
-                      ? "Ghi điện và lập hóa đơn cho các phòng mẫu trên Staging."
+                      ? live
+                        ? "Tra cứu hóa đơn, ghi điện và lập hóa đơn."
+                        : "Ghi điện và lập hóa đơn cho các phòng mẫu trên Staging."
                       : "Thử ghi điện và lập hóa đơn bằng dữ liệu mẫu."}
                   </p>
                 </div>
@@ -614,7 +622,9 @@ export function Lab({
                                 )}
                               />
                               {state.receipt
-                                ? "Đã ghi vào Staging"
+                                ? live
+                                  ? "Đã ghi vào sổ"
+                                  : "Đã ghi vào Staging"
                                 : statuses[state.status]}
                             </p>
                           )
@@ -930,7 +940,7 @@ export function Lab({
                     {privateV2
                       ? "Kỳ và chỉ số ở ô riêng được gửi bằng mã tham chiếu. Nội dung tự gõ có thể được gửi nguyên văn."
                       : privacyMode === "v1.5"
-                        ? "Gemini nhận số tiền, kỳ và chỉ số mẫu khi cần. Tên hoặc số phòng tự gõ có thể được gửi nguyên văn."
+                        ? "Gemini nhận số tiền, kỳ và chỉ số khi cần. Tên hoặc số phòng tự gõ có thể được gửi nguyên văn."
                         : "Gemini còn nhận ngữ cảnh hội thoại và dữ liệu nghiệp vụ mẫu khi cần."}
                   </p>
                   <div className="mt-4 flex justify-end gap-2">

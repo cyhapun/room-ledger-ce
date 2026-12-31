@@ -142,6 +142,7 @@ export async function converse(
   ) => Promise<string | AgentResult>,
   ledger = false,
   fixedPrivacy?: "v1.5",
+  live = false,
 ): Promise<Thread[]> {
   const command = request.parse(input);
   let registry: ReferenceRegistry | undefined;
@@ -151,7 +152,12 @@ export async function converse(
       .select({ role: user.role })
       .from(user)
       .where(eq(user.id, owner));
-    if (!actor || !hasPermission(actor.role, "records:write")) reject();
+    if (
+      !actor ||
+      !hasPermission(actor.role, "records:write") ||
+      (live && actor.role !== "admin")
+    )
+      reject();
     const [row] = await db
       .select()
       .from(table)
@@ -239,7 +245,12 @@ export async function converse(
       .from(user)
       .where(eq(user.id, owner))
       .for("update");
-    if (!actor || !hasPermission(actor.role, "records:write")) reject();
+    if (
+      !actor ||
+      !hasPermission(actor.role, "records:write") ||
+      (live && actor.role !== "admin")
+    )
+      reject();
     await tx
       .delete(table)
       .where(lte(table.createdAt, sql`now()-interval '720 hours'`));
@@ -354,7 +365,7 @@ export async function converse(
             .filter(Boolean)
             .join(" · ")
         : ledger && event.button === "confirm"
-          ? "Xác nhận ghi vào Staging"
+          ? "Xác nhận ghi vào sổ"
           : buttons[event.button];
     const suspended =
       result &&

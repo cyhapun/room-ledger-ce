@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { assistantAccessFor } from "./access";
+import { assistantAccessFor, fixedAssistantPrivacy } from "./access";
 
 const owner = {
   id: "owner",
@@ -52,5 +52,30 @@ it("keeps synthetic access separate and honors the emergency switch", () => {
   );
   expect(
     assistantAccessFor(owner, local, { ...test, ASSISTANT_DISABLED: "1" }),
+  ).toBe("off");
+});
+
+it("requires a separate live credential and locks live privacy to V1.5", () => {
+  const configured = {
+    ...env,
+    ASSISTANT_GEMINI: "1",
+    ASSISTANT_LEDGER: "1",
+    GEMINI_API_KEY: "synthetic-key",
+    GEMINI_API_KEY_BACKUP: "synthetic-backup",
+  };
+  for (const key of [undefined, " ", "synthetic-key", "synthetic-backup"]) {
+    expect(
+      assistantAccessFor(owner, host, {
+        ...configured,
+        ASSISTANT_LIVE_GEMINI_API_KEY: key,
+      }),
+    ).toBe("owner-status");
+  }
+  const live = { ...configured, ASSISTANT_LIVE_GEMINI_API_KEY: "live-fixture" };
+  expect(assistantAccessFor(owner, host, live)).toBe("live");
+  expect(fixedAssistantPrivacy("live", live)).toBe("v1.5");
+  expect(assistantAccessFor({ ...owner, id: "other" }, host, live)).toBe("off");
+  expect(
+    assistantAccessFor(owner, host, { ...live, ASSISTANT_DISABLED: "1" }),
   ).toBe("off");
 });

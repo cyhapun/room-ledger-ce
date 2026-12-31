@@ -12,7 +12,6 @@ export function assistantAccessFor(
   if (env.ASSISTANT_DISABLED !== undefined && env.ASSISTANT_DISABLED !== "0")
     return "off";
   if (demoEnabled(host, env)) return "staging";
-  // Live access is limited to a status page pending outbound policy review.
   if (
     env.ASSISTANT_OWNER_PREVIEW === "1" &&
     actor.role === "admin" &&
@@ -23,8 +22,16 @@ export function assistantAccessFor(
     host !== "room-ledger-demo.vercel.app" &&
     host === env.VERCEL_PROJECT_PRODUCTION_URL &&
     env.BETTER_AUTH_URL?.replace(/\/$/, "") === `https://${host}`
-  )
-    return "owner-status";
+  ) {
+    return env.ASSISTANT_GEMINI === "1" &&
+      env.ASSISTANT_LEDGER === "1" &&
+      env.ASSISTANT_LIVE_GEMINI_API_KEY?.trim() &&
+      env.ASSISTANT_LIVE_GEMINI_API_KEY.trim() !== env.GEMINI_API_KEY?.trim() &&
+      env.ASSISTANT_LIVE_GEMINI_API_KEY.trim() !==
+        env.GEMINI_API_KEY_BACKUP?.trim()
+      ? "live"
+      : "owner-status";
+  }
   return "off";
 }
 
@@ -40,7 +47,8 @@ export function fixedAssistantPrivacy(
   access: Awaited<ReturnType<typeof assistantAccess>>,
   env: NodeJS.ProcessEnv = process.env,
 ) {
-  return access === "owner-status" ||
+  return access === "live" ||
+    access === "owner-status" ||
     (access === "staging" && env.ASSISTANT_FIXED_PRIVACY === "1")
     ? ("v1.5" as const)
     : undefined;

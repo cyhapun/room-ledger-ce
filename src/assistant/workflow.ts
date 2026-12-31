@@ -226,7 +226,7 @@ export function step(
       return {
         ...s,
         message: ledger
-          ? "Hãy bấm Xác nhận để lưu vào Staging."
+          ? "Hãy bấm Xác nhận để lưu vào sổ."
           : "Hãy bấm nút Xác nhận mô phỏng để hoàn tất.",
       };
     }
@@ -245,7 +245,7 @@ export function step(
       return {
         ...ask(
           "unclear",
-          "Bạn muốn tiếp tục lập hóa đơn hay ghi nhận thanh toán? Hãy nhập lại yêu cầu nếu muốn tiếp tục. Bản thử chưa hỗ trợ thu tiền.",
+          "Bạn muốn tiếp tục lập hóa đơn hay ghi nhận thanh toán? Hãy nhập lại yêu cầu nếu muốn tiếp tục. Trợ lý chưa hỗ trợ thu tiền.",
         ),
         reason: "ambiguous",
         draft: s.draft,

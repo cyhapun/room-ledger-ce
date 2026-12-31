@@ -1,4 +1,4 @@
-import { fixedAssistantPrivacy, labAccess } from "@/assistant/access";
+import { assistantAccess, fixedAssistantPrivacy } from "@/assistant/access";
 import { privateContactReply } from "@/assistant/contact";
 import { geminiCredentialTransport } from "@/assistant/gemini-credentials";
 import { converse, RehearsalError } from "@/assistant/history";
@@ -29,7 +29,8 @@ function consumeQuota() {
 
 export async function runChat(input: unknown, progress?: Progress) {
   const actor = await requireUser();
-  if (!(await labAccess(actor)))
+  const access = await assistantAccess(actor);
+  if (access !== "staging" && access !== "live")
     return { error: "Bạn không có quyền thử trợ lý." };
   try {
     const enabled = process.env.ASSISTANT_GEMINI === "1";
@@ -65,9 +66,11 @@ export async function runChat(input: unknown, progress?: Progress) {
             });
             const contact = privateContactReply(text, targets);
             if (contact) return contact;
-            const key = process.env.GEMINI_API_KEY;
-            if (!key)
-              throw new GeminiError("Gemini chưa được cấu hình trên bản thử.");
+            const key =
+              access === "live"
+                ? process.env.ASSISTANT_LIVE_GEMINI_API_KEY?.trim()
+                : process.env.GEMINI_API_KEY?.trim();
+            if (!key) throw new GeminiError("Gemini chưa được cấu hình.");
             return agentTurn(
               getDatabase(),
               key,
@@ -77,7 +80,9 @@ export async function runChat(input: unknown, progress?: Progress) {
               consumeQuota,
               geminiCredentialTransport(
                 key,
-                process.env.GEMINI_API_KEY_BACKUP?.trim(),
+                access === "staging"
+                  ? process.env.GEMINI_API_KEY_BACKUP?.trim()
+                  : undefined,
                 consumeQuota,
               ),
               progress,
@@ -88,7 +93,8 @@ export async function runChat(input: unknown, progress?: Progress) {
           }
         : undefined,
       ledger,
-      fixedAssistantPrivacy("staging"),
+      fixedAssistantPrivacy(access),
+      access === "live",
     );
     return {
       threads,
