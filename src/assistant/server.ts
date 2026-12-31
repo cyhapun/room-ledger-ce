@@ -1,4 +1,5 @@
 import { labAccess } from "@/assistant/access";
+import { geminiCredentialTransport } from "@/assistant/gemini-credentials";
 import { converse, RehearsalError } from "@/assistant/history";
 import {
   agentTurn,
@@ -71,7 +72,11 @@ export async function runChat(input: unknown, progress?: Progress) {
               text,
               recent,
               consumeQuota,
-              fetch,
+              geminiCredentialTransport(
+                key,
+                process.env.GEMINI_API_KEY_BACKUP?.trim(),
+                consumeQuota,
+              ),
               progress,
               first,
               targets,
