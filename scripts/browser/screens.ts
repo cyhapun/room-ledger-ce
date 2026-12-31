@@ -285,6 +285,7 @@ export async function checkScreens(
   await go(`/contracts/new?tenant=${tenantPath.split("/")[2]}`);
   await field("roomId").selectOption(roomPath.split("/")[2]);
   await field("startDate").fill(start);
+  await field("agreedDeposit").fill("1000000");
   await field("deposit").fill("1000000");
   await field("startMeterIndex").fill("1000");
   await field("plannedEndDate").fill(start);
@@ -813,6 +814,13 @@ export async function checkAssistantPrivacy(
       name: "Xem trước nội dung tin nhắn",
     });
     assert.equal(await privacyMode.inputValue(), "v1");
+    const privacyNote = page.locator("#assistant-privacy-note");
+    await privacyNote.waitFor({ state: "visible" });
+    assert.match(await privacyNote.innerText(), /có thể được gửi tới Gemini/);
+    assert.equal(
+      await composer.getAttribute("aria-describedby"),
+      "assistant-privacy-note",
+    );
     await composer.fill("Tra cứu @Phong 9");
     if (width < 600) await button("Phòng 9").click();
     else await composer.press("Enter");
@@ -905,6 +913,10 @@ export async function checkAssistantPrivacy(
     if (width < 600) await button("Mở lịch sử").click();
     await button("Cuộc trò chuyện mới").click();
     await privacyMode.selectOption("off");
+    assert.match(
+      await privacyNote.innerText(),
+      /được gửi nguyên văn tới Gemini/,
+    );
     await composer.fill("Tra cứu phòng 9 theo dữ liệu giả");
     await preview.click();
     await dialog

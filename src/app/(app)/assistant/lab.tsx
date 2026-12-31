@@ -1008,6 +1008,9 @@ export function Lab({
                 className="min-h-11 min-w-0 flex-1 resize-none bg-transparent px-2 py-1.5 outline-none"
                 name="message"
                 aria-label="Tin nhắn"
+                aria-describedby={
+                  canCompare ? "assistant-privacy-note" : undefined
+                }
                 maxLength={180}
                 disabled={busy || !!removing}
                 placeholder={
@@ -1098,18 +1101,14 @@ export function Lab({
                 </label>
               </div>
             )}
-            {canMention && text && !spans.length && (
-              <p className="text-center text-muted-foreground text-xs">
-                Bôi đen một đoạn trong ô nhập để che trước khi gửi.
-              </p>
-            )}
-            <p className="text-center text-muted-foreground text-xs">
+            <p
+              id="assistant-privacy-note"
+              className="text-center text-muted-foreground text-xs"
+            >
               {ledger && gemini
-                ? privateV2
-                  ? "Staging · Dữ liệu giả · Chọn phòng bằng @ và nhập kỳ hoặc chỉ số vào ô riêng"
-                  : privacy
-                    ? "Staging · Dữ liệu giả · Chỉ che các đoạn và mục đã chọn"
-                    : "Staging · Dữ liệu giả · Gửi nguyên văn để so sánh"
+                ? privacy
+                  ? "Tin nhắn có thể được gửi tới Gemini. Dùng @ hoặc bôi đen để che thông tin riêng tư."
+                  : "Tin nhắn được gửi nguyên văn tới Gemini. Tránh nhập thông tin riêng tư."
                 : ledger
                   ? "Staging · Ghi vào sổ dữ liệu mẫu khi xác nhận"
                   : "Mô phỏng tháng 01/2027 · Không ghi vào sổ trọ"}
