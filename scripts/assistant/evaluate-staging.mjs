@@ -181,6 +181,7 @@ export async function evaluate({
   root,
   pause,
   caseIds,
+  modes = [false, true, "v1.5", "v2"],
 }) {
   assert.equal(base, "https://room-ledger-demo.vercel.app");
   assert.equal(page.url(), `${base}/assistant`);
@@ -194,7 +195,6 @@ export async function evaluate({
           .map((line) => JSON.parse(line).key)
       : [],
   );
-  const modes = [false, true, "v1.5", "v2"];
   let next = 0;
   const availableCases = [
     ...longChats.toReversed(),

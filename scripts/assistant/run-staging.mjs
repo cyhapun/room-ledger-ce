@@ -20,6 +20,9 @@ if (caseIds)
     caseIds.every((id) => Number.isInteger(id) && id > 0),
     "Invalid hosted case",
   );
+const mode = process.argv.find((argument) => argument.startsWith("--mode="));
+if (mode)
+  assert.equal(mode, "--mode=v1.5", "The focused release test supports V1.5");
 const base = "https://room-ledger-demo.vercel.app";
 const viewport = { width: 1280, height: 880 };
 const options = { channel: "chrome", headless: false };
@@ -134,6 +137,7 @@ try {
     readInvoices,
     canonical,
     caseIds,
+    modes: mode ? ["v1.5"] : undefined,
   });
 } finally {
   if (browser) await browser.close();
