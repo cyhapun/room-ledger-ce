@@ -28,5 +28,5 @@
 
 ## Phase 6 — Review (FR1–FR6)
 
-- [ ] T012 Audit provider payloads, access and regression results. Report gaps.
+- [x] T012 Audit provider payloads, access and regression results. Report gaps.
 - [ ] T013 Present evidence to the owner with the PR open. Keep Production unchanged.

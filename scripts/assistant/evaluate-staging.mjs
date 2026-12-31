@@ -76,7 +76,7 @@ function score(test, period, before, state, message, tools) {
               ? new RegExp(
                   `(?<!\\d)${value}\\s+${test.group === "room" ? "phòng" : "hóa đơn"}\\b`,
                   "iu",
-                ).test(message)
+                ).test(message.replace(/\*\*(\d+)\*\*/g, "$1"))
               : shows(value))
           : null,
         tool: calls.includes("Tính tổng và thống kê"),

@@ -304,6 +304,7 @@ export async function agentTurn(
     },
   ];
   let list: BillList | undefined;
+  let previousInvoiceQuery: string | undefined;
   let repairHint = "";
   function repair(error: unknown, round: number) {
     if (
@@ -406,6 +407,32 @@ export async function agentTurn(
           const decoded = await confidential
             .decode(name, params)
             .catch(() => invalid("tool_arguments"));
+          if (
+            privateTurn?.hybrid &&
+            name === "list_invoices" &&
+            calls.length === 1
+          ) {
+            const query = JSON.stringify([
+              decoded.args.room,
+              decoded.args.period,
+              decoded.args.status ?? "all",
+              decoded.invoiceId ?? decoded.target?.invoiceId,
+              decoded.target?.contractId,
+            ]);
+            if (list && previousInvoiceQuery === query)
+              return finish(
+                {
+                  answer: list.count
+                    ? "Mình đã tìm thấy hóa đơn phù hợp. Bạn xem chi tiết bên dưới nhé."
+                    : "Mình không tìm thấy hóa đơn phù hợp.",
+                  list,
+                },
+                "The latest invoice lookup is shown in Room Ledger.",
+              );
+            previousInvoiceQuery = query;
+          } else {
+            previousInvoiceQuery = undefined;
+          }
           const result = await executeTool(
             db,
             name,

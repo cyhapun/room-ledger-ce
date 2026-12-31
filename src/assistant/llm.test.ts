@@ -373,3 +373,40 @@ it.each([false, true])(
     expect(proposal).toMatchObject({ index: 2111, room: 9 });
   },
 );
+
+it("returns the verified invoice list when hybrid Gemini repeats the same lookup", async () => {
+  const { createTestDatabase } = await import("@/db/testing");
+  const { ReferenceRegistry } = await import("./reference-registry");
+  const database = await createTestDatabase();
+  try {
+    const registry = new ReferenceRegistry({
+      owner: "synthetic-user",
+      threadId: "9c714e6a-c302-4d48-9153-09beab6fcbf3",
+      revision: 0,
+      expiresAt: Date.now() + 60000,
+    });
+    const transport = vi.fn<typeof fetch>(async () =>
+      result(call("list_invoices", { period: "2027-01" })),
+    );
+    const answer = await agentTurn(
+      database,
+      "mock",
+      start,
+      "Xem hóa đơn tháng 1",
+      [],
+      vi.fn(),
+      transport,
+      undefined,
+      true,
+      [],
+      { registry, hybrid: true },
+    );
+    expect(transport).toHaveBeenCalledTimes(2);
+    expect(answer).toMatchObject({
+      answer: "Mình không tìm thấy hóa đơn phù hợp.",
+      list: { filter: { period: "2027-01" }, count: 0, rows: [] },
+    });
+  } finally {
+    await database.$client.close();
+  }
+});
