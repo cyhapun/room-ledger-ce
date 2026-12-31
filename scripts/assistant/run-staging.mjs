@@ -31,6 +31,13 @@ try {
   );
   await page.goto(`${base}/assistant`);
   await page.getByRole("combobox", { name: "Quyền riêng tư" }).waitFor();
+  assert.equal(
+    await page
+      .locator('select[aria-label="Quyền riêng tư"] option[value="v1.5"]')
+      .count(),
+    1,
+    "The active Staging deployment must expose V1.5 before evaluation",
+  );
   const button = (name) => page.getByRole("button", { name, exact: true });
   const composer = page.getByRole("textbox", { name: "Tin nhắn", exact: true });
   const readInvoices = async () => {

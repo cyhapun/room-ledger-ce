@@ -97,7 +97,7 @@ for (const privacy of [false, true, "v1.5", "v2"] as const) {
   });
 }
 
-it("resumes a five-turn correction after a side question with isolated provider history", async () => {
+it("resumes corrections after side questions over five to ten turns", async () => {
   const db = await createTestDatabase();
   try {
     const owner = "synthetic-editor";
@@ -137,6 +137,9 @@ it("resumes a five-turn correction after a side question with isolated provider 
         "2111",
         "2120",
         "2125",
+        ...(privacy === "v1.5"
+          ? [undefined, "2126", undefined, "2127", "2128"]
+          : []),
       ].entries()) {
         const first = revision === 0;
         const structured =
