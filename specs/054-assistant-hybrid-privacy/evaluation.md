@@ -34,3 +34,27 @@ Target at least 95% each for intent, tool choice and context on applicable
 cases. Require exact billing results, zero unauthorized writes and zero leaks
 of protected fields within the defined policy. Report unmarked free-text
 exposure separately. Incomplete coverage stays pending regardless of scores.
+
+## Execution inventory
+
+The browser runner contains 100 baseline scenarios and 40 new scenarios.
+Six baseline failure cases and the ten checks below belong to the local
+suite. This gives 536 planned browser scenario runs and 64 local scenario
+slots across the four modes. Local cases and live cases are reported separately.
+
+| ID  | Local check                                                    |
+| --- | -------------------------------------------------------------- |
+| 141 | Reject unauthenticated access                                  |
+| 142 | Reject guest access to the assistant                           |
+| 143 | Reject a reference from a different account                    |
+| 144 | Reject a reference from a different conversation               |
+| 145 | Reject expired references and stale revisions                  |
+| 146 | Keep typed identity references out of resolved provider replay |
+| 147 | Preserve manual redaction in the composer request              |
+| 148 | Reject unsupported analytics arguments                         |
+| 149 | Reject confirmation without an active, current draft           |
+| 150 | Verify chat removal is scoped to the current owner             |
+
+V2 comparisons need two valid period references. The current composer can
+select one period per message. A one-turn comparison may need a follow-up
+in V2. Record that as an input limitation when reporting paired scores.

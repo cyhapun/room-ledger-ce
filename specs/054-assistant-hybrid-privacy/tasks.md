@@ -8,18 +8,18 @@
 
 ## Phase 2 — Privacy (FR1, FR5)
 
-- [ ] T004 Test old chat compatibility, scope, full outbound requests and replay.
-- [ ] T005 Add isolated V1.5 serialization and authorized rendering.
+- [x] T004 Test old chat compatibility, scope, full outbound requests and replay.
+- [x] T005 Add isolated V1.5 serialization and authorized rendering.
 
 ## Phase 3 — Analytics (FR3)
 
-- [ ] T006 Trace approved metrics to domain services and write fixture tests.
-- [ ] T007 Implement bounded read tools and validate results in every mode.
+- [x] T006 Trace approved metrics to domain services and write fixture tests.
+- [x] T007 Implement bounded read tools and validate results in every mode.
 
 ## Phase 4 — Dialogue (FR2, FR4, FR5)
 
-- [ ] T008 Test draft resumption, changed intent, stale state and confirmations.
-- [ ] T009 Integrate the composer and scoped memory. Check mobile and desktop.
+- [x] T008 Test draft resumption, changed intent, stale state and confirmations.
+- [x] T009 Integrate the composer and scoped memory. Check mobile and desktop.
 
 ## Phase 5 — Evaluation (FR6)
 
