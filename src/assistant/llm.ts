@@ -277,20 +277,38 @@ export async function agentTurn(
   ];
   let list: BillList | undefined;
   let repairHint = "";
+  function repair(error: unknown, round: number) {
+    if (
+      !privateTurn?.hybrid ||
+      repairHint ||
+      round >= 3 ||
+      !(error instanceof z.ZodError || error instanceof InvalidGeminiResponse)
+    )
+      return false;
+    repairHint =
+      "\nThe previous response could not be used. Use only declared arguments. Copy a room or invoice token from the supplied context and use YYYY-MM for periods. Copy a new index as a string of user-entered digits. If the required value is unavailable, ask one question.";
+    return true;
+  }
   providerRounds: for (let round = 0; round < 4; round++) {
     quota();
-    const content = await generate(
-      key,
-      {
-        systemInstruction: {
-          parts: [{ text: prompt + referenceHint + repairHint }],
+    let content: Awaited<ReturnType<typeof generate>>;
+    try {
+      content = await generate(
+        key,
+        {
+          systemInstruction: {
+            parts: [{ text: prompt + referenceHint + repairHint }],
+          },
+          contents,
+          tools: [{ functionDeclarations: available }],
+          generationConfig: { temperature: 0.2, maxOutputTokens: 1536 },
         },
-        contents,
-        tools: [{ functionDeclarations: available }],
-        generationConfig: { temperature: 0.2, maxOutputTokens: 1536 },
-      },
-      transport,
-    );
+        transport,
+      );
+    } catch (error) {
+      if (repair(error, round)) continue;
+      throw error;
+    }
     const calls = content.parts.flatMap((p) =>
       p.functionCall
         ? [{ ...p.functionCall, thoughtSignature: p.thoughtSignature }]
@@ -416,17 +434,7 @@ export async function agentTurn(
         if (result.list) list = result.list;
         parts.push({ functionResponse: { id, name, response: result.data } });
       } catch (error) {
-        if (
-          privateTurn?.hybrid &&
-          !repairHint &&
-          round < 3 &&
-          (error instanceof z.ZodError ||
-            error instanceof InvalidGeminiResponse)
-        ) {
-          repairHint =
-            "\nThe previous tool call was rejected. Use only declared arguments. Copy a room or invoice token from the supplied context and use YYYY-MM for periods. Copy a new index as a string of user-entered digits. If the required value is unavailable, ask one question.";
-          continue providerRounds;
-        }
+        if (repair(error, round)) continue providerRounds;
         if (error instanceof z.ZodError) invalid();
         throw error;
       }
