@@ -35,3 +35,13 @@ export async function assistantAccess(actor: CurrentUser) {
 export async function labAccess(actor: CurrentUser) {
   return (await assistantAccess(actor)) === "staging";
 }
+
+export function fixedAssistantPrivacy(
+  access: Awaited<ReturnType<typeof assistantAccess>>,
+  env: NodeJS.ProcessEnv = process.env,
+) {
+  return access === "owner-status" ||
+    (access === "staging" && env.ASSISTANT_FIXED_PRIVACY === "1")
+    ? ("v1.5" as const)
+    : undefined;
+}

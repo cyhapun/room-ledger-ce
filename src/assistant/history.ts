@@ -33,7 +33,19 @@ const request = z.union([
   }),
 ]);
 type ChatMode = { privacy?: PrivacyMode };
-export function chatPrivacy(previous?: ChatMode, proposed?: PrivacyMode) {
+export function chatPrivacy(
+  previous?: ChatMode,
+  proposed?: PrivacyMode,
+  fixed?: "v1.5",
+) {
+  if (fixed) {
+    if (
+      (previous && previous.privacy !== fixed) ||
+      (proposed !== undefined && proposed !== fixed)
+    )
+      throw new RehearsalError("Hãy mở cuộc trò chuyện mới với chế độ V1.5.");
+    return fixed;
+  }
   const mode = previous ? (previous.privacy ?? false) : (proposed ?? true);
   if (previous && proposed !== undefined && proposed !== mode)
     throw new RehearsalError(
@@ -51,6 +63,7 @@ export type Thread = ChatMode & {
   turns: {
     agent?: boolean;
     activity?: string[];
+    contactTenantId?: string;
     references?: Reference[];
     sequence: number;
     question: string;
@@ -128,6 +141,7 @@ export async function converse(
     privateTurn?: PrivateTurn,
   ) => Promise<string | AgentResult>,
   ledger = false,
+  fixedPrivacy?: "v1.5",
 ): Promise<Thread[]> {
   const command = request.parse(input);
   let registry: ReferenceRegistry | undefined;
@@ -169,7 +183,7 @@ export async function converse(
           "Đã có 20 cuộc trò chuyện. Hãy xóa một cuộc cũ để thử tiếp.",
         );
     }
-    const privacy = chatPrivacy(previous, command.privacy);
+    const privacy = chatPrivacy(previous, command.privacy, fixedPrivacy);
     if (command.structured && privacy !== "v2") reject();
     if (privacy === "v2" || privacy === "v1.5")
       registry = registryFor(owner, command.id, command.revision, previous);
@@ -251,7 +265,7 @@ export async function converse(
       return others.map(publicThread);
     }
     const { event } = command;
-    const privacy = chatPrivacy(previous, command.privacy);
+    const privacy = chatPrivacy(previous, command.privacy, fixedPrivacy);
     if (
       (privacy === "v2" || privacy === "v1.5") &&
       (!ledger || ("text" in event && !registry))
@@ -327,8 +341,10 @@ export async function converse(
       throw new RehearsalError(
         "Cuộc trò chuyện đã dài. Hãy bắt đầu lượt thử mới.",
       );
-    const question =
-      "text" in event
+    const result = typeof modelText === "object" ? modelText : undefined;
+    const question = result?.localContact
+      ? "Xem giấy tờ và liên hệ"
+      : "text" in event
         ? [
             event.text,
             command.structured?.period && `Kỳ ${command.structured.period}`,
@@ -340,7 +356,6 @@ export async function converse(
         : ledger && event.button === "confirm"
           ? "Xác nhận ghi vào Staging"
           : buttons[event.button];
-    const result = typeof modelText === "object" ? modelText : undefined;
     const suspended =
       result &&
       "answer" in result &&
@@ -376,7 +391,8 @@ export async function converse(
         {
           activity: result?.activity,
           references: command.references,
-          agent: !!interpret && ledger,
+          agent: !!interpret && ledger && !result?.localContact,
+          contactTenantId: result?.contactTenantId,
           sequence: revision + 1,
           question,
           answer: state.message,

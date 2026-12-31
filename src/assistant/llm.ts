@@ -159,6 +159,8 @@ export type AgentResult = (Answer | Proposal) & {
   title?: string;
   activity?: string[];
   providerExchange?: Exchange;
+  localContact?: true;
+  contactTenantId?: string;
 };
 export type Exchange = {
   question: string;

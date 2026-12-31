@@ -76,7 +76,7 @@ export default async function TenantPage({
           </Card>
         )}
         <div className="order-first space-y-5 lg:order-none">
-          <Card>
+          <Card id="contact">
             <CardHeader>
               <CardTitle>
                 <IdCard aria-hidden /> Giấy tờ và liên hệ

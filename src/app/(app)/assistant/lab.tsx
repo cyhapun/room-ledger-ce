@@ -136,11 +136,13 @@ export function Lab({
   gemini,
   ledger,
   mentions,
+  fixedPrivacy,
 }: {
   initial: Thread[];
   gemini: boolean;
   ledger: boolean;
   mentions: Mention[];
+  fixedPrivacy?: "v1.5";
 }) {
   const [threads, setThreads] = useState(initial);
   const [selected, select] = useState<string | undefined>(initial[0]?.id);
@@ -212,7 +214,8 @@ export function Lab({
   const state = current?.state;
   const finished = state?.actions.length === 0;
   const busy = pending !== undefined;
-  const privacyMode = current ? (current.privacy ?? false) : newChatPrivacy;
+  const privacyMode =
+    fixedPrivacy ?? (current ? (current.privacy ?? false) : newChatPrivacy);
   const privacy = privacyMode !== false;
   const privateV2 = privacyMode === "v2";
   const canCompare = gemini && ledger;
@@ -587,6 +590,14 @@ export function Lab({
                     <p className="whitespace-pre-wrap">
                       {display(turn.answer, current)}
                     </p>
+                    {turn.contactTenantId && (
+                      <Link
+                        className="text-primary underline"
+                        href={`/tenants/${turn.contactTenantId}#contact`}
+                      >
+                        Mở hồ sơ khách
+                      </Link>
+                    )}
                     {turn.sequence === current.revision && state && (
                       <>
                         {state.list && <InvoiceResults list={state.list} />}
@@ -854,37 +865,43 @@ export function Lab({
             {canCompare && (
               <>
                 <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs">
-                  <label className="inline-flex min-h-8 items-center gap-2">
-                    Quyền riêng tư
-                    <select
-                      aria-label="Quyền riêng tư"
-                      className="min-h-8 rounded-md border bg-card px-2"
-                      value={
-                        privateV2
-                          ? "v2"
-                          : privacyMode === "v1.5"
-                            ? "v1.5"
-                            : privacy
-                              ? "v1"
-                              : "off"
-                      }
-                      disabled={busy || !!current}
-                      onChange={(event) => {
-                        const value = event.target.value;
-                        setNewChatPrivacy(
-                          value === "v2" || value === "v1.5"
-                            ? value
-                            : value === "v1",
-                        );
-                        dismiss(true);
-                      }}
-                    >
-                      <option value="off">Tắt</option>
-                      <option value="v1">V1</option>
-                      <option value="v1.5">V1.5 · Che danh tính đã chọn</option>
-                      <option value="v2">V2</option>
-                    </select>
-                  </label>
+                  {fixedPrivacy ? (
+                    <span>Quyền riêng tư V1.5</span>
+                  ) : (
+                    <label className="inline-flex min-h-8 items-center gap-2">
+                      Quyền riêng tư
+                      <select
+                        aria-label="Quyền riêng tư"
+                        className="min-h-8 rounded-md border bg-card px-2"
+                        value={
+                          privateV2
+                            ? "v2"
+                            : privacyMode === "v1.5"
+                              ? "v1.5"
+                              : privacy
+                                ? "v1"
+                                : "off"
+                        }
+                        disabled={busy || !!current}
+                        onChange={(event) => {
+                          const value = event.target.value;
+                          setNewChatPrivacy(
+                            value === "v2" || value === "v1.5"
+                              ? value
+                              : value === "v1",
+                          );
+                          dismiss(true);
+                        }}
+                      >
+                        <option value="off">Tắt</option>
+                        <option value="v1">V1</option>
+                        <option value="v1.5">
+                          V1.5 · Che danh tính đã chọn
+                        </option>
+                        <option value="v2">V2</option>
+                      </select>
+                    </label>
+                  )}
                   <Button
                     type="button"
                     size="sm"

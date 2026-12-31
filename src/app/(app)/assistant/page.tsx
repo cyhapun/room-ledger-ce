@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { assistantAccess } from "@/assistant/access";
+import { assistantAccess, fixedAssistantPrivacy } from "@/assistant/access";
 import { listMentions } from "@/assistant/mentions";
 import { getDatabase } from "@/db/client";
 import { requireUser } from "@/lib/auth/session";
@@ -13,6 +13,7 @@ export default async function AssistantPage() {
     return (
       <section className="space-y-2">
         <h1 className="text-xl font-semibold">Trợ lý Room Ledger</h1>
+        <p>Quyền riêng tư V1.5</p>
         <p>
           Trợ lý đang tắt. Quyền gửi dữ liệu cho Gemini đang chờ chủ trọ duyệt.
         </p>
@@ -28,6 +29,7 @@ export default async function AssistantPage() {
           : []
       }
       initial={result.threads}
+      fixedPrivacy={fixedAssistantPrivacy(access)}
       gemini={process.env.ASSISTANT_GEMINI === "1"}
       ledger={process.env.ASSISTANT_LEDGER === "1"}
     />

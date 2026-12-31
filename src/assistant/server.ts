@@ -1,4 +1,5 @@
-import { labAccess } from "@/assistant/access";
+import { fixedAssistantPrivacy, labAccess } from "@/assistant/access";
+import { privateContactReply } from "@/assistant/contact";
 import { geminiCredentialTransport } from "@/assistant/gemini-credentials";
 import { converse, RehearsalError } from "@/assistant/history";
 import {
@@ -40,9 +41,6 @@ export async function runChat(input: unknown, progress?: Progress) {
       input,
       enabled && ledger
         ? async (state, text, recent, first, references, privateTurn) => {
-            const key = process.env.GEMINI_API_KEY;
-            if (!key)
-              throw new GeminiError("Gemini chưa được cấu hình trên bản thử.");
             const options = references.length
               ? await listMentions(getDatabase())
               : [];
@@ -65,6 +63,11 @@ export async function runChat(input: unknown, progress?: Progress) {
                   ]
                 : [];
             });
+            const contact = privateContactReply(text, targets);
+            if (contact) return contact;
+            const key = process.env.GEMINI_API_KEY;
+            if (!key)
+              throw new GeminiError("Gemini chưa được cấu hình trên bản thử.");
             return agentTurn(
               getDatabase(),
               key,
@@ -85,6 +88,7 @@ export async function runChat(input: unknown, progress?: Progress) {
           }
         : undefined,
       ledger,
+      fixedAssistantPrivacy("staging"),
     );
     return {
       threads,

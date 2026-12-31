@@ -4,7 +4,7 @@ import { expect, it } from "vitest";
 import { invoices, meterReadings, rehearsals, user } from "@/db/schema";
 import { createTestDatabase } from "@/db/testing";
 import { createVault } from "@/lib/vault";
-import { converse } from "./history";
+import { chatPrivacy, converse } from "./history";
 
 it("isolates threads, expires history and consumes the reviewed revision once", async () => {
   const db = await createTestDatabase();
@@ -319,5 +319,14 @@ it("keeps the most recent invoice lookup after a side question without returning
     }
   } finally {
     await db.$client.close();
+  }
+});
+
+it("enforces fixed V1.5 even when the mode is omitted or tampered with", () => {
+  expect(chatPrivacy(undefined, undefined, "v1.5")).toBe("v1.5");
+  expect(chatPrivacy({ privacy: "v1.5" }, undefined, "v1.5")).toBe("v1.5");
+  for (const mode of [false, true, "v2"] as const) {
+    expect(() => chatPrivacy(undefined, mode, "v1.5")).toThrow();
+    expect(() => chatPrivacy({ privacy: mode }, undefined, "v1.5")).toThrow();
   }
 });
