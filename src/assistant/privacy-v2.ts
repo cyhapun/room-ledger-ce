@@ -452,7 +452,7 @@ export function privateConversation(
           usage:
             row.usage === null
               ? null
-              : issue(
+              : scalar(
                   "READING",
                   row.usage,
                   JSON.stringify([args.room, row.period]),
