@@ -1,5 +1,11 @@
+import { eq } from "drizzle-orm";
 import { expect, it } from "vitest";
-import { summarizeAnalytics } from "./analytics";
+import { rooms } from "@/db/schema";
+import { createTestDatabase } from "@/db/testing";
+import { issueMonthlyInvoice } from "@/domain/billing/invoices";
+import { recordPayment } from "@/domain/billing/payments";
+import { actor, addContract, payment } from "@/domain/billing/testing";
+import { analytics, summarizeAnalytics } from "./analytics";
 
 const rows = [
   { room: "2", period: "2026-12", value: 100 },
@@ -51,4 +57,52 @@ it("filters each comparison period and distinguishes absence from zero", () => {
       rows,
     ),
   ).toMatchObject({ value: 0, second: 200, change: 200, percent: null });
+});
+
+it("uses the receipt month for revenue and the invoice period for unpaid amounts", async () => {
+  const db = await createTestDatabase();
+  try {
+    const contract = await addContract(db);
+    await db
+      .update(rooms)
+      .set({ number: "9" })
+      .where(eq(rooms.id, contract.roomId));
+    const bill = await issueMonthlyInvoice(db, actor, {
+      contractId: contract.id,
+      period: "2027-05",
+    });
+    await recordPayment(db, actor, {
+      ...payment(bill.id, 700000),
+      paidAt: new Date("2027-05-31T18:00:00Z"),
+    });
+    expect(
+      await analytics(db, "compare_periods", {
+        metric: "revenue",
+        period: "2027-05",
+        otherPeriod: "2027-06",
+        room: 9,
+      }),
+    ).toMatchObject({
+      value: 0,
+      second: 700000,
+      change: 700000,
+      percent: null,
+    });
+    expect(
+      await analytics(db, "query_records", {
+        metric: "monthly_due",
+        period: "2027-05",
+        room: 9,
+      }),
+    ).toMatchObject({ rows: [{ room: "9", value: 1350000 }] });
+    expect(
+      await analytics(db, "aggregate", {
+        metric: "monthly_due",
+        period: "2027-06",
+        operation: "count",
+      }),
+    ).toMatchObject({ value: 0 });
+  } finally {
+    await db.$client.close();
+  }
 });
