@@ -230,9 +230,11 @@ export async function evaluate({
           .replace("{index}", structured ? "đã nhập" : test.index)
           .replace("{mask}", test.mask);
         if (structured && template.includes("{period}"))
-          await page.getByLabel("Kỳ tính tiền").fill(period);
+          await page.getByLabel("Kỳ tính tiền", { exact: true }).fill(period);
         if (structured && test.index)
-          await page.getByLabel("Chỉ số điện").fill(test.index);
+          await page
+            .getByLabel("Chỉ số điện", { exact: true })
+            .fill(test.index);
         if (mode && prompt.includes("{room}")) {
           const [start, end] = prompt.split("{room}");
           await composer.fill(`${start}@Phong ${test.room}`);
@@ -292,7 +294,13 @@ export async function evaluate({
               paused = true;
               break;
             }
-            turns.push({ unavailable: result.code, ms: Date.now() - start });
+            turns.push({
+              unavailable: result.code,
+              tools: events.flatMap((event) =>
+                event.label ? [event.label] : [],
+              ),
+              ms: Date.now() - start,
+            });
             next = Date.now() + 8500;
             break;
           }

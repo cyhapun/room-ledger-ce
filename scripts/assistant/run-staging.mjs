@@ -1,6 +1,6 @@
 // Run from the project root with a fresh, private results directory outside Git.
 import assert from "node:assert/strict";
-import { mkdirSync, realpathSync } from "node:fs";
+import { existsSync, mkdirSync, realpathSync } from "node:fs";
 import { resolve, sep } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
 import { chromium } from "playwright-core";
@@ -31,6 +31,15 @@ try {
   );
   await page.goto(`${base}/assistant`);
   await page.getByRole("combobox", { name: "Quyền riêng tư" }).waitFor();
+  if (process.argv.includes("--wait-for-deployment")) {
+    // The operator creates this marker only after verifying the target commit.
+    const deploymentDeadline = Date.now() + 720000;
+    while (!existsSync(resolve(root, "deployment-ready"))) {
+      assert(Date.now() < deploymentDeadline, "Staging verification timed out");
+      await pause(5000);
+    }
+    await page.reload();
+  }
   const hybridOption = page.locator(
     'select[aria-label="Quyền riêng tư"] option[value="v1.5"]',
   );
@@ -52,37 +61,45 @@ try {
       await reference
         .getByRole("heading", { name: "Quản lý hóa đơn", exact: true })
         .waitFor();
-      return await reference.locator("table tbody tr").evaluateAll((rows) =>
-        rows.flatMap((row) => {
-          const cells = [...row.querySelectorAll("td")];
-          const room = Number(
-            cells[0]?.textContent.match(/Phòng\s+(\d+)/)?.[1],
-          );
-          const period = cells[1]?.textContent
-            .trim()
-            .replace(/^(\d\d)\/(\d{4})$/, "$2-$1");
-          const id = row
-            .querySelector('a[href^="/invoices/"]:not([href*="/send"])')
-            ?.getAttribute("href")
-            ?.split("/")[2];
-          const amount = (text) => Number(text?.replace(/[^0-9]/g, "") || 0);
-          const due = cells[4]?.textContent.includes("Thu ")
-            ? amount(cells[4].textContent)
-            : 0;
-          return room && period && id
-            ? [
-                {
-                  room,
-                  period,
-                  id,
-                  due,
-                  total: amount(cells[2]?.textContent),
-                  paid: amount(cells[3]?.textContent),
-                },
-              ]
-            : [];
-        }),
+      const snapshot = await reference
+        .locator("table tbody tr")
+        .evaluateAll((rows) =>
+          rows.flatMap((row) => {
+            const cells = [...row.querySelectorAll("td")];
+            const room = Number(
+              cells[0]?.textContent.match(/Phòng\s+(\d+)/)?.[1],
+            );
+            const date = cells[1]?.textContent.match(
+              /(?<!\d)(0[1-9]|1[0-2])\/(\d{4})(?!\d)/,
+            );
+            const period = date ? `${date[2]}-${date[1]}` : undefined;
+            const id = row
+              .querySelector('a[href^="/invoices/"]:not([href*="/send"])')
+              ?.getAttribute("href")
+              ?.split("/")[2];
+            const amount = (text) => Number(text?.replace(/[^0-9]/g, "") || 0);
+            const due = cells[4]?.textContent.includes("Thu ")
+              ? amount(cells[4].textContent)
+              : 0;
+            return room && period && id
+              ? [
+                  {
+                    room,
+                    period,
+                    id,
+                    due,
+                    total: amount(cells[2]?.textContent),
+                    paid: amount(cells[3]?.textContent),
+                  },
+                ]
+              : [];
+          }),
+        );
+      assert(
+        snapshot.length,
+        "The synthetic invoice baseline is empty or unreadable",
       );
+      return snapshot;
     } finally {
       await reference.close();
     }

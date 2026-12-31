@@ -341,8 +341,10 @@ export async function agentTurn(
           call.name.startsWith("prepare_") || call.name === "discard_draft",
       ) &&
         calls.length > 1)
-    )
+    ) {
+      if (repair(new InvalidGeminiResponse(), round)) continue;
       invalid();
+    }
     const parts = [];
     const replay = [];
     for (const { name, args, id, thoughtSignature } of calls) {
