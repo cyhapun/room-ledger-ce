@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { labAccess } from "@/assistant/access";
+import { assistantAccess } from "@/assistant/access";
 import { listMentions } from "@/assistant/mentions";
 import { getDatabase } from "@/db/client";
 import { requireUser } from "@/lib/auth/session";
@@ -7,7 +7,17 @@ import { runRehearsal } from "./actions";
 import { Lab } from "./lab";
 
 export default async function AssistantPage() {
-  if (!(await labAccess(await requireUser()))) redirect("/");
+  const access = await assistantAccess(await requireUser());
+  if (access === "off") redirect("/");
+  if (access === "owner-status")
+    return (
+      <section className="space-y-2">
+        <h1 className="text-xl font-semibold">Trợ lý Room Ledger</h1>
+        <p>
+          Trợ lý đang tắt. Quyền gửi dữ liệu cho Gemini đang chờ chủ trọ duyệt.
+        </p>
+      </section>
+    );
   const result = await runRehearsal({ list: true });
   return result.threads ? (
     <Lab
