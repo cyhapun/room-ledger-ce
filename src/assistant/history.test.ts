@@ -87,3 +87,52 @@ it("isolates threads, expires history and consumes the reviewed revision once", 
   expect(await db.select().from(rehearsals)).toHaveLength(0);
   await db.$client.close();
 });
+
+it("locks comparison mode per thread and keeps its text out of protected history", async () => {
+  const db = await createTestDatabase();
+  try {
+    const vault = createVault(randomBytes(32).toString("base64"));
+    const owner = "privacy-editor";
+    await db.insert(user).values({
+      id: owner,
+      username: owner,
+      name: owner,
+      email: "privacy@example.invalid",
+      role: "admin",
+    });
+    const comparison = {
+      id: randomUUID(),
+      revision: 0,
+      privacy: false,
+      event: { text: "Thử gửi nguyên văn" },
+    };
+    const model = async () => ({ answer: "Đã nhận" });
+    const threads = await converse(db, vault, owner, comparison, model, true);
+    expect(threads[0].privacy).toBe(false);
+    await expect(
+      converse(
+        db,
+        vault,
+        owner,
+        { ...comparison, revision: 1, privacy: true },
+        model,
+        true,
+      ),
+    ).rejects.toThrow("mới");
+    const protectedThreads = await converse(
+      db,
+      vault,
+      owner,
+      { id: randomUUID(), revision: 0, event: { text: "Thử gửi [Đã che]" } },
+      async (_state, text, recent) => {
+        expect(text).toBe("Thử gửi [Đã che]");
+        expect(recent).toEqual([]);
+        return model();
+      },
+      true,
+    );
+    expect(protectedThreads[0].privacy).toBe(true);
+  } finally {
+    await db.$client.close();
+  }
+});

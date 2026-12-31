@@ -757,3 +757,93 @@ async function checkBilling(
   await see("Hoàn tất");
   await check("Pay the old credit and settlement independently");
 }
+
+export async function checkAssistantPrivacy(
+  browser: Browser,
+  baseURL: string,
+  password: string,
+  width: number,
+) {
+  const context = await browser.newContext({
+    baseURL,
+    viewport: { width, height: 800 },
+    isMobile: width < 600,
+    hasTouch: width < 600,
+  });
+  try {
+    const page = await context.newPage();
+    const { field, button, login, go } = controls(page);
+    await login("owner", password);
+    await go("/assistant");
+    const composer = field("message");
+    const toggle = page.getByRole("checkbox", { name: "Che thông tin" });
+    const preview = button("Xem trước tin gửi Gemini");
+    const dialog = page.getByRole("dialog", { name: "Tin nhắn gửi Gemini" });
+    assert.equal(await toggle.isChecked(), true);
+    await composer.fill("Tra cứu @Phong 9");
+    if (width < 600) await button("Phòng 9").click();
+    else await composer.press("Enter");
+    assert.match(await composer.inputValue(), /@Phòng 9/);
+    await composer.press("End");
+    await composer.press("Space");
+    await composer.press("KeyX");
+    await composer.press("Shift+ArrowLeft");
+    await button("Che đoạn đã chọn").click();
+    await button("Bỏ che đoạn văn").waitFor({ timeout: 4000 });
+    await preview.click();
+    assert.match(await dialog.innerText(), /Tra cứu @ref_0_1\s+\[Đã che\]/);
+    await dialog.getByRole("button", { name: "Đóng", exact: true }).click();
+    await button("Bỏ che đoạn văn").click();
+    const request = page.waitForRequest("**/api/assistant");
+    await page.route("**/api/assistant", async (route) => {
+      const input = route.request().postDataJSON();
+      await route.fulfill({
+        contentType: "application/x-ndjson",
+        body: `${JSON.stringify({
+          result: {
+            threads: [
+              {
+                id: input.id,
+                revision: 1,
+                privacy: input.privacy,
+                state: { status: "idle", actions: [], message: "" },
+                turns: [
+                  {
+                    sequence: 1,
+                    question: input.event.text,
+                    answer: "Phản hồi thử",
+                    references: input.references,
+                  },
+                ],
+              },
+            ],
+          },
+        })}\n`,
+      });
+    });
+    await button("Gửi").click();
+    const protectedInput = (await request).postDataJSON();
+    assert.equal(protectedInput.privacy, true);
+    assert.equal(protectedInput.event.text, "Tra cứu @ref_0_1  x");
+    await page.getByText("Phản hồi thử", { exact: true }).waitFor();
+    assert.equal(await toggle.isDisabled(), true);
+    if (width < 600) await button("Mở lịch sử").click();
+    await button("Cuộc trò chuyện mới").click();
+    await toggle.uncheck();
+    await composer.fill("Tra cứu phòng 9 theo dữ liệu giả");
+    await preview.click();
+    await dialog
+      .getByText("Tra cứu phòng 9 theo dữ liệu giả", { exact: true })
+      .waitFor();
+    const comparisonRequest = page.waitForRequest("**/api/assistant");
+    await dialog.getByRole("button", { name: "Gửi", exact: true }).click();
+    const comparison = (await comparisonRequest).postDataJSON();
+    assert.equal(comparison.privacy, false);
+    assert.equal(comparison.event.text, "Tra cứu phòng 9 theo dữ liệu giả");
+    assert.deepEqual(comparison.references, []);
+    assert.notEqual(comparison.id, protectedInput.id);
+    console.log(`Assistant privacy passed at ${width}px`);
+  } finally {
+    await context.close();
+  }
+}

@@ -13,6 +13,7 @@ import {
   LockKeyhole,
   Plus,
   RotateCw,
+  Shield,
   Trash2,
   X,
   Zap,
@@ -149,7 +150,12 @@ export function Lab({
   const [error, notify] = useState("");
   const [removing, remove] = useState<Thread>();
   const dialog = useRef<HTMLDialogElement>(null);
+  const previewDialog = useRef<HTMLDialogElement>(null);
+  const [newChatPrivacy, setNewChatPrivacy] = useState(true);
   const composer = useRef<HTMLTextAreaElement>(null);
+  const maskRange = useRef<{ start: number; end: number } | undefined>(
+    undefined,
+  );
   const [retry, setRetry] = useState<number>();
   const [failure, setFailure] = useState("");
   const timer = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
@@ -194,14 +200,34 @@ export function Lab({
   const state = current?.state;
   const finished = state?.actions.length === 0;
   const busy = pending !== undefined;
-  const canMention = gemini && ledger && !busy && spans.length < 8;
+  const privacy = current ? current.privacy === true : newChatPrivacy;
+  const canCompare = gemini && ledger;
+  const canMention = canCompare && privacy && !busy && spans.length < 8;
+  const outgoing = prepareMessage(
+    text,
+    privacy ? spans : [],
+    current?.revision ?? 0,
+  );
+  function togglePrivacy() {
+    if (current || busy) return;
+    setNewChatPrivacy(!privacy);
+    dismiss(true);
+  }
   const canMask =
     canMention &&
     cursor < selectionEnd &&
     !spans.some((span) => span.start < selectionEnd && span.end > cursor);
   function maskSelection() {
-    if (!canMask) return;
-    setSpans([...spans, { start: cursor, end: selectionEnd }]);
+    const range =
+      maskRange.current ??
+      (canMask ? { start: cursor, end: selectionEnd } : undefined);
+    maskRange.current = undefined;
+    if (!range || !canMention) return;
+    setSpans((before) =>
+      before.some((span) => span.start < range.end && span.end > range.start)
+        ? before
+        : [...before, range],
+    );
     dismiss(true);
   }
   const trigger = /(?:^|\s)@([^@\n]*)$/.exec(text.slice(0, cursor));
@@ -210,7 +236,7 @@ export function Lab({
     canMention &&
     !dismissed &&
     trigger &&
-    !spans.some((span) => span.start <= triggerStart && triggerStart < span.end)
+    !spans.some((span) => span.start < cursor && triggerStart < span.end)
       ? searchMentions(mentions, trigger[1]).slice(0, 8)
       : undefined;
   const display = (value: string, thread: Thread) =>
@@ -259,6 +285,8 @@ export function Lab({
     select(id);
     edit("");
     setSpans([]);
+    maskRange.current = undefined;
+    if (!id) setNewChatPrivacy(true);
     setCursor(0);
     setSelectionEnd(0);
     dismiss(true);
@@ -283,10 +311,17 @@ export function Lab({
       event && "text" in event && gemini && ledger
         ? prepareMessage(
             event.text,
-            event.text === text ? spans : [],
+            privacy && event.text === text ? spans : [],
             target?.revision ?? 0,
           )
         : undefined;
+    if (prepared && prepared.text.length > 180) {
+      notify(
+        "Tin nhắn sau khi che dài quá 180 ký tự. Hãy rút gọn trước khi gửi.",
+      );
+      inFlight.current = false;
+      return;
+    }
     if (event && "text" in event && event.text !== text) {
       setSpans([]);
       edit(event.text);
@@ -306,7 +341,11 @@ export function Lab({
         id,
         revision: target?.revision ?? 0,
         ...(prepared
-          ? { event: { text: prepared.text }, references: prepared.references }
+          ? {
+              event: { text: prepared.text },
+              privacy,
+              references: prepared.references,
+            }
           : event
             ? { event }
             : { remove: true }),
@@ -756,7 +795,7 @@ export function Lab({
                 </Button>
               </div>
             </dialog>
-            {gemini && ledger && (spans.length > 0 || canMask) && (
+            {canCompare && privacy && (spans.length > 0 || text) && (
               <div className="flex flex-wrap items-center gap-1.5 text-xs">
                 {spans.map((span) => (
                   <Button
@@ -782,12 +821,23 @@ export function Lab({
                     <X />
                   </Button>
                 ))}
-                {canMask && (
+                {canMention && text && (
                   <Button
                     type="button"
                     size="sm"
                     variant="outline"
-                    onMouseDown={(event) => event.preventDefault()}
+                    aria-disabled={!canMask}
+                    onPointerDown={(event) => {
+                      event.preventDefault();
+                      if (canMask)
+                        maskRange.current = {
+                          start: cursor,
+                          end: selectionEnd,
+                        };
+                    }}
+                    onPointerCancel={() => {
+                      maskRange.current = undefined;
+                    }}
                     onClick={maskSelection}
                   >
                     <LockKeyhole /> Che đoạn đã chọn
@@ -824,6 +874,68 @@ export function Lab({
                 ))}
               </div>
             )}
+            {canCompare && (
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs">
+                  <label className="inline-flex min-h-8 items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={privacy}
+                      disabled={busy || !!current}
+                      onChange={togglePrivacy}
+                    />
+                    Che thông tin
+                  </label>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    disabled={busy || !text.trim()}
+                    onClick={() => previewDialog.current?.showModal()}
+                  >
+                    <Shield /> Xem trước tin gửi Gemini
+                  </Button>
+                </div>
+                <dialog
+                  ref={previewDialog}
+                  aria-labelledby="assistant-privacy-preview"
+                  className="m-auto w-[calc(100%-2rem)] max-w-md rounded-xl border bg-card p-5 text-foreground backdrop:bg-black/60"
+                >
+                  <h2 id="assistant-privacy-preview" className="font-semibold">
+                    Tin nhắn gửi Gemini
+                  </h2>
+                  <p className="mt-3 max-h-48 overflow-auto whitespace-pre-wrap wrap-anywhere rounded-lg bg-muted p-3 text-sm">
+                    {outgoing.text}
+                  </p>
+                  <p className="mt-2 text-xs text-muted-foreground">
+                    {privacy
+                      ? `${spans.length} đoạn hoặc mục đã che.`
+                      : "Đang gửi nguyên văn để so sánh."}{" "}
+                    Gemini còn nhận ngữ cảnh hội thoại và dữ liệu nghiệp vụ mẫu
+                    khi cần.
+                  </p>
+                  <div className="mt-4 flex justify-end gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => previewDialog.current?.close()}
+                    >
+                      Đóng
+                    </Button>
+                    <Button
+                      type="button"
+                      disabled={outgoing.text.length > 180}
+                      onClick={() => {
+                        previewDialog.current?.close();
+                        submit();
+                      }}
+                    >
+                      Gửi
+                    </Button>
+                  </div>
+                </dialog>
+              </>
+            )}
             <form
               className="flex items-end gap-2 rounded-2xl border bg-card p-2 focus-within:border-primary/70"
               onSubmit={(e) => {
@@ -841,6 +953,14 @@ export function Lab({
                     const field = composer.current;
                     if (!field || text.length >= 178) return;
                     const position = field.selectionStart;
+                    if (
+                      spans.some(
+                        (span) =>
+                          span.start < field.selectionEnd &&
+                          position < span.end,
+                      )
+                    )
+                      return;
                     const insertion =
                       position > 0 && !/\s/.test(text[position - 1])
                         ? " @"
@@ -945,7 +1065,9 @@ export function Lab({
             )}
             <p className="text-center text-muted-foreground text-xs">
               {ledger && gemini
-                ? "Staging · Chỉ dùng dữ liệu giả."
+                ? privacy
+                  ? "Staging · Dữ liệu giả · Chỉ che các đoạn và mục đã chọn"
+                  : "Staging · Dữ liệu giả · Gửi nguyên văn để so sánh"
                 : ledger
                   ? "Staging · Ghi vào sổ dữ liệu mẫu khi xác nhận"
                   : "Mô phỏng tháng 01/2027 · Không ghi vào sổ trọ"}

@@ -20,9 +20,19 @@ const request = z.union([
     ...version,
     event: eventSchema,
     references: referencesSchema.optional(),
+    privacy: z.boolean().optional(),
   }),
 ]);
-export type Thread = {
+type ChatMode = { privacy?: boolean };
+export function chatPrivacy(previous?: ChatMode, proposed?: boolean) {
+  const mode = previous ? (previous.privacy ?? false) : (proposed ?? true);
+  if (previous && proposed !== undefined && proposed !== mode)
+    throw new RehearsalError(
+      "Hãy mở cuộc trò chuyện mới để đổi chế độ quyền riêng tư.",
+    );
+  return mode;
+}
+export type Thread = ChatMode & {
   title?: string;
   suspended?: State;
   id: string;
@@ -100,11 +110,13 @@ export async function converse(
       (!ledger && previous && !previous.state.actions.length)
     )
       reject();
+    const privacy = chatPrivacy(previous, command.privacy);
     const references = command.references ?? [];
     const expected = new Set(
       command.event.text.match(/@ref_\d{1,2}_\d{1,2}(?!\d)/g),
     );
     if (
+      (!privacy && references.length > 0) ||
       new Set(references.map(({ alias }) => alias)).size !==
         references.length ||
       references.some(
@@ -165,6 +177,7 @@ export async function converse(
       return others;
     }
     const { event } = command;
+    const privacy = chatPrivacy(previous, command.privacy);
     const prior =
       "text" in event ? activeState(previous) : (previous?.state ?? start);
     if ("button" in event && !prior.actions.includes(event.button)) reject();
@@ -251,6 +264,7 @@ export async function converse(
         ? prior
         : undefined;
     const thread = {
+      privacy,
       suspended,
       title: previous?.title ?? result?.title,
       id,
