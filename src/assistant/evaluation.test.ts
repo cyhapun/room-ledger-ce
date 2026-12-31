@@ -11,7 +11,7 @@ import { createVault } from "@/lib/vault";
 import { converse } from "./history";
 import { agentTurn, GeminiError, Overloaded, RateLimited } from "./llm";
 
-for (const privacy of [false, true, "v2"] as const) {
+for (const privacy of [false, true, "v1.5", "v2"] as const) {
   it(`rejects failed calls and stale revisions under privacy ${privacy}`, async () => {
     const db = await createTestDatabase();
     try {
@@ -129,7 +129,7 @@ it("resumes a five-turn correction after a side question with isolated provider 
       contractId: contract.id,
       period: previous,
     });
-    for (const privacy of [false, true, "v2"] as const) {
+    for (const privacy of [false, true, "v1.5", "v2"] as const) {
       const id = randomUUID();
       for (const [revision, index] of [
         "1111",
@@ -180,7 +180,7 @@ it("resumes a five-turn correction after a side question with isolated provider 
                 const context = JSON.parse(
                   JSON.parse(String(init?.body)).contents[0].parts[0].text,
                 );
-                if (privateTurn) {
+                if (privateTurn && !privateTurn.hybrid) {
                   const wire = JSON.stringify(context).replace(
                     /\[[A-Z]+_[a-f0-9]{32}\]/g,
                     "",
@@ -196,10 +196,14 @@ it("resumes a five-turn correction after a side question with isolated provider 
                   ...(privacy === true && first
                     ? { reference: "@ref_0_1" }
                     : { room }),
-                  period: privateTurn
-                    ? (context.input.period ?? context.current.period)
-                    : period,
-                  index: privateTurn ? context.input.index : index,
+                  period:
+                    privateTurn && !privateTurn.hybrid
+                      ? (context.input.period ?? context.current.period)
+                      : period,
+                  index:
+                    privateTurn && !privateTurn.hybrid
+                      ? context.input.index
+                      : index,
                 };
                 const part = index
                   ? { functionCall: { name: "prepare_meter_reading", args } }

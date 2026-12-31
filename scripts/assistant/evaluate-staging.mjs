@@ -128,15 +128,15 @@ export async function evaluate({
           .map((line) => JSON.parse(line).key)
       : [],
   );
-  const modes = [false, true, "v2"];
+  const modes = [false, true, "v1.5", "v2"];
   let next = 0;
   const selected = [
     ...longChats.toReversed(),
     ...cases.filter((c) => !c.local),
   ];
   for (const scenario of selected) {
-    for (let n = 0; n < 3; n++) {
-      const mode = modes[(scenario.id + n) % 3];
+    for (let n = 0; n < modes.length; n++) {
+      const mode = modes[(scenario.id + n) % modes.length];
       const key = `${scenario.id}-${mode}`;
       if (completed.has(key)) continue;
       if (existsSync(`${root}/stop`)) return;
@@ -147,7 +147,9 @@ export async function evaluate({
         name: "Quyền riêng tư",
         exact: true,
       });
-      await selector.selectOption(mode === "v2" ? "v2" : mode ? "v1" : "off");
+      await selector.selectOption(
+        typeof mode === "string" ? mode : mode ? "v1" : "off",
+      );
       let id;
       const steps = scenario.steps ?? [
         scenario,

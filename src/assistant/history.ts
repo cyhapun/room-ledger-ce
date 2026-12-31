@@ -102,7 +102,9 @@ function activeState(thread?: Thread): State {
   if (!previous) return start;
   if (previous.expires !== undefined && previous.expires <= Date.now())
     return start;
-  return previous;
+  return thread?.suspended && thread.state.list
+    ? { ...previous, list: thread.state.list }
+    : previous;
 }
 export class RehearsalError extends Error {}
 function reject(): never {
@@ -170,6 +172,7 @@ export async function converse(
     )
       reject();
     const state = activeState(previous);
+    const contextWindow = privacy === "v1.5" ? 10 : 4;
     // Expiry is decided by the workflow even if the provider is unavailable.
     if (ledger || state.expires === undefined || state.expires > Date.now())
       modelText = await interpret(
@@ -184,7 +187,7 @@ export async function converse(
         !previous,
         [
           ...(previous?.turns
-            .slice(-4)
+            .slice(-contextWindow)
             .flatMap((turn) => turn.references ?? []) ?? []),
           ...references,
         ],
@@ -335,7 +338,7 @@ export async function converse(
         ? [
             ...(previous?.providerHistory ?? []),
             ...(providerExchange ? [providerExchange] : []),
-          ].slice(-4)
+          ].slice(privacy === "v1.5" ? -10 : -4)
         : undefined,
       privacy,
       suspended,

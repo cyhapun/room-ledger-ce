@@ -116,8 +116,12 @@ export function privateConversation(
   const safe = {
     date,
     recent: recent
-      .slice(-4)
-      .map(({ question, answer }) => ({ question, answer })),
+      .slice(hybrid ? -10 : -4)
+      .map(({ question, answer, analytics }) => ({
+        question,
+        answer,
+        analytics: hybrid ? analytics : undefined,
+      })),
     current: {
       room: state.room === undefined ? undefined : roomToken(state.room),
       period: state.period ? periodToken(state.period) : undefined,

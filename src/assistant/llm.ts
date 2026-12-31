@@ -132,7 +132,11 @@ export type AgentResult = (Answer | Proposal) & {
   activity?: string[];
   providerExchange?: Exchange;
 };
-export type Exchange = { question: string; answer: string };
+export type Exchange = {
+  question: string;
+  answer: string;
+  analytics?: { name: string; selection: Record<string, unknown> };
+};
 export type Answer = { discard?: boolean; answer: string; list?: BillList };
 export type Target = {
   alias: string;
@@ -163,6 +167,7 @@ export async function agentTurn(
     privateConversation(privateTurn, state, message, recent, targets, date);
   const trace: string[] = [];
   let title: string | undefined;
+  let analytics: Exchange["analytics"];
   const finish = (
     value: Answer | Proposal,
     providerReply = "Room Ledger opened or updated the draft locally.",
@@ -176,6 +181,7 @@ export async function agentTurn(
             input: confidential.safe.input,
           }),
           answer: providerReply,
+          analytics,
         }
       : undefined,
     title: first
@@ -183,7 +189,7 @@ export async function agentTurn(
       : undefined,
   });
   const referenceHint = privateTurn?.hybrid
-    ? "\nUse exact typed references for room and invoice selectors. Ask for a room mention if no reference is available. Use literal YYYY-MM periods and copy the exact new reading digits into index. Quote exact identity references for local display. Do not invent identities or values."
+    ? "\nUse exact typed references for room and invoice selectors. Ask for a room mention if no reference is available. Use literal YYYY-MM periods and copy the exact new reading digits into index. Reuse the latest analytics selection for follow-up filters unless the user changes it. Quote exact identity references for local display. Do not invent identities or values."
     : confidential
       ? "\nUse typed references for selector arguments room, invoice, index and period. Keep the title, status and topic in plain text. Copy exact references to cite values. Use input.index for new readings and input.period for explicitly selected periods. Use ROOM, PERSON or CONTRACT references as room selectors and INVOICE references as invoice selectors. Ask the user to select missing references. Never use literal room numbers, periods or indices in a tool call. Use list_invoices for lookup. Preparation tools produce drafts for UI confirmation. Use Vietnamese payment labels and include units for money and meter values."
       : targets.length
@@ -361,6 +367,8 @@ export async function agentTurn(
           );
           if (result.proposal) return finish(result.proposal);
           if (result.list) list = result.list;
+          if (privateTurn?.hybrid && result.statistics)
+            analytics = { name, selection: params };
           replay.push({
             functionCall: { name, args: { ...params, title: replayTitle }, id },
             thoughtSignature,
