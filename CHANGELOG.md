@@ -1,6 +1,11 @@
 # Release history
 
-## 1.4.0 — Unreleased
+## 1.4.1 — Unreleased
+
+Allow a separate optional Gemini backup for the designated administrator
+when the live primary credential is explicitly rejected as invalid or expired.
+
+## 1.4.0
 
 Add a staff-only assistant rehearsal on synthetic deployments. Migration
 0015 creates private encrypted rehearsal history. The web application has

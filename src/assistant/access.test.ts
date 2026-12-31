@@ -61,6 +61,7 @@ it("requires a separate live credential and locks live privacy to V1.5", () => {
     ASSISTANT_GEMINI: "1",
     ASSISTANT_LEDGER: "1",
     GEMINI_API_KEY: "synthetic-key",
+    ASSISTANT_LIVE_GEMINI_API_KEY_BACKUP: "live-backup",
     GEMINI_API_KEY_BACKUP: "synthetic-backup",
   };
   for (const key of [undefined, " ", "synthetic-key", "synthetic-backup"]) {

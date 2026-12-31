@@ -1,6 +1,9 @@
 import { assistantAccess, fixedAssistantPrivacy } from "@/assistant/access";
 import { privateContactReply } from "@/assistant/contact";
-import { geminiCredentialTransport } from "@/assistant/gemini-credentials";
+import {
+  geminiBackupKey,
+  geminiCredentialTransport,
+} from "@/assistant/gemini-credentials";
 import { converse, RehearsalError } from "@/assistant/history";
 import {
   agentTurn,
@@ -80,9 +83,7 @@ export async function runChat(input: unknown, progress?: Progress) {
               consumeQuota,
               geminiCredentialTransport(
                 key,
-                access === "staging"
-                  ? process.env.GEMINI_API_KEY_BACKUP?.trim()
-                  : undefined,
+                geminiBackupKey(access, key, process.env),
                 consumeQuota,
               ),
               progress,
