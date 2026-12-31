@@ -166,3 +166,51 @@ it("marks only provider 503 as automatically retryable", async () => {
     else await expect(promise).rejects.not.toBeInstanceOf(Overloaded);
   }
 });
+
+it("passes only public reference aliases and binds the draft to the selected room", async () => {
+  const alias = "@ref_0_1";
+  const resolved = await agentTurn(
+    db,
+    "fake",
+    start,
+    `Ghi điện ${alias} là 12548`,
+    [],
+    vi.fn(),
+    async (_, init) => {
+      const body = JSON.parse(String(init?.body));
+      const context = JSON.parse(body.contents[0].parts[0].text);
+      expect(context.references).toEqual([{ alias, kind: "tenant" }]);
+      expect(context.message).toBe(`Ghi điện ${alias} là 12548`);
+      return result(
+        call("prepare_meter_reading", {
+          reference: alias,
+          index: "12548",
+          room: 4,
+        }),
+      );
+    },
+    undefined,
+    false,
+    [{ alias, kind: "tenant", room: 9, contractId: "internal-only" }],
+  );
+  expect(resolved).toMatchObject({ room: 9, index: 12548, mode: "meter" });
+});
+
+it("does not accept a reference number as a meter reading", async () => {
+  const alias = "@ref_0_1";
+  await expect(
+    agentTurn(
+      db,
+      "fake",
+      start,
+      `Ghi điện ${alias}`,
+      [],
+      vi.fn(),
+      async () =>
+        result(call("prepare_meter_reading", { reference: alias, index: "1" })),
+      undefined,
+      false,
+      [{ alias, kind: "room", room: 9 }],
+    ),
+  ).rejects.toThrow();
+});

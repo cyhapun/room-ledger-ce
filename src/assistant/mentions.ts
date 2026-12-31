@@ -28,7 +28,12 @@ export async function listMentions(db: Database): Promise<Mention[]> {
       .innerJoin(rooms, eq(rooms.id, contracts.roomId))
       .where(active),
     db
-      .select({ id: tenants.id, name: tenants.fullName, number: rooms.number })
+      .select({
+        id: tenants.id,
+        name: tenants.fullName,
+        contractId: contracts.id,
+        number: rooms.number,
+      })
       .from(contractTenants)
       .innerJoin(tenants, eq(tenants.id, contractTenants.tenantId))
       .innerJoin(contracts, eq(contracts.id, contractTenants.contractId))
@@ -62,17 +67,19 @@ export async function listMentions(db: Database): Promise<Mention[]> {
         room: Number(number),
         label: `Phòng ${number}`,
       })),
-    ...people.map(({ id, name, number }) => ({
+    ...people.map(({ id, name, number, contractId }) => ({
       kind: "tenant" as const,
       id,
       room: Number(number),
       label: name,
+      contractId,
       detail: `Phòng ${number}`,
     })),
     ...leases.map(({ id, number }) => ({
       kind: "contract" as const,
       id,
       room: Number(number),
+      contractId: id,
       label: `Hợp đồng P.${number}`,
     })),
     ...bills.map(({ id, number, period }) => ({

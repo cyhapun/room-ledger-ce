@@ -119,7 +119,14 @@ export type AgentResult = (Answer | Proposal) & {
 };
 export type Exchange = { question: string; answer: string };
 export type Answer = { discard?: boolean; answer: string; list?: BillList };
-type Target = { alias: string; kind: string; room: number; period?: string };
+type Target = {
+  alias: string;
+  kind: string;
+  room: number;
+  period?: string;
+  invoiceId?: string;
+  contractId?: string;
+};
 export async function agentTurn(
   db: Database,
   key: string,
@@ -140,7 +147,7 @@ export async function agentTurn(
     title: first ? title || message.slice(0, 52) : undefined,
   });
   const referenceHint = targets.length
-    ? "\nRoom Ledger resolved the listed mentions. Use the exact reference alias in the reference argument of a room tool to look up or prepare work for that mention. Never guess the room number for a reference. Echo the alias when referring to a mention in an answer. A [Đã che] marker has no lookup value."
+    ? "\nRoom Ledger resolved the listed mentions. Use the exact reference alias in the reference argument of a room tool to look up or prepare work for that mention. Never guess the room number for a reference. For an invoice mention, use list_invoices to read the selected invoice. Echo the alias when referring to a mention in an answer. A [Đã che] marker has no lookup value."
     : "";
   const prompt = first
     ? instructions +
@@ -286,7 +293,7 @@ export async function agentTurn(
           state,
           message,
           date,
-          target?.room,
+          target,
         );
         if (result.proposal) return finish(result.proposal);
         if (result.list) list = result.list;

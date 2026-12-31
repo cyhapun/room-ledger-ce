@@ -49,7 +49,16 @@ export async function runChat(input: unknown, progress?: Progress) {
                 (item) => item.id === id && item.kind === kind,
               );
               return option
-                ? [{ alias, kind, room: option.room, period: option.period }]
+                ? [
+                    {
+                      alias,
+                      kind,
+                      room: option.room,
+                      period: option.period,
+                      invoiceId: kind === "invoice" ? id : undefined,
+                      contractId: option.contractId,
+                    },
+                  ]
                 : [];
             });
             return agentTurn(

@@ -80,17 +80,28 @@ export const declarations = Object.entries(tools).map(
   },
 );
 
-export async function listBills(db: Database, filter: z.infer<typeof filters>) {
+type ReferenceScope = { room: number; contractId?: string; invoiceId?: string };
+export async function listBills(
+  db: Database,
+  filter: z.infer<typeof filters>,
+  scope?: ReferenceScope,
+) {
   const records = await db
     .select({ id: contracts.id, number: rooms.number })
     .from(contracts)
     .innerJoin(rooms, eq(contracts.roomId, rooms.id))
-    .where(filter.room ? eq(rooms.number, String(filter.room)) : undefined);
+    .where(
+      and(
+        filter.room ? eq(rooms.number, String(filter.room)) : undefined,
+        scope?.contractId ? eq(contracts.id, scope.contractId) : undefined,
+      ),
+    );
   const numbers = new Map(records.map((row) => [row.id, row.number]));
   const bills = await loadInvoices(
     db,
     and(
       isNull(invoices.voidedAt),
+      scope?.invoiceId ? eq(invoices.id, scope.invoiceId) : undefined,
       eq(invoices.kind, "monthly"),
       inArray(invoices.contractId, [...numbers.keys()]),
       filter.period ? eq(invoices.period, filter.period) : undefined,
@@ -131,10 +142,10 @@ export async function executeTool(
   state: State,
   message: string,
   date: string,
-  referencedRoom?: number,
+  scope?: ReferenceScope,
 ): Promise<ToolResult> {
   if (name === "list_invoices") {
-    const list = await listBills(db, filters.parse(args));
+    const list = await listBills(db, filters.parse(args), scope);
     return {
       list,
       data: { ...list, rows: list.rows.map(({ id, ...row }) => row) },
@@ -151,6 +162,12 @@ export async function executeTool(
       },
     };
   }
+  if (scope?.invoiceId)
+    return {
+      data: {
+        ask: "Use list_invoices to read this invoice. Ask for a separate room reference before preparing new work.",
+      },
+    };
   if (name === "prepare_invoice" || name === "prepare_meter_reading") {
     const input = prepare.parse(args);
     const mode = name === "prepare_invoice" ? "invoice" : "meter";
@@ -159,7 +176,7 @@ export async function executeTool(
         .replace(/@ref_\d{1,2}_\d{1,2}(?!\d)/g, "")
         .match(/\d+(?:[.,]\d+)*/g) ?? [];
     if (
-      input.room !== referencedRoom &&
+      input.room !== scope?.room &&
       input.room !== state.room &&
       !numbers.some((n) => Number(n) === input.room)
     )

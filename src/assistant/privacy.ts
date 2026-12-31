@@ -8,6 +8,7 @@ export type Mention = {
   detail?: string;
   room: number;
   period?: string;
+  contractId?: string;
 };
 export const referenceSchema = z.strictObject({
   alias: z.string().regex(/^@ref_\d{1,2}_\d{1,2}$/),
