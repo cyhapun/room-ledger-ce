@@ -1,6 +1,12 @@
 import { z } from "zod";
 import type { Database } from "@/db/client";
 import { today } from "@/lib/dates";
+import {
+  type PrivateTurn,
+  privateConversation,
+  privateDeclarations,
+  referencePattern,
+} from "./privacy-v2";
 import { type BillList, declarations, executeTool } from "./tools";
 import type { Proposal, State } from "./workflow";
 export class GeminiError extends Error {}
@@ -44,6 +50,7 @@ const responseSchema = z.object({
             z
               .object({
                 thought: z.boolean().optional(),
+                thoughtSignature: z.string().max(32768).optional(),
                 text: z.string().optional(),
                 functionCall: z
                   .object({
@@ -116,10 +123,11 @@ const activity: Record<string, string> = {
 export type AgentResult = (Answer | Proposal) & {
   title?: string;
   activity?: string[];
+  providerExchange?: Exchange;
 };
 export type Exchange = { question: string; answer: string };
 export type Answer = { discard?: boolean; answer: string; list?: BillList };
-type Target = {
+export type Target = {
   alias: string;
   kind: string;
   room: number;
@@ -138,23 +146,45 @@ export async function agentTurn(
   progress: Progress = () => {},
   first = false,
   targets: Target[] = [],
+  privateTurn?: PrivateTurn,
 ): Promise<AgentResult> {
+  const date = today();
+  const confidential =
+    privateTurn &&
+    privateConversation(privateTurn, state, message, recent, targets, date);
   const trace: string[] = [];
   let title: string | undefined;
-  const finish = (value: Answer | Proposal): AgentResult => ({
+  const finish = (
+    value: Answer | Proposal,
+    providerReply = "Room Ledger opened or updated the draft locally.",
+  ): AgentResult => ({
     ...value,
     activity: trace,
-    title: first ? title || message.slice(0, 52) : undefined,
+    providerExchange: confidential
+      ? {
+          question: JSON.stringify({
+            message: confidential.safe.message,
+            input: confidential.safe.input,
+          }),
+          answer: providerReply,
+        }
+      : undefined,
+    title: first
+      ? title || (confidential ? "Trò chuyện Privacy V2" : message.slice(0, 52))
+      : undefined,
   });
-  const referenceHint = targets.length
-    ? "\nRoom Ledger resolved the listed mentions. Use the exact reference alias in the reference argument of a room tool to look up or prepare work for that mention. Never guess the room number for a reference. For an invoice mention, use list_invoices to read the selected invoice. Echo the alias when referring to a mention in an answer. A [Đã che] marker has no lookup value."
-    : "";
+  const referenceHint = confidential
+    ? "\nUse typed references for all tool arguments except status and topic. Copy exact references to cite values. Use input.index for new readings and input.period for explicitly selected periods. A mention or the current room gives the room reference. Ask the user to select missing references. Never use literal room numbers, periods or indices in a tool call. A tool only prepares a draft. The UI confirms it."
+    : targets.length
+      ? "\nRoom Ledger resolved the listed mentions. Use the exact reference alias in the reference argument of a room tool to look up or prepare work for that mention. Never guess the room number for a reference. For an invoice mention, use list_invoices to read the selected invoice. Echo the alias when referring to a mention in an answer. A [Đã che] marker has no lookup value."
+      : "";
   const prompt = first
     ? instructions +
       "\nName this new conversation in 3-8 Vietnamese words, avoiding personal details. Include the title in your first tool call as title, or start a direct answer with TITLE: <title> on a separate line."
     : instructions;
+  const baseDeclarations = confidential ? privateDeclarations : declarations;
   const titled = first
-    ? declarations.map((tool) => ({
+    ? baseDeclarations.map((tool) => ({
         ...tool,
         parameters: {
           ...tool.parameters,
@@ -168,51 +198,55 @@ export async function agentTurn(
           required: [...(tool.parameters.required ?? []), "title"],
         },
       }))
-    : declarations;
-  const available = targets.length
-    ? titled.map((tool) => {
-        if (!("room" in (tool.parameters.properties ?? {}))) return tool;
-        return {
-          ...tool,
-          parameters: {
-            ...tool.parameters,
-            properties: {
-              ...tool.parameters.properties,
-              reference: {
-                type: "string",
-                description:
-                  "Exact mention alias. Supply this instead of room.",
+    : baseDeclarations;
+  const available =
+    !confidential && targets.length
+      ? titled.map((tool) => {
+          if (!("room" in (tool.parameters.properties ?? {}))) return tool;
+          return {
+            ...tool,
+            parameters: {
+              ...tool.parameters,
+              properties: {
+                ...tool.parameters.properties,
+                reference: {
+                  type: "string",
+                  description:
+                    "Exact mention alias. Supply this instead of room.",
+                },
               },
+              required: tool.parameters.required?.filter(
+                (key) => key !== "room",
+              ),
             },
-            required: tool.parameters.required?.filter((key) => key !== "room"),
-          },
-        };
-      })
-    : titled;
-  const date = today();
+          };
+        })
+      : titled;
   const contents: object[] = [
     {
       role: "user",
       parts: [
         {
-          text: JSON.stringify({
-            date,
-            recent: recent.slice(-4),
-            current: {
-              room: state.room,
-              period: state.period,
-              mode: state.mode,
-              status: state.status,
-              lastIndexEntered: state.index,
-              previousIndex: state.context?.month.utilities?.previousIndex,
-              earlyAccepted: state.early,
-              filters: state.list?.filter,
+          text: JSON.stringify(
+            confidential?.safe ?? {
+              date,
+              recent: recent.slice(-4),
+              current: {
+                room: state.room,
+                period: state.period,
+                mode: state.mode,
+                status: state.status,
+                lastIndexEntered: state.index,
+                previousIndex: state.context?.month.utilities?.previousIndex,
+                earlyAccepted: state.early,
+                filters: state.list?.filter,
+              },
+              message,
+              references: targets.length
+                ? targets.map(({ alias, kind }) => ({ alias, kind }))
+                : undefined,
             },
-            message,
-            references: targets.length
-              ? targets.map(({ alias, kind }) => ({ alias, kind }))
-              : undefined,
-          }),
+          ),
         },
       ],
     },
@@ -231,7 +265,9 @@ export async function agentTurn(
       transport,
     );
     const calls = content.parts.flatMap((p) =>
-      p.functionCall ? [p.functionCall] : [],
+      p.functionCall
+        ? [{ ...p.functionCall, thoughtSignature: p.thoughtSignature }]
+        : [],
     );
     if (!calls.length) {
       const answer = content.parts
@@ -241,10 +277,17 @@ export async function agentTurn(
         .trim();
       if (!answer || answer.length > 1800) invalid();
       const named = first ? /^TITLE:\s*([^\n]+)\n+/i.exec(answer) : null;
-      if (named) title ??= named[1].trim().slice(0, 64);
+      if (named)
+        title ??= named[1].replace(referencePattern, "").trim().slice(0, 64);
       const reply = answer.slice(named?.[0].length ?? 0).trim();
       if (!reply) invalid();
-      return finish({ answer: reply, list });
+      return finish(
+        {
+          answer: confidential ? await confidential.display(reply) : reply,
+          list,
+        },
+        reply,
+      );
     }
     if (
       calls.length > 3 ||
@@ -256,12 +299,21 @@ export async function agentTurn(
     )
       invalid();
     const parts = [];
-    for (const { name, args, id } of calls) {
+    const replay = [];
+    for (const { name, args, id, thoughtSignature } of calls) {
       if (!declarations.some((tool) => tool.name === name)) invalid();
       try {
         const params = z.record(z.string(), z.unknown()).parse(args);
+        const replayTitle =
+          confidential && first
+            ? z.string().max(180).optional().parse(params.title)
+            : undefined;
         if (first && typeof params.title === "string") {
-          title ??= params.title.replace(/\s+/g, " ").trim().slice(0, 64);
+          title ??= params.title
+            .replace(referencePattern, "")
+            .replace(/\s+/g, " ")
+            .trim()
+            .slice(0, 64);
           delete params.title;
         }
         const label = activity[name];
@@ -269,7 +321,43 @@ export async function agentTurn(
         trace.push(label);
         if (name === "discard_draft") {
           z.strictObject({}).parse(params);
-          return finish({ answer: "Đã bỏ bản nháp.", discard: true });
+          return finish(
+            { answer: "Đã bỏ bản nháp.", discard: true },
+            "Draft discarded.",
+          );
+        }
+        if (confidential) {
+          const decoded = await confidential
+            .decode(name, params)
+            .catch(() => invalid());
+          const result = await executeTool(
+            db,
+            name,
+            decoded.args,
+            state,
+            confidential.indexText,
+            date,
+            (decoded.invoiceId
+              ? { invoiceId: decoded.invoiceId }
+              : decoded.target) ??
+              (typeof decoded.args.room === "number"
+                ? { room: decoded.args.room }
+                : undefined),
+          );
+          if (result.proposal) return finish(result.proposal);
+          if (result.list) list = result.list;
+          replay.push({
+            functionCall: { name, args: { ...params, title: replayTitle }, id },
+            thoughtSignature,
+          });
+          parts.push({
+            functionResponse: {
+              id,
+              name,
+              response: confidential.project(name, result, decoded.args),
+            },
+          });
+          continue;
         }
         const target = targets.find(({ alias }) => alias === params.reference);
         if ("reference" in params) {
@@ -303,7 +391,10 @@ export async function agentTurn(
         throw error;
       }
     }
-    contents.push(content, { role: "user", parts });
+    contents.push(confidential ? { role: "model", parts: replay } : content, {
+      role: "user",
+      parts,
+    });
   }
   invalid();
 }

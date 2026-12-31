@@ -116,3 +116,16 @@ export function searchMentions(options: Mention[], query: string) {
     return words.every((word) => label.includes(word));
   });
 }
+
+export const privacyModeSchema = z.union([z.boolean(), z.literal("v2")]);
+export type PrivacyMode = z.infer<typeof privacyModeSchema>;
+export const structuredInputSchema = z.strictObject({
+  period: z
+    .string()
+    .regex(/^\d{4}-(?:0[1-9]|1[0-2])$/)
+    .optional(),
+  index: z
+    .string()
+    .regex(/^\d{1,8}$/)
+    .optional(),
+});

@@ -80,7 +80,11 @@ export const declarations = Object.entries(tools).map(
   },
 );
 
-type ReferenceScope = { room: number; contractId?: string; invoiceId?: string };
+type ReferenceScope = {
+  room?: number;
+  contractId?: string;
+  invoiceId?: string;
+};
 export async function listBills(
   db: Database,
   filter: z.infer<typeof filters>,
@@ -134,7 +138,12 @@ export async function listBills(
   };
 }
 export type BillList = Awaited<ReturnType<typeof listBills>>;
-export type ToolResult = { data: object; list?: BillList; proposal?: Proposal };
+export type ToolResult = {
+  data: object;
+  list?: BillList;
+  proposal?: Proposal;
+  contractId?: string;
+};
 export async function executeTool(
   db: Database,
   name: string,
@@ -234,6 +243,7 @@ export async function executeTool(
       input.period ?? date.slice(0, 7),
     );
     return {
+      contractId: contract.id,
       data: {
         start: contract.start,
         rent: contract.rent,

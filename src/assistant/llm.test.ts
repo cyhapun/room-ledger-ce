@@ -214,3 +214,111 @@ it("does not accept a reference number as a meter reading", async () => {
     ),
   ).rejects.toThrow();
 });
+
+it("projects each V2 provider round and resolves only issued references on display", async () => {
+  const { ReferenceRegistry } = await import("./reference-registry");
+  const registry = new ReferenceRegistry({
+    owner: "synthetic-user",
+    threadId: "9c714e6a-c302-4d48-9153-09beab6fcbf3",
+    revision: 0,
+    expiresAt: Date.now() + 60000,
+  });
+  const safeDraft = { ...prior, period: "2027-01", index: 88776 };
+  const synthetic = {
+    select: () => ({
+      from: () => ({
+        innerJoin: () => ({
+          where: async () => [],
+        }),
+      }),
+    }),
+  } as unknown as Database;
+  let sentRoom = "";
+  const response = await agentTurn(
+    synthetic,
+    "fake",
+    safeDraft,
+    "xem phòng @ref_0_1",
+    [],
+    vi.fn(),
+    async (_, init) => {
+      const body = JSON.parse(String(init?.body));
+      expect(init?.body).not.toContain("88776");
+      expect(init?.body).not.toContain("2027-01");
+      expect(init?.body).not.toContain("should not replay");
+      const context = JSON.parse(body.contents[0].parts[0].text);
+      if (body.contents.length === 1) {
+        sentRoom = context.message.match(/\[ROOM_[a-f0-9]+\]/)[0];
+        expect(context.input.index).toMatch(/^\[READING_/);
+        return result(
+          { text: "should not replay" },
+          { ...call("get_room", { room: sentRoom }), thoughtSignature: "sig" },
+        );
+      }
+      expect(body.contents[1].parts).toHaveLength(1);
+      expect(body.contents[1].parts[0].thoughtSignature).toBe("sig");
+      expect(body.contents[2].parts[0].functionResponse.response).toEqual({
+        active: false,
+      });
+      return result({
+        text: `Phòng ${sentRoom} [MONEY_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa]`,
+      });
+    },
+    undefined,
+    false,
+    [{ alias: "@ref_0_1", kind: "room", room: 9 }],
+    { registry, structured: { index: "88776", period: "2027-01" } },
+  );
+  expect(response).toMatchObject({ answer: "Phòng 9 [Không có dữ liệu]" });
+  expect(response.providerExchange?.answer).toContain(sentRoom);
+  expect(response.providerExchange?.question).not.toContain("88776");
+});
+
+it("rejects V2 literal tool arguments and accepts an explicit reading as draft input", async () => {
+  const { ReferenceRegistry } = await import("./reference-registry");
+  const registry = new ReferenceRegistry({
+    owner: "synthetic-user",
+    threadId: "9c714e6a-c302-4d48-9153-09beab6fcbf3",
+    revision: 4,
+    expiresAt: Date.now() + 60000,
+  });
+  const privateTurn = { registry, structured: { index: "12345" } };
+  await expect(
+    agentTurn(
+      db,
+      "fake",
+      prior,
+      "ghi điện",
+      [],
+      vi.fn(),
+      async () => result(call("prepare_invoice", { room: 9, index: "12345" })),
+      undefined,
+      false,
+      [],
+      privateTurn,
+    ),
+  ).rejects.toThrow();
+  const proposal = await agentTurn(
+    db,
+    "fake",
+    prior,
+    "ghi điện",
+    [],
+    vi.fn(),
+    async (_, init) => {
+      const wire = JSON.parse(String(init?.body));
+      const context = JSON.parse(wire.contents[0].parts[0].text);
+      return result(
+        call("prepare_invoice", {
+          room: context.current.room,
+          index: context.input.index,
+        }),
+      );
+    },
+    undefined,
+    false,
+    [],
+    privateTurn,
+  );
+  expect(proposal).toMatchObject({ room: 9, index: 12345 });
+});
