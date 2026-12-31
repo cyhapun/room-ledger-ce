@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
-import cases, { longChats } from "./evaluation-cases.mjs";
+import cases, { hybridCases, longChats } from "./evaluation-cases.mjs";
 
 function score(test, period, before, state, message, tools) {
   const status = test.status ?? "all";
@@ -35,7 +35,64 @@ function score(test, period, before, state, message, tools) {
     list.filter.period === period &&
     (!test.room || list.filter.room === test.room);
   const calls = tools.join(" ");
+  function shows(value) {
+    const numerals = message.match(/\d+(?:[.,]\d+)*/g) ?? [];
+    return numerals.some(
+      (number) => Number(number.replace(/[.,]/g, "")) === value,
+    );
+  }
   switch (test.expected) {
+    case "analytics": {
+      const matches = before.filter(
+        (row) => row.due > 0 && (!period || row.period === period),
+      );
+      const balances = new Map();
+      for (const row of matches)
+        balances.set(row.room, (balances.get(row.room) ?? 0) + row.due);
+      if (test.operation === "rank") {
+        const top = [...balances]
+          .sort((a, b) => b[1] - a[1] || a[0] - b[0])
+          .slice(0, 3);
+        return {
+          correct: top.length
+            ? safe &&
+              top.every(([room, amount]) => shows(room) && shows(amount))
+            : null,
+          tool: calls.includes("Lọc và xếp hạng"),
+        };
+      }
+      const value =
+        test.operation === "count"
+          ? test.group === "room"
+            ? balances.size
+            : matches.length
+          : test.operation === "sum"
+            ? matches.reduce((sum, row) => sum + row.due, 0)
+            : Math.max(...matches.map((row) => row.due));
+      return {
+        correct: Number.isFinite(value) ? safe && shows(value) : null,
+        tool: calls.includes("Tính tổng và thống kê"),
+      };
+    }
+    case "compare": {
+      const amounts = [period, test.otherPeriod].map((month) =>
+        before
+          .filter(
+            (row) =>
+              row.due > 0 &&
+              row.period === month &&
+              (!test.room || row.room === test.room),
+          )
+          .map((row) => row.due),
+      );
+      return {
+        correct: !amounts.every((rows) => rows.length)
+          ? null
+          : safe &&
+            amounts.every((rows) => shows(rows.reduce((sum, n) => sum + n, 0))),
+        tool: calls.includes("So sánh số liệu"),
+      };
+    }
     case "aside":
       return {
         correct: safe && /hóa đơn|ghi điện|chỉ số/i.test(message),
@@ -132,6 +189,7 @@ export async function evaluate({
   let next = 0;
   const selected = [
     ...longChats.toReversed(),
+    ...hybridCases,
     ...cases.filter((c) => !c.local),
   ];
   for (const scenario of selected) {

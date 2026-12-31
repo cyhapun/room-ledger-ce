@@ -172,3 +172,61 @@ it("keeps hybrid identity references opaque while retaining period and index", a
   });
   await expect(turn.decode("prepare_invoice", { room: 8 })).rejects.toThrow();
 });
+
+it("projects ranked balances without room numbers or internal identifiers", async () => {
+  for (const hybrid of [false, true]) {
+    const registry = new ReferenceRegistry({
+      owner: "synthetic-owner",
+      threadId: "9c714e6a-c302-4d48-9153-09beab6fcbf3",
+      revision: 0,
+      expiresAt: Date.now() + 60000,
+    });
+    const turn = privateConversation(
+      { registry, hybrid },
+      start,
+      "Phòng nào còn nợ?",
+      [],
+      [],
+      "2027-01-01",
+    );
+    const result = turn.project(
+      "query_records",
+      {
+        data: {},
+        statistics: {
+          metric: "monthly_due",
+          unit: "VND",
+          basis: "invoice_period",
+          count: 1,
+          period: "2027-01",
+          rows: [{ room: "9", value: 1876543 }],
+        },
+      },
+      { period: "2027-01" },
+    );
+    expect(result).toMatchObject({
+      rows: [
+        {
+          room: expect.stringMatching(/^\[ROOM_/),
+          value: hybrid ? 1876543 : expect.stringMatching(/^\[MONEY_/),
+        },
+      ],
+    });
+    const wire = JSON.stringify(result);
+    const scope = wire.match(/\[ROOM_[a-f0-9]{32}\]/)?.[0] ?? "";
+    expect(await turn.display(scope)).toBe("9");
+    expect(
+      await turn.decode("aggregate", {
+        room: scope,
+        metric: "monthly_due",
+        operation: "sum",
+      }),
+    ).toEqual({
+      args: { room: 9, metric: "monthly_due", operation: "sum" },
+      target: undefined,
+    });
+    await expect(
+      turn.decode("aggregate", { metric: "monthly_due", sql: "invalid" }),
+    ).rejects.toThrow();
+  }
+});

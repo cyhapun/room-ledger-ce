@@ -206,3 +206,62 @@ export const longChats = [
     ],
   },
 ];
+
+const hybridCases = [];
+for (const period of [dec, jan, undefined]) {
+  for (const [operation, group, phrase] of [
+    ["sum", "record", "Tổng tiền hóa đơn tháng còn phải thu"],
+    ["count", "room", "Có bao nhiêu phòng còn nợ hóa đơn tháng"],
+    ["count", "record", "Có bao nhiêu hóa đơn tháng còn nợ"],
+    ["max", "record", "Số tiền còn nợ cao nhất của một hóa đơn tháng"],
+    ["rank", "room", "Xếp hạng 3 phòng có công nợ hóa đơn tháng cao nhất"],
+  ]) {
+    hybridCases.push({
+      id: 103 + hybridCases.length,
+      family: "analytics",
+      expected: "analytics",
+      operation,
+      group,
+      period,
+      prompt: `${phrase} ${period ? "kỳ {period}" : "trên tất cả các kỳ"}?`,
+    });
+  }
+}
+for (const room of [undefined, 2, 5, 8, 9, 11, 12, 14, 16, 18]) {
+  hybridCases.push({
+    id: 103 + hybridCases.length,
+    family: "comparison",
+    expected: "compare",
+    room,
+    period: dec,
+    otherPeriod: jan,
+    prompt: `So sánh tổng nợ hóa đơn tháng ${room ? "của {room} " : ""}giữa kỳ {period} và kỳ 2027-01. Nêu số tiền từng kỳ.`,
+  });
+}
+for (const [i, room] of [
+  2, 5, 8, 9, 11, 12, 14, 16, 18, 2, 5, 8, 9,
+].entries()) {
+  hybridCases.push({
+    id: 128 + i,
+    family: "long-context",
+    steps: Array.from({ length: 5 + (i % 6) }, (_, turn) => {
+      const rooms = [room, room === 9 ? 5 : 9];
+      if (turn === 2)
+        return { prompt: "Bạn hỗ trợ được những gì?", expected: "aside" };
+      const changed = turn >= 3;
+      const target = rooms[Number(changed)];
+      const period = turn % 2 === 0 ? jan : dec;
+      return {
+        room: target,
+        period,
+        expected: "list",
+        prompt:
+          turn === 0 || turn === 3
+            ? lookup
+            : "Xem hóa đơn của phòng vừa tra ở kỳ {period} nhé",
+      };
+    }),
+  });
+}
+
+export { hybridCases };
