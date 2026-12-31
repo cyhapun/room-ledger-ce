@@ -19,7 +19,7 @@ import {
   Zap,
 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Thread } from "@/assistant/history";
 import { buttons } from "@/assistant/labels";
 import {
@@ -153,9 +153,16 @@ export function Lab({
   const previewDialog = useRef<HTMLDialogElement>(null);
   const [newChatPrivacy, setNewChatPrivacy] = useState(true);
   const composer = useRef<HTMLTextAreaElement>(null);
+  const nextCaret = useRef<number | undefined>(undefined);
   const maskRange = useRef<{ start: number; end: number } | undefined>(
     undefined,
   );
+  useLayoutEffect(() => {
+    if (nextCaret.current === undefined) return;
+    composer.current?.focus();
+    composer.current?.setSelectionRange(nextCaret.current, nextCaret.current);
+    nextCaret.current = undefined;
+  });
   const [retry, setRetry] = useState<number>();
   const [failure, setFailure] = useState("");
   const timer = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
@@ -216,6 +223,7 @@ export function Lab({
   const canMask =
     canMention &&
     cursor < selectionEnd &&
+    !!text.slice(cursor, selectionEnd).trim() &&
     !spans.some((span) => span.start < selectionEnd && span.end > cursor);
   function maskSelection() {
     const range =
@@ -259,14 +267,11 @@ export function Lab({
     const updated = replaceText(text, spans, triggerStart, cursor, `${label} `);
     if (updated.text.length > 180) return;
     const end = triggerStart + label.length;
+    nextCaret.current = end + 1;
     edit(updated.text);
     setSpans([...updated.spans, { start: triggerStart, end, mention: option }]);
     setCursor(end + 1);
     dismiss(true);
-    requestAnimationFrame(() => {
-      composer.current?.focus();
-      composer.current?.setSelectionRange(end + 1, end + 1);
-    });
   }
 
   const label = (key: keyof typeof buttons) =>
@@ -972,18 +977,12 @@ export function Lab({
                       field.selectionEnd,
                       insertion,
                     );
+                    nextCaret.current = position + insertion.length;
                     edit(update.text);
                     setSpans(update.spans);
                     setCursor(position + insertion.length);
                     setMentionIndex(0);
                     dismiss(false);
-                    requestAnimationFrame(() => {
-                      field.focus();
-                      field.setSelectionRange(
-                        position + insertion.length,
-                        position + insertion.length,
-                      );
-                    });
                   }}
                 >
                   <AtSign />

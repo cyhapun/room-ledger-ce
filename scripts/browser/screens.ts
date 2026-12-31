@@ -784,9 +784,10 @@ export async function checkAssistantPrivacy(
     if (width < 600) await button("Phòng 9").click();
     else await composer.press("Enter");
     assert.match(await composer.inputValue(), /@Phòng 9/);
-    await composer.press("End");
-    await composer.press("Space");
-    await composer.press("KeyX");
+    await composer.fill(`${(await composer.inputValue()).trimEnd()} x`);
+    await composer.evaluate((field: HTMLTextAreaElement) =>
+      field.setSelectionRange(field.value.length, field.value.length),
+    );
     await composer.press("Shift+ArrowLeft");
     await button("Che đoạn đã chọn").click();
     await button("Bỏ che đoạn văn").waitFor({ timeout: 4000 });
@@ -824,7 +825,7 @@ export async function checkAssistantPrivacy(
     await button("Gửi").click();
     const protectedInput = (await request).postDataJSON();
     assert.equal(protectedInput.privacy, true);
-    assert.equal(protectedInput.event.text, "Tra cứu @ref_0_1  x");
+    assert.equal(protectedInput.event.text, "Tra cứu @ref_0_1 x");
     await page.getByText("Phản hồi thử", { exact: true }).waitFor();
     assert.equal(await toggle.isDisabled(), true);
     if (width < 600) await button("Mở lịch sử").click();
