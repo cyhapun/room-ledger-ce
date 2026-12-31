@@ -4,7 +4,7 @@
 
 - [x] T001 Specify stories, requirements, exposure boundaries and exclusions.
 - [x] T002 Draft tool contracts and a paired evaluation protocol.
-- [ ] T003 Record owner decisions P1 and B1–B4 before implementation.
+- [x] T003 Record owner decisions P1 and B1–B4 before implementation.
 
 ## Phase 2 — Privacy (FR1, FR5)
 
