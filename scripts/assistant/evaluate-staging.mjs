@@ -197,7 +197,11 @@ export async function evaluate({
       const mode = modes[(scenario.id + n) % modes.length];
       const key = `${scenario.id}-${mode}`;
       if (completed.has(key)) continue;
-      if (existsSync(`${root}/stop`)) return;
+      if (existsSync(`${root}/stop`)) {
+        assert.equal(canonical(await readInvoices()), canonical(before));
+        console.log("Stopped before", key);
+        return;
+      }
       const turns = [];
       let paused = false;
       await button("Cuộc trò chuyện mới").click();
