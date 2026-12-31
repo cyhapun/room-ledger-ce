@@ -89,7 +89,7 @@ export async function checkScreens(
   await see("Kỳ hạn tháng này");
   await go("/rooms/new");
   assert.equal(new URL(page.url()).pathname, "/rooms");
-  for (const path of ["/accounts", "/security"]) {
+  for (const path of ["/accounts", "/security", "/assistant"]) {
     await go(path);
     assert.equal(new URL(page.url()).pathname, "/");
   }
@@ -104,9 +104,93 @@ export async function checkScreens(
   await see("Thử nghiệm · Dữ liệu giả");
   if (phone) {
     await button("Mở menu").click();
-    await button("Đóng menu").click();
+    const menu = page.getByRole("dialog", { name: "Menu", exact: true });
+    await menu.waitFor();
+    await page.keyboard.press("Escape");
+    await menu.waitFor({ state: "hidden" });
   }
   await check("Sign in and navigation");
+  await go("/assistant");
+  await button("Tạo hóa đơn phòng 9").click();
+  await see("Chỉ số trước là 12.450");
+  await see("Cần chỉ số điện");
+  for (const value of ["12111", "tui nhầm á, 12333"]) {
+    await field("message").fill(value);
+    await button("Gửi").click();
+    await see(
+      value === "12111" ? "Chỉ số vừa nhập 12.111" : "Chỉ số vừa nhập 12.333",
+    );
+    assert.equal(
+      await page
+        .getByRole("button", { name: "Xác nhận mô phỏng", exact: true })
+        .count(),
+      0,
+    );
+  }
+  await field("message").fill("12.548");
+  await button("Gửi").click();
+  await see("Bạn muốn ghi chỉ số 12548 đúng không?");
+  await see("Chờ xác nhận cách đọc số");
+  assert.equal(
+    await page
+      .getByRole("button", { name: "Xác nhận mô phỏng", exact: true })
+      .count(),
+    0,
+  );
+  await button("Đúng, dùng chỉ số này").click();
+  await see("Chờ bạn xác nhận");
+  await see("2.373.600 đ");
+  await check("Assistant preview");
+  await page.reload();
+  await see("2.373.600 đ");
+  await button("Xác nhận mô phỏng").click();
+  await see("Đã xác nhận mô phỏng");
+  await field("message").waitFor();
+  if (phone) await button("Mở lịch sử").click();
+  const history = page.getByRole("complementary", {
+    name: "Lịch sử trò chuyện",
+  });
+  await history
+    .getByRole("button", { name: "Tạo hóa đơn phòng 9", exact: true })
+    .click();
+  if (phone) await history.waitFor({ state: "hidden" });
+  if (phone) await button("Mở lịch sử").click();
+  const trigger = button("Tùy chọn Tạo hóa đơn phòng 9");
+  const menu = page.getByRole("menu", { name: "Tùy chọn Tạo hóa đơn phòng 9" });
+  await trigger.click();
+  await menu.waitFor();
+  const anchor = await trigger.boundingBox();
+  const popup = await menu.boundingBox();
+  assert(anchor && popup);
+  assert(
+    popup.y >= anchor.y + anchor.height,
+    "Conversation menu must open below the first row",
+  );
+  assert(
+    popup.x >= 0 && popup.x + popup.width <= width,
+    "Conversation menu must fit the viewport",
+  );
+  await page.keyboard.press("Escape");
+  await menu.waitFor({ state: "hidden" });
+  await trigger.press("Enter");
+  await menu.getByRole("menuitem", { name: "Xóa cuộc trò chuyện" }).click();
+  const deletion = page.getByRole("dialog", { name: "Xóa cuộc trò chuyện?" });
+  await deletion
+    .getByText("Tạo hóa đơn phòng 9", { exact: false })
+    .last()
+    .waitFor();
+  await deletion.getByRole("button", { name: "Giữ lại" }).click();
+  await deletion.waitFor({ state: "hidden" });
+  await trigger.click();
+  await menu.getByRole("menuitem", { name: "Xóa cuộc trò chuyện" }).click();
+  await deletion
+    .getByRole("button", { name: "Xóa cuộc trò chuyện này" })
+    .click();
+  await page
+    .getByRole("heading", { name: "Hôm nay bạn cần làm gì?" })
+    .waitFor();
+  await button("Tạo hóa đơn phòng 9").waitFor();
+  await check("Isolated assistant rehearsal");
   await go("/security");
   await see("Phiên hiện tại");
   await see("Hoạt động gần nhất lúc");
@@ -201,6 +285,7 @@ export async function checkScreens(
   await go(`/contracts/new?tenant=${tenantPath.split("/")[2]}`);
   await field("roomId").selectOption(roomPath.split("/")[2]);
   await field("startDate").fill(start);
+  await field("agreedDeposit").fill("1000000");
   await field("deposit").fill("1000000");
   await field("startMeterIndex").fill("1000");
   await field("plannedEndDate").fill(start);
@@ -703,4 +788,180 @@ async function checkBilling(
   await field("amount").waitFor({ state: "hidden" });
   await see("Hoàn tất");
   await check("Pay the old credit and settlement independently");
+}
+
+export async function checkAssistantPrivacy(
+  browser: Browser,
+  baseURL: string,
+  password: string,
+  width: number,
+) {
+  const context = await browser.newContext({
+    baseURL,
+    viewport: { width, height: 800 },
+    isMobile: width < 600,
+    hasTouch: width < 600,
+  });
+  try {
+    const page = await context.newPage();
+    const { field, button, login, go } = controls(page);
+    await login("owner", password);
+    await go("/assistant");
+    const composer = field("message");
+    const privacyMode = page.getByRole("combobox", { name: "Quyền riêng tư" });
+    const preview = button("Xem trước tin gửi Gemini");
+    const dialog = page.getByRole("dialog", {
+      name: "Xem trước nội dung tin nhắn",
+    });
+    assert.equal(await privacyMode.inputValue(), "v1");
+    const privacyNote = page.locator("#assistant-privacy-note");
+    await privacyNote.waitFor({ state: "visible" });
+    assert.match(await privacyNote.innerText(), /có thể được gửi tới Gemini/);
+    assert.equal(
+      await composer.getAttribute("aria-describedby"),
+      "assistant-privacy-note",
+    );
+    await composer.fill("Tra cứu @Phong 9");
+    if (width < 600) await button("Phòng 9").click();
+    else await composer.press("Enter");
+    assert.match(await composer.inputValue(), /@Phòng 9/);
+    await composer.fill(`${(await composer.inputValue()).trimEnd()} x`);
+    await composer.evaluate((field: HTMLTextAreaElement) =>
+      field.setSelectionRange(field.value.length, field.value.length),
+    );
+    await composer.press("Shift+ArrowLeft");
+    await button("Che đoạn đã chọn").click();
+    await button("Bỏ che đoạn văn").waitFor({ timeout: 4000 });
+    await preview.click();
+    assert.match(await dialog.innerText(), /Tra cứu @ref_0_1\s+\[Đã che\]/);
+    await dialog.getByRole("button", { name: "Đóng", exact: true }).click();
+    await button("Bỏ che đoạn văn").click();
+    const request = page.waitForRequest("**/api/assistant");
+    await page.route("**/api/assistant", async (route) => {
+      const input = route.request().postDataJSON();
+      await route.fulfill({
+        contentType: "application/x-ndjson",
+        body: `${JSON.stringify({
+          result: {
+            threads: [
+              {
+                id: input.id,
+                revision: 1,
+                privacy: input.privacy,
+                state: input.privacy
+                  ? {
+                      status: "blocked",
+                      room: 9,
+                      actions: [],
+                      message: "",
+                      context: {
+                        existingInvoiceId: "paid-january",
+                        nearby: [
+                          {
+                            id: "paid-december",
+                            period: "2026-12",
+                            paid: true,
+                          },
+                          {
+                            id: "paid-january",
+                            period: "2027-01",
+                            paid: false,
+                            status: "partial",
+                          },
+                        ],
+                      },
+                    }
+                  : { status: "idle", actions: [], message: "" },
+                turns: [
+                  {
+                    sequence: 1,
+                    question: input.event.text,
+                    answer: "Phản hồi thử",
+                    references: input.references,
+                  },
+                ],
+              },
+            ],
+          },
+        })}\n`,
+      });
+    });
+    await button("Gửi").click();
+    const protectedInput = (await request).postDataJSON();
+    assert.equal(protectedInput.privacy, true);
+    assert.equal(protectedInput.event.text, "Tra cứu @ref_0_1 x");
+    await page.getByText("Phản hồi thử", { exact: true }).waitFor();
+    assert.equal(await privacyMode.isDisabled(), true);
+    const invoices = page.getByRole("region", { name: "Hóa đơn phòng 9" });
+    const december = invoices.getByRole("link", {
+      name: /12\/2026.*Đã thanh toán/,
+    });
+    const january = invoices.getByRole("link", {
+      name: /01\/2027.*Đã thu một phần/,
+    });
+    assert.equal(
+      await december.getAttribute("href"),
+      "/invoices/paid-december",
+    );
+    assert.equal(await january.getAttribute("href"), "/invoices/paid-january");
+    assert.equal(
+      await page
+        .getByText("Hóa đơn · Lập hóa đơn tháng", { exact: true })
+        .count(),
+      0,
+    );
+    if (width < 600) await button("Mở lịch sử").click();
+    await button("Cuộc trò chuyện mới").click();
+    await privacyMode.selectOption("off");
+    assert.match(
+      await privacyNote.innerText(),
+      /được gửi nguyên văn tới Gemini/,
+    );
+    await composer.fill("Tra cứu phòng 9 theo dữ liệu giả");
+    await preview.click();
+    await dialog
+      .getByText("Tra cứu phòng 9 theo dữ liệu giả", { exact: true })
+      .waitFor();
+    const comparisonRequest = page.waitForRequest("**/api/assistant");
+    await dialog.getByRole("button", { name: "Gửi", exact: true }).click();
+    const comparison = (await comparisonRequest).postDataJSON();
+    assert.equal(comparison.privacy, false);
+    assert.equal(comparison.event.text, "Tra cứu phòng 9 theo dữ liệu giả");
+    assert.deepEqual(comparison.references, []);
+    assert.notEqual(comparison.id, protectedInput.id);
+    await page.getByText("Phản hồi thử", { exact: true }).last().waitFor();
+    if (width < 600) await button("Mở lịch sử").click();
+    await button("Cuộc trò chuyện mới").click();
+    await privacyMode.selectOption("v1.5");
+    await composer.fill("Ghi điện @Phong 9");
+    await button("Phòng 9").click();
+    await composer.fill(`${(await composer.inputValue()).trimEnd()} 12345`);
+    await preview.click();
+    assert.match(await dialog.innerText(), /Ghi điện @ref_0_1\s+12345/);
+    const hybridRequest = page.waitForRequest("**/api/assistant");
+    await dialog.getByRole("button", { name: "Gửi", exact: true }).click();
+    const hybridInput = (await hybridRequest).postDataJSON();
+    assert.equal(hybridInput.privacy, "v1.5");
+    assert.match(hybridInput.event.text, /@ref_0_1\s+12345/);
+    assert.equal(hybridInput.structured, undefined);
+    await page.getByText("Phản hồi thử", { exact: true }).last().waitFor();
+    if (width < 600) await button("Mở lịch sử").click();
+    await button("Cuộc trò chuyện mới").click();
+    await privacyMode.selectOption("v2");
+    await composer.fill("Kiểm tra chỉ số");
+    await page.getByLabel("Kỳ tính tiền").fill("2027-01");
+    await page.getByLabel("Chỉ số điện").fill("12345");
+    const privateRequest = page.waitForRequest("**/api/assistant");
+    await button("Gửi").click();
+    const privateInput = (await privateRequest).postDataJSON();
+    assert.equal(privateInput.privacy, "v2");
+    assert.equal(privateInput.event.text, "Kiểm tra chỉ số");
+    assert.deepEqual(privateInput.structured, {
+      period: "2027-01",
+      index: "12345",
+    });
+    console.log(`Assistant privacy passed at ${width}px`);
+  } finally {
+    await context.close();
+  }
 }

@@ -5,15 +5,22 @@ import { createServer } from "node:http";
 import { createInterface } from "node:readline";
 import { PGLiteSocketServer } from "@electric-sql/pglite-socket";
 import { chromium } from "playwright-core";
+import { rooms } from "@/db/schema";
 import { createTestDatabase } from "@/db/testing";
 import { createAccount } from "@/domain/accounts/service";
-import { checkScreens } from "./screens";
+import { checkAssistantPrivacy, checkScreens } from "./screens";
 
 const secret = () => randomBytes(32).toString("base64");
 
 // Isolated ports and random credentials. Never connect to a configured database.
 async function run() {
+  const privacy = process.env.ASSISTANT_PRIVACY_BROWSER === "1";
   const db = await createTestDatabase();
+  if (privacy)
+    await db
+      .insert(rooms)
+      .values({ number: "9", listPrice: 2000000 })
+      .onConflictDoNothing();
   const password = secret();
   await createAccount(
     db,
@@ -55,6 +62,8 @@ async function run() {
         DATABASE_URL: `postgresql://postgres:postgres@${socket.getServerConn()}/postgres`,
         BETTER_AUTH_URL: baseURL,
         DEMO_BROWSER_TEST: "1",
+        ASSISTANT_GEMINI: privacy ? "1" : "0",
+        ASSISTANT_LEDGER: privacy ? "1" : "0",
         VERCEL_PROJECT_PRODUCTION_URL: "room-ledger-demo.vercel.app",
         BETTER_AUTH_SECRET: secret(),
         DATA_ENCRYPTION_KEY: secret(),
@@ -121,7 +130,9 @@ async function run() {
     const browser = await chromium.launch({ channel: "chrome" });
     try {
       for (const width of [375, 1280]) {
-        await checkScreens(browser, baseURL, password, width);
+        if (privacy)
+          await checkAssistantPrivacy(browser, baseURL, password, width);
+        else await checkScreens(browser, baseURL, password, width);
       }
     } finally {
       await browser.close();

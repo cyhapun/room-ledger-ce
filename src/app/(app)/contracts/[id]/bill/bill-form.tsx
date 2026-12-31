@@ -18,24 +18,37 @@ import {
   type MonthToBill,
 } from "@/domain/billing/draft";
 import { formatPeriod } from "@/domain/billing/period";
-import { formatMoney } from "@/lib/format";
+import { formatMoney, formatNumber } from "@/lib/format";
 import { previewInvoice, readReading } from "@/lib/reading-form";
 
 export function BillForm({
   action,
   month,
   cancelHref,
+  recordedIndex,
 }: {
   action: FormAction;
   month: MonthToBill;
   cancelHref: string;
+  recordedIndex?: number;
 }) {
   const [state, formAction, pending] = useActionState(action, {});
   const { period, utilities } = month;
   const [{ draft, error }, setPreview] = useState<{
     draft?: MonthlyDraft;
     error?: string;
-  }>(() => (utilities ? {} : previewInvoice(() => draftMonthlyInvoice(month))));
+  }>(() =>
+    utilities && recordedIndex === undefined
+      ? {}
+      : previewInvoice(() =>
+          draftMonthlyInvoice(
+            month,
+            recordedIndex === undefined
+              ? undefined
+              : { currentIndex: recordedIndex },
+          ),
+        ),
+  );
 
   return (
     <form
@@ -55,7 +68,13 @@ export function BillForm({
           ? `tiền phòng và nước tháng này, điện tháng ${formatPeriod(utilities.usedIn)}.`
           : "tháng đầu gồm tiền phòng và nước."}
       </p>
-      {utilities && (
+      {utilities && recordedIndex !== undefined && (
+        <p>
+          Chỉ số kỳ này đã ghi {formatNumber(recordedIndex)} kWh.
+          <input type="hidden" name="currentIndex" value={recordedIndex} />
+        </p>
+      )}
+      {utilities && recordedIndex === undefined && (
         <MeterFields
           previousIndex={utilities.previousIndex}
           state={state}

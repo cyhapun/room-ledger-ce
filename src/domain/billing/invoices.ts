@@ -76,7 +76,11 @@ async function prepareMonthlyInvoice(
   contract: Contract,
   input: Omit<z.output<typeof monthlyInvoiceSchema>, "contractId">,
   expectedMonth?: MonthToBill,
-): Promise<{ lines: InvoiceLine[]; reading?: MeterReading }> {
+): Promise<{
+  lines: InvoiceLine[];
+  reading?: MeterReading;
+  recordedReadingId?: string;
+}> {
   const { period, reading } = input;
   if (contract.endedOn) {
     throw new BusinessRuleError("Hợp đồng đã kết thúc");
@@ -89,13 +93,75 @@ async function prepareMonthlyInvoice(
       "Giá hoặc chỉ số điện đã thay đổi. Hãy tải lại trang và kiểm tra hóa đơn.",
     );
   }
+  const recorded = await monthlyRecordedReading(db, contract.id, period);
+  if (
+    recorded &&
+    reading &&
+    (reading.currentIndex !== recorded.currentIndex || reading.replacedMeter)
+  )
+    throw new BusinessRuleError("Chỉ số điện đã ghi khác với chỉ số vừa nhập");
   const {
     lines,
     reading: measured,
     unusual,
-  } = draftMonthlyInvoice(month, reading);
+  } = draftMonthlyInvoice(
+    month,
+    recorded ? { currentIndex: recorded.currentIndex } : reading,
+  );
   assertUsageConfirmed(unusual, input.confirmedUsage);
-  return { lines, reading: measured };
+  return { lines, reading: measured, recordedReadingId: recorded?.id };
+}
+
+export async function monthlyRecordedReading(
+  db: Database,
+  contractId: string,
+  period: string,
+) {
+  const readings = await contractReadings(db, contractId);
+  return readings.find(
+    (reading) =>
+      reading.kind === "monthly" &&
+      reading.period === period &&
+      !reading.needsReview,
+  );
+}
+
+export async function recordMonthlyReading(
+  db: Database,
+  actor: Actor,
+  input: z.input<typeof monthlyInvoiceSchema>,
+  expectedMonth?: MonthToBill,
+) {
+  const { contractId, ...request } = monthlyInvoiceSchema.parse(input);
+  return db.transaction(async (tx) => {
+    const contract = await lockContract(tx, contractId);
+    const draft = await prepareMonthlyInvoice(
+      tx,
+      contract,
+      request,
+      expectedMonth,
+    );
+    if (draft.recordedReadingId)
+      throw new BusinessRuleError("Đã ghi chỉ số điện cho kỳ này");
+    if (!draft.reading)
+      throw new BusinessRuleError("Kỳ đầu dùng chỉ số ghi trong hợp đồng");
+    const [record] = await tx
+      .insert(meterReadings)
+      .values({
+        roomId: contract.roomId,
+        contractId,
+        period: request.period,
+        kind: "monthly",
+        ...draft.reading,
+      })
+      .returning({ id: meterReadings.id });
+    await recordAudit(tx, actor, "reading.recorded", record.id, {
+      contractId,
+      period: request.period,
+      currentIndex: draft.reading.currentIndex,
+    });
+    return record;
+  });
 }
 
 export function typicalUsageBefore(
@@ -260,14 +326,20 @@ export async function saveInvoice(
     kind: "monthly" | "settlement";
     lines: InvoiceLine[];
     reading?: MeterReading;
+    recordedReadingId?: string;
     note?: string;
     checkout?: typeof invoices.$inferSelect.checkout;
     previousInvoiceId?: string;
   },
 ): Promise<{ id: string }> {
   const { contract, period, kind, lines, reading, note } = input;
-  let readingId: string | undefined;
-  if (reading) {
+  let readingId = input.recordedReadingId;
+  if (reading && readingId) {
+    await tx
+      .update(meterReadings)
+      .set(reading)
+      .where(eq(meterReadings.id, readingId));
+  } else if (reading) {
     const [saved] = await tx
       .insert(meterReadings)
       .values({

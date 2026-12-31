@@ -3,7 +3,12 @@ import { beforeAll, describe, expect, it } from "vitest";
 import type { Database } from "@/db/client";
 import { auditLog, contracts, invoices, tariffs } from "@/db/schema";
 import { createTestDatabase } from "@/db/testing";
-import { describeMonth, issueMonthlyInvoice, voidInvoice } from "./invoices";
+import {
+  describeMonth,
+  issueMonthlyInvoice,
+  recordMonthlyReading,
+  voidInvoice,
+} from "./invoices";
 import { recordPayment, reversePayment } from "./payments";
 import {
   contractInvoices,
@@ -339,4 +344,35 @@ it("restores consecutive voids in order on a migrated contract", async () => {
   expect((await contractInvoices(db, id)).map((i) => i.total)).toEqual([
     2050000, 2225000, 2225000, 2225000,
   ]);
+});
+
+it("records a monthly index separately and links it once to its invoice", async () => {
+  const contract = await addContract(db);
+  await issue(contract.id, "2027-05");
+  const request = {
+    contractId: contract.id,
+    period: "2027-06",
+    reading: { currentIndex: 1080 },
+  };
+  const month = await describeMonth(db, contract, request.period);
+  const reading = await recordMonthlyReading(db, actor, request, month);
+  expect(await contractInvoices(db, contract.id)).toHaveLength(1);
+  await expect(recordMonthlyReading(db, actor, request)).rejects.toThrow(
+    "Đã ghi",
+  );
+  await expect(
+    issueMonthlyInvoice(db, actor, {
+      ...request,
+      reading: { currentIndex: 1100 },
+    }),
+  ).rejects.toThrow("đã ghi");
+  const bill = await issueMonthlyInvoice(db, actor, {
+    contractId: contract.id,
+    period: request.period,
+  });
+  expect((await getInvoice(db, bill.id))?.readingId).toBe(reading.id);
+  expect(await contractReadings(db, contract.id)).toHaveLength(1);
+  await expect(issueMonthlyInvoice(db, actor, request)).rejects.toThrow(
+    "Đã có hóa đơn",
+  );
 });

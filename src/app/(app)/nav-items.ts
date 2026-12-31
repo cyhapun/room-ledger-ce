@@ -1,3 +1,4 @@
+import { assistantAccess } from "@/assistant/access";
 import { hasPermission } from "@/lib/auth/permissions";
 import { requireUser } from "@/lib/auth/session";
 import type { NavIcon } from "./nav";
@@ -16,6 +17,13 @@ export async function loadNavGroups(): Promise<NavGroup[]> {
   if (hasPermission(user.role, "accounts:manage")) {
     system.push({ href: "/accounts", label: "Tài khoản", icon: "accounts" });
   }
+  const assistant = await assistantAccess(user);
+  if (assistant === "staging" || assistant === "live")
+    system.push({
+      href: "/assistant",
+      label: assistant === "live" ? "Trợ lý" : "Trợ lý thử nghiệm",
+      icon: "assistant",
+    });
   const groups: NavGroup[] = [
     {
       title: "Danh mục chính",
