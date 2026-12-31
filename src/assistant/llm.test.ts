@@ -323,49 +323,53 @@ it("rejects V2 literal tool arguments and accepts an explicit reading as draft i
   expect(proposal).toMatchObject({ room: 9, index: 12345 });
 });
 
-it("gives hybrid one retry after invalid tool arguments without resending them", async () => {
-  const { ReferenceRegistry } = await import("./reference-registry");
-  const registry = new ReferenceRegistry({
-    owner: "synthetic-user",
-    threadId: "9c714e6a-c302-4d48-9153-09beab6fcbf3",
-    revision: 4,
-    expiresAt: Date.now() + 60000,
-  });
-  const fetcher = vi
-    .fn<typeof fetch>()
-    .mockResolvedValueOnce(
-      result(
-        call("prepare_meter_reading", {
-          room: "raw-input-identifier",
-          index: "2111",
-        }),
-      ),
-    )
-    .mockImplementationOnce(async (_, init) => {
-      const payload = String(init?.body);
-      expect(payload).not.toContain("raw-input-identifier");
-      const body = JSON.parse(payload);
-      const context = JSON.parse(body.contents[0].parts[0].text);
-      return result(
-        call("prepare_meter_reading", {
-          room: context.current.room,
-          index: "2111",
-        }),
-      );
+it.each([false, true])(
+  "gives hybrid one retry without replaying rejected tool calls (multiple=%s)",
+  async (multiple) => {
+    const { ReferenceRegistry } = await import("./reference-registry");
+    const registry = new ReferenceRegistry({
+      owner: "synthetic-user",
+      threadId: "9c714e6a-c302-4d48-9153-09beab6fcbf3",
+      revision: 4,
+      expiresAt: Date.now() + 60000,
     });
-  const proposal = await agentTurn(
-    db,
-    "fake",
-    prior,
-    "Sửa lại 2111",
-    [],
-    vi.fn(),
-    fetcher,
-    undefined,
-    false,
-    [],
-    { registry, hybrid: true },
-  );
-  expect(fetcher).toHaveBeenCalledTimes(2);
-  expect(proposal).toMatchObject({ index: 2111, room: 9 });
-});
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        result(
+          call("prepare_meter_reading", {
+            room: "raw-input-identifier",
+            index: "2111",
+          }),
+          ...(multiple ? [call("search_guidance", { topic: "reading" })] : []),
+        ),
+      )
+      .mockImplementationOnce(async (_, init) => {
+        const payload = String(init?.body);
+        expect(payload).not.toContain("raw-input-identifier");
+        const body = JSON.parse(payload);
+        const context = JSON.parse(body.contents[0].parts[0].text);
+        return result(
+          call("prepare_meter_reading", {
+            room: context.current.room,
+            index: "2111",
+          }),
+        );
+      });
+    const proposal = await agentTurn(
+      db,
+      "fake",
+      prior,
+      "Sửa lại 2111",
+      [],
+      vi.fn(),
+      fetcher,
+      undefined,
+      false,
+      [],
+      { registry, hybrid: true },
+    );
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(proposal).toMatchObject({ index: 2111, room: 9 });
+  },
+);

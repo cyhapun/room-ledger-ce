@@ -286,7 +286,7 @@ export async function agentTurn(
     )
       return false;
     repairHint =
-      "\nThe previous response could not be used. Use only declared arguments. Copy a room or invoice token from the supplied context and use YYYY-MM for periods. Copy a new index as a string of user-entered digits. If the required value is unavailable, ask one question.";
+      "\nThe previous response could not be used. Use only declared arguments. For draft preparation make exactly one tool call with no companion calls. Copy a room or invoice token from the supplied context and use YYYY-MM for periods. Copy a new index as a string of user-entered digits. If the required value is unavailable, ask one question.";
     return true;
   }
   providerRounds: for (let round = 0; round < 4; round++) {
