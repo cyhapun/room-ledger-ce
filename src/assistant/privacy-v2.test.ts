@@ -138,3 +138,37 @@ it("uses a typed person reference for a tenant mention and resolves the room loc
   });
   expect(await turn.display(room)).toBe("Nguyễn Văn Mẫu");
 });
+
+it("keeps hybrid identity references opaque while retaining period and index", async () => {
+  const registry = new ReferenceRegistry({
+    owner: "synthetic-owner",
+    threadId: "9c714e6a-c302-4d48-9153-09beab6fcbf3",
+    revision: 0,
+    expiresAt: Date.now() + 60000,
+  });
+  const turn = privateConversation(
+    { registry, hybrid: true },
+    { ...start, room: 8, period: "2027-01", index: 2111 },
+    "Sửa chỉ số @ref_0_1 thành 2111",
+    [],
+    [{ alias: "@ref_0_1", kind: "tenant", label: "Nguyễn Văn A", room: 8 }],
+    "2027-01-01",
+  );
+  expect(turn.safe.current).toMatchObject({
+    period: "2027-01",
+    lastIndexEntered: 2111,
+  });
+  expect(JSON.stringify(turn.safe)).not.toContain("Nguyễn Văn A");
+  expect(turn.safe.current.room).toMatch(/^\[ROOM_/);
+  const room = turn.safe.message.match(/\[PERSON_[a-f0-9]{32}\]/)?.[0];
+  expect(
+    await turn.decode("prepare_invoice", {
+      room,
+      period: "2027-01",
+      index: "2111",
+    }),
+  ).toMatchObject({
+    args: { room: 8, period: "2027-01", index: "2111" },
+  });
+  await expect(turn.decode("prepare_invoice", { room: 8 })).rejects.toThrow();
+});

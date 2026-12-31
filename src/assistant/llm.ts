@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { Database } from "@/db/client";
 import { today } from "@/lib/dates";
 import {
+  hybridDeclarations,
   type PrivateTurn,
   privateConversation,
   privateDeclarations,
@@ -174,19 +175,25 @@ export async function agentTurn(
         }
       : undefined,
     title: first
-      ? title || (confidential ? "Trò chuyện Privacy V2" : message.slice(0, 52))
+      ? title || (confidential ? "Trò chuyện với trợ lý" : message.slice(0, 52))
       : undefined,
   });
-  const referenceHint = confidential
-    ? "\nUse typed references for selector arguments room, invoice, index and period. Keep the title, status and topic in plain text. Copy exact references to cite values. Use input.index for new readings and input.period for explicitly selected periods. Use ROOM, PERSON or CONTRACT references as room selectors and INVOICE references as invoice selectors. Ask the user to select missing references. Never use literal room numbers, periods or indices in a tool call. Use list_invoices for lookup. Preparation tools produce drafts for UI confirmation. Use Vietnamese payment labels and include units for money and meter values."
-    : targets.length
-      ? "\nRoom Ledger resolved the listed mentions. Use the exact reference alias in the reference argument of a room tool to look up or prepare work for that mention. Never guess the room number for a reference. For an invoice mention, use list_invoices to read the selected invoice. Echo the alias when referring to a mention in an answer. A [Đã che] marker has no lookup value."
-      : "";
+  const referenceHint = privateTurn?.hybrid
+    ? "\nUse exact typed references for room and invoice selectors. Ask for a room mention if no reference is available. Use literal YYYY-MM periods and copy the exact new reading digits into index. Quote exact identity references for local display. Do not invent identities or values."
+    : confidential
+      ? "\nUse typed references for selector arguments room, invoice, index and period. Keep the title, status and topic in plain text. Copy exact references to cite values. Use input.index for new readings and input.period for explicitly selected periods. Use ROOM, PERSON or CONTRACT references as room selectors and INVOICE references as invoice selectors. Ask the user to select missing references. Never use literal room numbers, periods or indices in a tool call. Use list_invoices for lookup. Preparation tools produce drafts for UI confirmation. Use Vietnamese payment labels and include units for money and meter values."
+      : targets.length
+        ? "\nRoom Ledger resolved the listed mentions. Use the exact reference alias in the reference argument of a room tool to look up or prepare work for that mention. Never guess the room number for a reference. For an invoice mention, use list_invoices to read the selected invoice. Echo the alias when referring to a mention in an answer. A [Đã che] marker has no lookup value."
+        : "";
   const prompt = first
     ? instructions +
       "\nName this new conversation in 3-8 Vietnamese words, avoiding personal details. Include the title in your first tool call as title, or start a direct answer with TITLE: <title> on a separate line."
     : instructions;
-  const baseDeclarations = confidential ? privateDeclarations : declarations;
+  const baseDeclarations = privateTurn?.hybrid
+    ? hybridDeclarations
+    : confidential
+      ? privateDeclarations
+      : declarations;
   const titled = first
     ? baseDeclarations.map((tool) => ({
         ...tool,

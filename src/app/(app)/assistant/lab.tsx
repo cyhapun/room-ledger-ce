@@ -859,18 +859,29 @@ export function Lab({
                     <select
                       aria-label="Quyền riêng tư"
                       className="min-h-8 rounded-md border bg-card px-2"
-                      value={privateV2 ? "v2" : privacy ? "v1" : "off"}
+                      value={
+                        privateV2
+                          ? "v2"
+                          : privacyMode === "v1.5"
+                            ? "v1.5"
+                            : privacy
+                              ? "v1"
+                              : "off"
+                      }
                       disabled={busy || !!current}
                       onChange={(event) => {
                         const value = event.target.value;
                         setNewChatPrivacy(
-                          value === "v2" ? "v2" : value === "v1",
+                          value === "v2" || value === "v1.5"
+                            ? value
+                            : value === "v1",
                         );
                         dismiss(true);
                       }}
                     >
                       <option value="off">Tắt</option>
                       <option value="v1">V1</option>
+                      <option value="v1.5">V1.5 · Che danh tính đã chọn</option>
                       <option value="v2">V2</option>
                     </select>
                   </label>

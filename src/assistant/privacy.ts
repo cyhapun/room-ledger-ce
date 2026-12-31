@@ -117,7 +117,11 @@ export function searchMentions(options: Mention[], query: string) {
   });
 }
 
-export const privacyModeSchema = z.union([z.boolean(), z.literal("v2")]);
+export const privacyModeSchema = z.union([
+  z.boolean(),
+  z.literal("v2"),
+  z.literal("v1.5"),
+]);
 export type PrivacyMode = z.infer<typeof privacyModeSchema>;
 export const structuredInputSchema = z.strictObject({
   period: z

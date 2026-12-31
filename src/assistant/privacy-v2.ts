@@ -9,6 +9,7 @@ export type StructuredInput = z.infer<typeof structuredInputSchema>;
 export type PrivateTurn = {
   registry: ReferenceRegistry;
   structured?: StructuredInput;
+  hybrid?: boolean;
 };
 export const referencePattern = /\[[A-Z]+_[a-f0-9]{32}\]/g;
 
@@ -22,34 +23,40 @@ const privateArgs = z.strictObject({
   status: invoiceStatus.optional(),
 });
 
-export const privateDeclarations = declarations.map((tool) => {
-  const properties = Object.fromEntries(
-    Object.entries(tool.parameters.properties ?? {}).map(([key, value]) => [
-      key,
-      ["room", "period", "index"].includes(key)
-        ? {
-            type: "string",
-            description: `Exact ${key} reference from the conversation`,
-          }
-        : value,
-    ]),
-  );
-  if (tool.name === "list_invoices")
-    properties.invoice = {
-      type: "string",
-      description: "Exact invoice reference",
-    };
-  return { ...tool, parameters: { ...tool.parameters, properties } };
-});
+export const privateDeclarations = projectDeclarations(false);
+export const hybridDeclarations = projectDeclarations(true);
+
+function projectDeclarations(hybrid: boolean) {
+  return declarations.map((tool) => {
+    const properties = Object.fromEntries(
+      Object.entries(tool.parameters.properties ?? {}).map(([key, value]) => [
+        key,
+        (hybrid ? ["room"] : ["room", "period", "index"]).includes(key)
+          ? {
+              type: "string",
+              description: `Exact ${key} reference from the conversation`,
+            }
+          : value,
+      ]),
+    );
+    if (tool.name === "list_invoices")
+      properties.invoice = {
+        type: "string",
+        description: "Exact invoice reference",
+      };
+    return { ...tool, parameters: { ...tool.parameters, properties } };
+  });
+}
 
 export function privateConversation(
-  { registry, structured }: PrivateTurn,
+  { registry, structured, hybrid }: PrivateTurn,
   state: State,
   message: string,
   recent: Exchange[],
   targets: Target[],
   date: string,
 ) {
+  const originalMessage = message;
   function issue(
     kind: Parameters<ReferenceRegistry["issue"]>[0]["kind"],
     value: string | number,
@@ -66,10 +73,16 @@ export function privateConversation(
       displayLabel,
     });
   }
+  const scalar = (
+    kind: "PERIOD" | "DATE" | "MONEY" | "RATE" | "READING",
+    value: string | number,
+    source: string,
+    purpose: string,
+  ) => (hybrid ? value : issue(kind, value, source, purpose));
   const roomToken = (value: number) =>
     issue("ROOM", value, `room:${value}`, "room");
   const periodToken = (value: string) =>
-    issue("PERIOD", value, "calendar", "period");
+    scalar("PERIOD", value, "calendar", "period");
   const scopeByToken = new Map<string, Target>();
   for (const target of targets) {
     const kind =
@@ -109,11 +122,11 @@ export function privateConversation(
       lastIndexEntered:
         state.index === undefined
           ? undefined
-          : issue("READING", state.index, "draft", "display-index"),
+          : scalar("READING", state.index, "draft", "display-index"),
       previousIndex:
         state.context?.month.utilities?.previousIndex === undefined
           ? undefined
-          : issue(
+          : scalar(
               "READING",
               state.context.month.utilities.previousIndex,
               "draft",
@@ -146,11 +159,25 @@ export function privateConversation(
   }> {
     if (name === "search_guidance") return { args: input, target: undefined };
     const properties =
-      privateDeclarations.find((tool) => tool.name === name)?.parameters
-        .properties ?? {};
+      (hybrid ? hybridDeclarations : privateDeclarations).find(
+        (tool) => tool.name === name,
+      )?.parameters.properties ?? {};
     if (Object.keys(input).some((key) => !(key in properties)))
       throw new Error("Invalid tool arguments");
-    const args = privateArgs.parse(input);
+    const args = (
+      hybrid
+        ? privateArgs.extend({
+            period: z
+              .string()
+              .regex(/^\d{4}-(0[1-9]|1[0-2])$/)
+              .optional(),
+            index: z
+              .string()
+              .regex(/^(?:\d{1,8}|\d{1,3}(?:\.\d{3}){1,2})$/)
+              .optional(),
+          })
+        : privateArgs
+    ).parse(input);
     async function selector(
       token: string,
       kind: "ROOM" | "PERIOD" | "INVOICE" | "READING" | "PERSON" | "CONTRACT",
@@ -172,7 +199,7 @@ export function privateConversation(
     const target = scoped ? scopeByToken.get(scoped) : undefined;
     if (
       (args.invoice && args.room) ||
-      (args.index && args.index !== inputIndex)
+      (!hybrid && args.index && args.index !== inputIndex)
     )
       throw new Error("Unavailable reference");
     if (args.invoice) {
@@ -183,7 +210,11 @@ export function privateConversation(
           args: {
             ...(args.status ? { status: args.status } : {}),
             ...(args.period
-              ? { period: await selector(args.period, "PERIOD", "period") }
+              ? {
+                  period: hybrid
+                    ? args.period
+                    : await selector(args.period, "PERIOD", "period"),
+                }
               : {}),
           },
           target: undefined,
@@ -210,10 +241,18 @@ export function privateConversation(
         ...(target?.period
           ? { period: target.period }
           : args.period
-            ? { period: await selector(args.period, "PERIOD", "period") }
+            ? {
+                period: hybrid
+                  ? args.period
+                  : await selector(args.period, "PERIOD", "period"),
+              }
             : {}),
         ...(args.index
-          ? { index: await selector(args.index, "READING", "input-index") }
+          ? {
+              index: hybrid
+                ? args.index
+                : await selector(args.index, "READING", "input-index"),
+            }
           : {}),
         ...(args.status ? { status: args.status } : {}),
       },
@@ -232,7 +271,12 @@ export function privateConversation(
       return {
         filter: projectFilter(filter),
         hasMore: count > rows.length,
-        totalDue: issue("MONEY", totalDue, JSON.stringify(filter), "total-due"),
+        totalDue: scalar(
+          "MONEY",
+          totalDue,
+          JSON.stringify(filter),
+          "total-due",
+        ),
         rows: rows.map((row) => ({
           room: /^\d+$/.test(row.room)
             ? roomToken(Number(row.room))
@@ -246,10 +290,10 @@ export function privateConversation(
           ),
           period: periodToken(row.period),
           status: row.status,
-          due: issue("MONEY", row.due, row.id, "due"),
-          total: issue("MONEY", row.total, row.id, "total"),
-          paid: issue("MONEY", row.paid, row.id, "paid"),
-          moved: issue("MONEY", row.moved, row.id, "moved"),
+          due: scalar("MONEY", row.due, row.id, "due"),
+          total: scalar("MONEY", row.total, row.id, "total"),
+          paid: scalar("MONEY", row.paid, row.id, "paid"),
+          moved: scalar("MONEY", row.moved, row.id, "moved"),
         })),
       };
     }
@@ -276,15 +320,15 @@ export function privateConversation(
               `Hợp đồng phòng ${args.room}`,
             )
           : undefined,
-        start: issue("DATE", room.start, source, "contract-start"),
-        rent: issue("MONEY", room.rent, source, "rent"),
-        electricityPrice: issue(
+        start: scalar("DATE", room.start, source, "contract-start"),
+        rent: scalar("MONEY", room.rent, source, "rent"),
+        electricityPrice: scalar(
           "RATE",
           room.electricityPrice,
           source,
           "electricity-rate",
         ),
-        waterFee: issue("MONEY", room.waterFee, source, "water-fee"),
+        waterFee: scalar("MONEY", room.waterFee, source, "water-fee"),
       };
     }
     if (name === "get_meter_readings") {
@@ -305,7 +349,7 @@ export function privateConversation(
         contractStartIndex:
           meter.contractStartIndex === null
             ? null
-            : issue(
+            : scalar(
                 "READING",
                 meter.contractStartIndex,
                 source,
@@ -313,7 +357,7 @@ export function privateConversation(
               ),
         readings: meter.readings.map((row) => ({
           period: periodToken(row.period),
-          previousIndex: issue(
+          previousIndex: scalar(
             "READING",
             row.previousIndex,
             JSON.stringify([args.room, row.period]),
@@ -328,7 +372,7 @@ export function privateConversation(
                   JSON.stringify([args.room, row.period]),
                   "period-usage",
                 ),
-          index: issue(
+          index: scalar(
             "READING",
             row.index,
             JSON.stringify([args.room, row.period]),
@@ -340,7 +384,8 @@ export function privateConversation(
     throw new Error("Unsupported private tool result");
   }
 
-  async function display(text: string) {
+  async function display(text: string | number) {
+    if (typeof text === "number") return text.toLocaleString("vi-VN");
     const parts = text.split(/(\[[A-Z]+_[a-f0-9]{32}\])/g);
     return (
       await Promise.all(
@@ -361,5 +406,11 @@ export function privateConversation(
       )
     ).join("");
   }
-  return { safe, decode, project, display, indexText: structured?.index ?? "" };
+  return {
+    safe,
+    decode,
+    project,
+    display,
+    indexText: hybrid ? originalMessage : (structured?.index ?? ""),
+  };
 }

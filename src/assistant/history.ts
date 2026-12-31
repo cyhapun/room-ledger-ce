@@ -152,7 +152,7 @@ export async function converse(
       reject();
     const privacy = chatPrivacy(previous, command.privacy);
     if (command.structured && privacy !== "v2") reject();
-    if (privacy === "v2")
+    if (privacy === "v2" || privacy === "v1.5")
       registry = registryFor(owner, command.id, command.revision, previous);
     const references = command.references ?? [];
     const expected = new Set(
@@ -188,7 +188,11 @@ export async function converse(
             .flatMap((turn) => turn.references ?? []) ?? []),
           ...references,
         ],
-        registry && { registry, structured: command.structured },
+        registry && {
+          registry,
+          structured: command.structured,
+          hybrid: privacy === "v1.5",
+        },
       );
   }
   return db.transaction(async (tx) => {
@@ -224,10 +228,13 @@ export async function converse(
     }
     const { event } = command;
     const privacy = chatPrivacy(previous, command.privacy);
-    if (privacy === "v2" && (!ledger || ("text" in event && !registry)))
+    if (
+      (privacy === "v2" || privacy === "v1.5") &&
+      (!ledger || ("text" in event && !registry))
+    )
       reject();
     if (command.structured && !registry) reject();
-    if (privacy === "v2" && !registry)
+    if ((privacy === "v2" || privacy === "v1.5") && !registry)
       registry = registryFor(owner, id, revision, previous);
     const prior =
       "text" in event ? activeState(previous) : (previous?.state ?? start);
