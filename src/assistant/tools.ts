@@ -131,6 +131,7 @@ export async function executeTool(
   state: State,
   message: string,
   date: string,
+  referencedRoom?: number,
 ): Promise<ToolResult> {
   if (name === "list_invoices") {
     const list = await listBills(db, filters.parse(args));
@@ -153,8 +154,12 @@ export async function executeTool(
   if (name === "prepare_invoice" || name === "prepare_meter_reading") {
     const input = prepare.parse(args);
     const mode = name === "prepare_invoice" ? "invoice" : "meter";
-    const numbers: string[] = message.match(/\d+(?:[.,]\d+)*/g) ?? [];
+    const numbers: string[] =
+      message
+        .replace(/@ref_\d{1,2}_\d{1,2}(?!\d)/g, "")
+        .match(/\d+(?:[.,]\d+)*/g) ?? [];
     if (
+      input.room !== referencedRoom &&
       input.room !== state.room &&
       !numbers.some((n) => Number(n) === input.room)
     )

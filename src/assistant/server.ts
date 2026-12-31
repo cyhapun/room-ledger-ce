@@ -7,6 +7,7 @@ import {
   type Progress,
   RateLimited,
 } from "@/assistant/llm";
+import { listMentions } from "@/assistant/mentions";
 import { getDatabase } from "@/db/client";
 import { BusinessRuleError } from "@/domain/errors";
 import { requireUser } from "@/lib/auth/session";
@@ -36,10 +37,21 @@ export async function runChat(input: unknown, progress?: Progress) {
       actor.id,
       input,
       enabled && ledger
-        ? async (state, text, recent, first) => {
+        ? async (state, text, recent, first, references) => {
             const key = process.env.GEMINI_API_KEY;
             if (!key)
               throw new GeminiError("Gemini chưa được cấu hình trên bản thử.");
+            const options = references.length
+              ? await listMentions(getDatabase())
+              : [];
+            const targets = references.flatMap(({ id, kind, alias }) => {
+              const option = options.find(
+                (item) => item.id === id && item.kind === kind,
+              );
+              return option
+                ? [{ alias, kind, room: option.room, period: option.period }]
+                : [];
+            });
             return agentTurn(
               getDatabase(),
               key,
@@ -50,6 +62,7 @@ export async function runChat(input: unknown, progress?: Progress) {
               fetch,
               progress,
               first,
+              targets,
             );
           }
         : undefined,

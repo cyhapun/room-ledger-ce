@@ -2,6 +2,7 @@
 
 import {
   ArrowUp,
+  AtSign,
   Check,
   ChevronDown,
   Clock3,
@@ -18,6 +19,15 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { Thread } from "@/assistant/history";
 import { buttons } from "@/assistant/labels";
+import {
+  type Mention,
+  prepareMessage,
+  replaceText,
+  type Span,
+  searchMentions,
+  showReferences,
+  trackEdit,
+} from "@/assistant/privacy";
 import { Logo } from "@/components/logo";
 import { Button } from "@/components/ui/button";
 import { formatPeriod } from "@/domain/billing/period";
@@ -119,14 +129,20 @@ export function Lab({
   initial,
   gemini,
   ledger,
+  mentions,
 }: {
   initial: Thread[];
   gemini: boolean;
   ledger: boolean;
+  mentions: Mention[];
 }) {
   const [threads, setThreads] = useState(initial);
   const [selected, select] = useState<string | undefined>(initial[0]?.id);
   const [text, edit] = useState("");
+  const [spans, setSpans] = useState<Span[]>([]);
+  const [cursor, setCursor] = useState(0);
+  const [dismissed, dismiss] = useState(false);
+  const [mentionIndex, setMentionIndex] = useState(0);
   const [error, notify] = useState("");
   const [removing, remove] = useState<Thread>();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -175,6 +191,45 @@ export function Lab({
   const state = current?.state;
   const finished = state?.actions.length === 0;
   const busy = pending !== undefined;
+  const canMention = gemini && ledger && !busy && spans.length < 8;
+  const trigger = /(?:^|\s)@([^@\n]*)$/.exec(text.slice(0, cursor));
+  const triggerStart = trigger ? cursor - trigger[1].length - 1 : cursor;
+  const matches =
+    canMention &&
+    !dismissed &&
+    trigger &&
+    !spans.some((span) => span.start <= triggerStart && triggerStart < span.end)
+      ? searchMentions(mentions, trigger[1]).slice(0, 8)
+      : undefined;
+  const display = (value: string, thread: Thread) =>
+    showReferences(
+      value,
+      thread.turns.flatMap((turn) => turn.references ?? []),
+      mentions,
+    );
+  function typeText(next: string, position: number) {
+    setSpans(trackEdit(text, next, spans));
+    edit(next);
+    setCursor(position);
+    dismiss(false);
+    setMentionIndex(0);
+  }
+
+  function chooseMention(option: Mention) {
+    const label = `@${option.label}`;
+    const updated = replaceText(text, spans, triggerStart, cursor, `${label} `);
+    if (updated.text.length > 180) return;
+    const end = triggerStart + label.length;
+    edit(updated.text);
+    setSpans([...updated.spans, { start: triggerStart, end, mention: option }]);
+    setCursor(end + 1);
+    dismiss(true);
+    requestAnimationFrame(() => {
+      composer.current?.focus();
+      composer.current?.setSelectionRange(end + 1, end + 1);
+    });
+  }
+
   const label = (key: keyof typeof buttons) =>
     ledger && key === "confirm"
       ? "Xác nhận ghi vào Staging"
@@ -190,6 +245,9 @@ export function Lab({
   function open(id?: string) {
     select(id);
     edit("");
+    setSpans([]);
+    setCursor(0);
+    dismiss(true);
     notify("");
     remove(undefined);
     setFailure("");
@@ -207,7 +265,18 @@ export function Lab({
         ? event.text
         : label(event.button)
       : undefined;
-    if (event && "text" in event) edit(event.text);
+    const prepared =
+      event && "text" in event && gemini && ledger
+        ? prepareMessage(
+            event.text,
+            event.text === text ? spans : [],
+            target?.revision ?? 0,
+          )
+        : undefined;
+    if (event && "text" in event && event.text !== text) {
+      setSpans([]);
+      edit(event.text);
+    }
     notify("");
     setFailure("");
     setPending({
@@ -222,7 +291,11 @@ export function Lab({
       const input = {
         id,
         revision: target?.revision ?? 0,
-        ...(event ? { event } : { remove: true }),
+        ...(prepared
+          ? { event: { text: prepared.text }, references: prepared.references }
+          : event
+            ? { event }
+            : { remove: true }),
       };
       let result: Result;
       if (gemini && ledger && event && "text" in event) {
@@ -294,7 +367,7 @@ export function Lab({
             </p>
           )}
           {threads.map((thread) => {
-            const title = titleOf(thread);
+            const title = display(titleOf(thread), thread);
             return (
               <div
                 key={thread.id}
@@ -437,13 +510,15 @@ export function Lab({
             {current?.turns.map((turn) => (
               <div key={turn.sequence} className="space-y-4 wrap-anywhere">
                 <p className="ml-auto w-fit max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-muted px-4 py-2.5">
-                  {turn.question}
+                  {display(turn.question, current)}
                 </p>
                 <div className="flex items-start gap-2.5 sm:gap-3">
                   <Logo className="mt-0.5 size-8" />
                   <div className="min-w-0 flex-1 space-y-2.5 leading-relaxed">
                     <Activity steps={turn.activity ?? []} />
-                    <p className="whitespace-pre-wrap">{turn.answer}</p>
+                    <p className="whitespace-pre-wrap">
+                      {display(turn.answer, current)}
+                    </p>
                     {turn.sequence === current.revision && state && (
                       <>
                         {state.list && <InvoiceResults list={state.list} />}
@@ -641,7 +716,8 @@ export function Lab({
                 Xóa cuộc trò chuyện?
               </h2>
               <p className="mt-2 wrap-anywhere text-sm text-muted-foreground">
-                Bạn sẽ xóa vĩnh viễn “{removing && titleOf(removing)}”. Thao tác
+                Bạn sẽ xóa vĩnh viễn “
+                {removing && display(titleOf(removing), removing)}”. Thao tác
                 này không thể hoàn tác.
               </p>
               <div className="mt-6 flex flex-wrap justify-end gap-2">
@@ -666,6 +742,35 @@ export function Lab({
                 </Button>
               </div>
             </dialog>
+            {matches && (
+              <div className="max-h-48 overflow-auto rounded-xl border bg-card p-1">
+                {matches.length === 0 && (
+                  <p className="p-2 text-sm text-muted-foreground">
+                    Không tìm thấy kết quả
+                  </p>
+                )}
+                {matches.map((option, index) => (
+                  <button
+                    type="button"
+                    key={`${option.kind}-${option.id}`}
+                    id={`assistant-mention-${index}`}
+                    className={cn(
+                      "block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-muted",
+                      index === mentionIndex && "bg-muted",
+                    )}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => chooseMention(option)}
+                  >
+                    {option.label}
+                    {option.detail && (
+                      <span className="ml-2 text-muted-foreground">
+                        {option.detail}
+                      </span>
+                    )}
+                  </button>
+                ))}
+              </div>
+            )}
             <form
               className="flex items-end gap-2 rounded-2xl border bg-card p-2 focus-within:border-primary/70"
               onSubmit={(e) => {
@@ -673,6 +778,44 @@ export function Lab({
                 submit();
               }}
             >
+              {canMention && (
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  aria-label="Nhắc đến phòng, khách thuê, hợp đồng hoặc hóa đơn"
+                  onClick={() => {
+                    const field = composer.current;
+                    if (!field || text.length >= 178) return;
+                    const position = field.selectionStart;
+                    const insertion =
+                      position > 0 && !/\s/.test(text[position - 1])
+                        ? " @"
+                        : "@";
+                    const update = replaceText(
+                      text,
+                      spans,
+                      position,
+                      field.selectionEnd,
+                      insertion,
+                    );
+                    edit(update.text);
+                    setSpans(update.spans);
+                    setCursor(position + insertion.length);
+                    setMentionIndex(0);
+                    dismiss(false);
+                    requestAnimationFrame(() => {
+                      field.focus();
+                      field.setSelectionRange(
+                        position + insertion.length,
+                        position + insertion.length,
+                      );
+                    });
+                  }}
+                >
+                  <AtSign />
+                </Button>
+              )}
               <textarea
                 ref={composer}
                 rows={2}
@@ -689,9 +832,36 @@ export function Lab({
                 value={pending?.message ? "" : text}
                 onChange={(e) => {
                   notify("");
-                  edit(e.target.value);
+                  typeText(e.target.value, e.target.selectionStart);
                 }}
+                onSelect={(e) => setCursor(e.currentTarget.selectionStart)}
                 onKeyDown={(e) => {
+                  if (e.nativeEvent.isComposing) return;
+                  if (matches && e.key === "Escape") {
+                    e.preventDefault();
+                    dismiss(true);
+                    return;
+                  }
+                  if (
+                    matches?.length &&
+                    (e.key === "ArrowUp" || e.key === "ArrowDown")
+                  ) {
+                    e.preventDefault();
+                    const delta = e.key === "ArrowDown" ? 1 : -1;
+                    const next =
+                      (mentionIndex + delta + matches.length) % matches.length;
+                    setMentionIndex(next);
+                    document
+                      .getElementById(`assistant-mention-${next}`)
+                      ?.scrollIntoView({ block: "nearest" });
+                    return;
+                  }
+                  const option = matches?.[mentionIndex];
+                  if (option && e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    chooseMention(option);
+                    return;
+                  }
                   if (
                     e.key === "Enter" &&
                     !e.shiftKey &&

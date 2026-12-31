@@ -9,13 +9,18 @@ import { guidanceFor } from "./guidance";
 import { buttons } from "./labels";
 import { confirmLedger, ledgerContext } from "./ledger";
 import type { AgentResult, Exchange } from "./llm";
+import { type Reference, referencesSchema } from "./privacy";
 import { eventSchema, type State, start, step } from "./workflow";
 
 const version = { id: z.uuid(), revision: z.int().min(0).max(40) };
 const request = z.union([
   z.strictObject({ list: z.literal(true) }),
   z.strictObject({ ...version, remove: z.literal(true) }),
-  z.strictObject({ ...version, event: eventSchema }),
+  z.strictObject({
+    ...version,
+    event: eventSchema,
+    references: referencesSchema.optional(),
+  }),
 ]);
 export type Thread = {
   title?: string;
@@ -27,6 +32,7 @@ export type Thread = {
   turns: {
     agent?: boolean;
     activity?: string[];
+    references?: Reference[];
     sequence: number;
     question: string;
     answer: string;
@@ -66,6 +72,7 @@ export async function converse(
     text: string,
     recent: Exchange[],
     first: boolean,
+    references: Reference[],
   ) => Promise<string | AgentResult>,
   ledger = false,
 ): Promise<Thread[]> {
@@ -93,6 +100,20 @@ export async function converse(
       (!ledger && previous && !previous.state.actions.length)
     )
       reject();
+    const references = command.references ?? [];
+    const expected = new Set(
+      command.event.text.match(/@ref_\d{1,2}_\d{1,2}(?!\d)/g),
+    );
+    if (
+      new Set(references.map(({ alias }) => alias)).size !==
+        references.length ||
+      references.some(
+        ({ alias }) =>
+          !expected.has(alias) ||
+          !alias.startsWith(`@ref_${command.revision}_`),
+      )
+    )
+      reject();
     const state = activeState(previous);
     // Expiry is decided by the workflow even if the provider is unavailable.
     if (ledger || state.expires === undefined || state.expires > Date.now())
@@ -104,6 +125,12 @@ export async function converse(
           .slice(-4)
           .map(({ question, answer }) => ({ question, answer })) ?? [],
         !previous,
+        [
+          ...(previous?.turns
+            .slice(-4)
+            .flatMap((turn) => turn.references ?? []) ?? []),
+          ...references,
+        ],
       );
   }
   return db.transaction(async (tx) => {
@@ -233,6 +260,7 @@ export async function converse(
         ...(previous?.turns ?? []),
         {
           activity: result?.activity,
+          references: command.references,
           agent: !!interpret && ledger,
           sequence: revision + 1,
           question,

@@ -119,6 +119,7 @@ export type AgentResult = (Answer | Proposal) & {
 };
 export type Exchange = { question: string; answer: string };
 export type Answer = { discard?: boolean; answer: string; list?: BillList };
+type Target = { alias: string; kind: string; room: number; period?: string };
 export async function agentTurn(
   db: Database,
   key: string,
@@ -129,6 +130,7 @@ export async function agentTurn(
   transport: typeof fetch = fetch,
   progress: Progress = () => {},
   first = false,
+  targets: Target[] = [],
 ): Promise<AgentResult> {
   const trace: string[] = [];
   let title: string | undefined;
@@ -137,11 +139,14 @@ export async function agentTurn(
     activity: trace,
     title: first ? title || message.slice(0, 52) : undefined,
   });
+  const referenceHint = targets.length
+    ? "\nRoom Ledger resolved the listed mentions. Use the exact reference alias in the reference argument of a room tool to look up or prepare work for that mention. Never guess the room number for a reference. Echo the alias when referring to a mention in an answer. A [Đã che] marker has no lookup value."
+    : "";
   const prompt = first
     ? instructions +
       "\nName this new conversation in 3-8 Vietnamese words, avoiding personal details. Include the title in your first tool call as title, or start a direct answer with TITLE: <title> on a separate line."
     : instructions;
-  const available = first
+  const titled = first
     ? declarations.map((tool) => ({
         ...tool,
         parameters: {
@@ -157,6 +162,26 @@ export async function agentTurn(
         },
       }))
     : declarations;
+  const available = targets.length
+    ? titled.map((tool) => {
+        if (!("room" in (tool.parameters.properties ?? {}))) return tool;
+        return {
+          ...tool,
+          parameters: {
+            ...tool.parameters,
+            properties: {
+              ...tool.parameters.properties,
+              reference: {
+                type: "string",
+                description:
+                  "Exact mention alias. Supply this instead of room.",
+              },
+            },
+            required: tool.parameters.required?.filter((key) => key !== "room"),
+          },
+        };
+      })
+    : titled;
   const date = today();
   const contents: object[] = [
     {
@@ -177,6 +202,9 @@ export async function agentTurn(
               filters: state.list?.filter,
             },
             message,
+            references: targets.length
+              ? targets.map(({ alias, kind }) => ({ alias, kind }))
+              : undefined,
           }),
         },
       ],
@@ -188,7 +216,7 @@ export async function agentTurn(
     const content = await generate(
       key,
       {
-        systemInstruction: { parts: [{ text: prompt }] },
+        systemInstruction: { parts: [{ text: prompt + referenceHint }] },
         contents,
         tools: [{ functionDeclarations: available }],
         generationConfig: { temperature: 0.2, maxOutputTokens: 1536 },
@@ -236,6 +264,21 @@ export async function agentTurn(
           z.strictObject({}).parse(params);
           return finish({ answer: "Đã bỏ bản nháp.", discard: true });
         }
+        const target = targets.find(({ alias }) => alias === params.reference);
+        if ("reference" in params) {
+          if (
+            !target ||
+            !(
+              "room" in
+              (available.find((tool) => tool.name === name)?.parameters
+                .properties ?? {})
+            )
+          )
+            invalid();
+          delete params.reference;
+          params.room = target.room;
+          if (target.period) params.period = target.period;
+        }
         const result = await executeTool(
           db,
           name,
@@ -243,6 +286,7 @@ export async function agentTurn(
           state,
           message,
           date,
+          target?.room,
         );
         if (result.proposal) return finish(result.proposal);
         if (result.list) list = result.list;

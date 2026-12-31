@@ -1,9 +1,11 @@
 import { z } from "zod";
+import { referencesSchema } from "@/assistant/privacy";
 import { runChat } from "@/assistant/server";
 
 const textRequest = z.strictObject({
   id: z.uuid(),
   revision: z.int().min(0).max(39),
+  references: referencesSchema.optional(),
   event: z.strictObject({ text: z.string().trim().min(1).max(180) }),
 });
 
