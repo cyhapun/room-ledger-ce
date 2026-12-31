@@ -26,9 +26,9 @@
 
 ## Phase 5 — Evaluation
 
-- [ ] Materialize the 100 planned cases and deterministic fixture assertions.
-- [ ] Exercise comparable conversational cases through Gemini on Staging within quota.
-- [ ] Publish measured quality, leakage checks, elapsed time and usage where available.
+- [x] Materialize the 100 planned cases and deterministic fixture assertions.
+- [ ] Complete cases 55–94 and long chats after rate limits. Exercise comparable conversational cases through Gemini on Staging within quota.
+- [x] Publish interim measured quality, leakage checks, elapsed time and usage where available.
 
 ## Phase 6 — Security and readiness review
 
