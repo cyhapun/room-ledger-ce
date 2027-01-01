@@ -16,10 +16,10 @@ import { ActionLink, Person, RoomTag, Toolbar } from "@/components/list-parts";
 import { PageHeader } from "@/components/page-header";
 import { SearchBox } from "@/components/search-box";
 import { Badge } from "@/components/ui/badge";
-
 import { depositShortfall } from "@/domain/billing/calculate";
 import { paymentStatuses } from "@/domain/billing/overview";
 import type { PaymentStatus } from "@/domain/billing/payment-status";
+import { suggestedRenewalEnd } from "@/domain/contracts/defaults";
 import {
   type ContractSummary,
   listContracts,
@@ -28,7 +28,6 @@ import {
   contractsToRenew,
   isExpiring,
   isPastEnd,
-  renewedEnd,
 } from "@/domain/contracts/terms";
 import { canWrite, requireUser } from "@/lib/auth/session";
 import { today } from "@/lib/dates";
@@ -152,7 +151,7 @@ function Actions({
               contractId={contract.id}
               roomNumber={contract.roomNumber}
               currentEnd={contract.plannedEndDate}
-              suggestedEnd={renewedEnd(contract.plannedEndDate, day)}
+              suggestedEnd={suggestedRenewalEnd(contract.plannedEndDate, day)}
               inList
             />
           ) : (

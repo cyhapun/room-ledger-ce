@@ -38,7 +38,11 @@ describe("tenants", () => {
       phone: "0900.000.456",
     });
     const [stored] = await db.select().from(tenants).where(eq(tenants.id, id));
-    expect(JSON.stringify(stored)).not.toMatch(/000000|0900/);
+    const persisted = JSON.stringify(stored);
+    expect(persisted).not.toContain("000000000123");
+    expect(persisted).not.toContain("0900000456");
+    expect(persisted).not.toContain("000 000 000 123");
+    expect(persisted).not.toContain("0900.000.456");
     expect(await findTenant(db, vault, id)).toMatchObject({
       nationalId: "•••123",
       phone: "•••456",

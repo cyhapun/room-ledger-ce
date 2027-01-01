@@ -2,6 +2,7 @@ import { FileSignature } from "lucide-react";
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/page-header";
 import { Card, CardContent } from "@/components/ui/card";
+import { readContractDefaults } from "@/domain/contracts/defaults";
 import { canWrite, requireUser } from "@/lib/auth/session";
 import { today } from "@/lib/dates";
 import { addContract } from "../actions";
@@ -14,6 +15,7 @@ export default async function NewContractPage({
   if (!canWrite(await requireUser())) {
     redirect("/contracts");
   }
+  const { amount, term } = readContractDefaults();
   const { room, tenant } = await searchParams;
   const { rooms, tenants } = await contractOptions();
   return (
@@ -28,11 +30,13 @@ export default async function NewContractPage({
           <ContractForm
             action={addContract}
             isNew
+            suggestedTermMonths={term}
             rooms={rooms}
             tenants={tenants}
             initial={{
               roomId: rooms.find(({ id }) => id === room)?.id ?? "",
               tenants: tenants.filter(({ id }) => id === tenant),
+              agreedDeposit: amount,
               startDate: today(),
               plannedEndDate: null,
             }}
