@@ -1,0 +1,84 @@
+Room Ledger Source Available License
+Version 1.0
+
+Copyright (c) 2026–2027 cyhapun and the respective contributors
+
+1. Scope
+
+This license applies to the original Room Ledger software and documentation
+provided with it, including the licensable parts of modifications to that
+material (the "Software"). Each rights holder grants only rights they control.
+Third-party components keep their own licenses. See THIRD_PARTY_NOTICES.md.
+The Room Ledger name and artwork are governed separately by TRADEMARKS.md.
+
+2. Permission
+
+Subject to these terms, you receive a worldwide, royalty-free, non-exclusive,
+non-transferable license to read, copy, run and modify the Software for
+
+  a. personal use, study, teaching, research and evaluation without selling
+     access to the Software or providing a paid service based on it,
+  b. internal management of rental properties that you own or lease and
+     rent out on your own account, including collecting rent and other
+     charges under your rental agreements, and
+  c. preparing and submitting contributions to the upstream project.
+
+An individual or organization may use paragraph 2(b) even when the rental
+activity earns a profit. Employees and unpaid helpers may operate the
+instance on that party's behalf for the same purposes. You may choose a
+general-purpose hosting, storage or infrastructure provider and pay its
+ordinary infrastructure fees. You remain responsible for your instance.
+You may send tenants their own invoices, statements and payment requests.
+
+You may keep private working copies and backups. You may fork the project
+on GitHub and share modifications there for collaboration and upstream
+review under this same license. Preserve the notices listed below and mark
+modified versions clearly. This license does not limit permissions separately
+granted by GitHub's applicable terms or rights that law does not allow the
+licensor to restrict.
+
+3. Limits
+
+Except for the permissions above or a separate written agreement from the
+relevant rights holders, you may not
+
+  a. sell, rent, sublicense, redistribute or bundle the Software, including a
+     modified version, as a product or as part of another offering,
+  b. provide third parties with a hosted application, SaaS, managed instance
+     or property-management service based on the Software, whether paid or
+     free, or operate it for unrelated property owners,
+  c. accept compensation to install, deploy, customize, operate or maintain
+     the Software for others, or
+  d. remove or obscure copyright, license or attribution notices, or imply
+     that your version or service is endorsed by the project.
+
+Ordinary employee compensation for internal work permitted by section 2
+does not count as compensation for services to others. Keep LICENSE, NOTICE,
+TRADEMARKS.md and THIRD_PARTY_NOTICES.md with source copies and preserve
+applicable third-party notices. No general redistribution right is granted.
+
+4. Ownership and contributions
+
+You retain your rights in your original additions and your data. This license
+does not give the project any rights to your rental records. A contribution
+intentionally submitted for inclusion is offered under this license unless
+a separate written agreement applies. See CONTRIBUTING.md. Any rights
+outside this license, including commercial distribution rights, require
+separate permission from the applicable rights holders.
+
+5. Termination
+
+Your permissions under this license end if you breach these terms. Stop
+using and distributing the Software and remove unauthorized copies unless
+permission is restored in writing. This does not require deletion of your
+own records or copies the law requires you to keep. Sections 3 through 6
+continue to apply to the extent permitted by law.
+
+6. Warranty and liability
+
+To the fullest extent allowed by applicable law, the Software is supplied
+"as is", without warranties of any kind, including merchantability, fitness
+for a particular purpose, accuracy and non-infringement. To that same extent,
+the rights holders and contributors are not liable for claims, damages or
+losses arising from use of the Software, including lost data, missed payments
+or business interruption. Mandatory rights and remedies remain in effect.
