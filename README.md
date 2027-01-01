@@ -8,6 +8,14 @@ A web app for running a rental house, on phones and computers. The interface is 
 - **Dashboard**: debts, income by month and by contract, electricity, due days and the longest stays.
 - **Accounts**: administrators, managers and read-only users. National IDs, phone numbers and contract photos are encrypted.
 
+## License and permitted use
+
+Room Ledger is **source available** under the [Room Ledger Source Available License 1.0](LICENSE). You may study the code, run it privately, modify it and contribute improvements. A rental operator can self-host it for properties they own or lease and rent out on their own account, even when collecting rent for profit.
+
+Selling the software, running a service for other landlords, or charging others for deployment, customization or maintenance requires separate written permission. Paying a general-purpose hosting provider is allowed. Contact the [maintainer](https://github.com/cyhapun) about other uses.
+
+Read the [copyright notice](NOTICE), [name and logo policy](TRADEMARKS.md), [third-party notices](THIRD_PARTY_NOTICES.md) and [contribution terms](CONTRIBUTING.md#contribution-terms). The license controls if this summary differs.
+
 ## Repository scope
 
 This edition preserves the development history with private operational material removed. Commit IDs have changed. Some historical commits have no remaining file changes. Deployment settings and private infrastructure are excluded. Use synthetic data for local development.
