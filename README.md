@@ -8,6 +8,16 @@ A web app for running a rental house, on phones and computers. The interface is 
 - **Dashboard**: debts, income by month and by contract, electricity, due days and the longest stays.
 - **Accounts**: administrators, managers and read-only users. National IDs, phone numbers and contract photos are encrypted.
 
+## Repository scope
+
+This edition preserves the development history with private operational material removed. Commit IDs have changed. Some historical commits have no remaining file changes. Deployment settings and private infrastructure are excluded. Use synthetic data for local development.
+
+### Configuration
+
+Use fictional records and keep local settings out of Git. The example contract starts with no deposit and a twelve-month term. Set `NEXT_PUBLIC_DEFAULT_DEPOSIT` (whole VND) and `NEXT_PUBLIC_TERM_MONTHS` (1–120) before building to change suggestions. These two values are visible in the browser. Individual contracts remain editable.
+
+For imports, `LEDGER_FIRST_MANAGED_PERIOD` optionally sets the first month for gap warnings and restoration checks on imported contracts. Leave it empty to include all periods. Leave `DEMO_DATABASE_FINGERPRINT` unset for ordinary installations. Demo access requires a separate synthetic database and a matching host.
+
 ## Live Demo
 
 [Try Room Ledger](https://room-ledger-demo.vercel.app) and choose **Trải nghiệm ngay** for a 30-minute read-only session. The demo uses synthetic data.

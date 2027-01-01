@@ -80,6 +80,7 @@ The owner ends a contract. The settlement shows the deposit, an extra refund, wh
 
 ### Key Entities
 
+A contract links a tenant to a room. Invoices group line items, and payments record collections.
 
 ## Success Criteria
 

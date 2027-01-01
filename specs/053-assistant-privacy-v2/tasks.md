@@ -7,7 +7,6 @@
 - [x] Draft the three-mode evaluation protocol and review questions.
 - [x] Review the design with the owner.
 
-
 ## Phase 2 — Registry
 
 - [x] Implement typed reference issuance, revision binding and scoped resolution.
