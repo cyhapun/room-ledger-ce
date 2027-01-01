@@ -1,0 +1,15 @@
+name: Demo PR lifecycle
+on:
+  pull_request:
+    branches: [main]
+    types: [closed, converted_to_draft, ready_for_review]
+
+permissions: {}
+
+jobs:
+  notify:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == 'cyhapun'
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - run: echo "Reconcile the shared demo"
