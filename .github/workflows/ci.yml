@@ -2,6 +2,8 @@ name: CI
 
 on:
   pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft, closed]
   push:
     branches: [main]
 
@@ -14,6 +16,7 @@ concurrency:
 
 jobs:
   check:
+    if: github.event.action != 'closed' && github.event.action != 'converted_to_draft'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:
