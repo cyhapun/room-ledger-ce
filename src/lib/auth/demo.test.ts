@@ -38,3 +38,28 @@ it("issues independent expiring visitor sessions and rejects invalid cookies", (
     vi.useRealTimers();
   }
 });
+
+it("requires an explicitly pinned demo database on the hosted demo", async () => {
+  const { createHash } = await import("node:crypto");
+  const host = "room-ledger-demo.vercel.app";
+  const env = {
+    NODE_ENV: "production",
+    VERCEL_ENV: "production",
+    VERCEL_PROJECT_PRODUCTION_URL: host,
+    BETTER_AUTH_URL: `https://${host}`,
+    DATABASE_URL: "postgres://db-pooler.example.org/sample",
+    DEMO_DATABASE_FINGERPRINT: createHash("sha256")
+      .update("db.example.org/sample")
+      .digest("hex"),
+  } as const;
+  expect(demoEnabled(host, env)).toBe(true);
+  expect(
+    demoEnabled(host, {
+      ...env,
+      DATABASE_URL: "postgres://db.example.org/other",
+    }),
+  ).toBe(false);
+  expect(
+    demoEnabled(host, { ...env, DEMO_DATABASE_FINGERPRINT: undefined }),
+  ).toBe(false);
+});
