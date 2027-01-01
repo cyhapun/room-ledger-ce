@@ -16,10 +16,11 @@ import { getDatabase } from "@/db/client";
 import { depositShortfall } from "@/domain/billing/calculate";
 import { paymentStatuses } from "@/domain/billing/overview";
 import { contractInvoices } from "@/domain/billing/queries";
+import { suggestedRenewalEnd } from "@/domain/contracts/defaults";
 import { listPhotos } from "@/domain/contracts/photos";
 import { listRenewals } from "@/domain/contracts/queries";
 import { findContract } from "@/domain/contracts/service";
-import { renewedEnd } from "@/domain/contracts/terms";
+
 import { canWrite, requireUser } from "@/lib/auth/session";
 import { today, vietnamDate } from "@/lib/dates";
 import { formatDate, formatMoney, formatNumber } from "@/lib/format";
@@ -96,7 +97,7 @@ export default async function ContractPage({
               contractId={contract.id}
               roomNumber={contract.roomNumber}
               currentEnd={contract.plannedEndDate}
-              suggestedEnd={renewedEnd(contract.plannedEndDate, day)}
+              suggestedEnd={suggestedRenewalEnd(contract.plannedEndDate, day)}
             />
             <LinkButton
               href={`/contracts/${contract.id}/settle`}

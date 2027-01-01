@@ -17,7 +17,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { Database } from "@/db/client";
 import { paymentStatuses, roomHistory } from "@/domain/billing/overview";
 import type { PaymentStatus } from "@/domain/billing/payment-status";
-import { isExpiring, isPastEnd, renewedEnd } from "@/domain/contracts/terms";
+import { suggestedRenewalEnd } from "@/domain/contracts/defaults";
+import { isExpiring, isPastEnd } from "@/domain/contracts/terms";
 import { listRooms } from "@/domain/rooms/service";
 import { canWrite, requireUser } from "@/lib/auth/session";
 import { today } from "@/lib/dates";
@@ -119,7 +120,7 @@ function CurrentContract({
                 contractId={id}
                 roomNumber={contract.roomNumber}
                 currentEnd={contract.plannedEndDate}
-                suggestedEnd={renewedEnd(plannedEndDate, day)}
+                suggestedEnd={suggestedRenewalEnd(plannedEndDate, day)}
               />
             )}
           {editable && (

@@ -16,7 +16,7 @@ import {
   NativeSelect,
   NativeSelectOption,
 } from "@/components/ui/native-select";
-import { USUAL_DEPOSIT, usualEnd } from "@/domain/contracts/terms";
+import { usualEnd } from "@/domain/contracts/terms";
 import { formatNumber } from "@/lib/format";
 import type { FormState } from "@/lib/forms";
 
@@ -45,6 +45,7 @@ export function ContractForm({
   tenants,
   initial,
   isNew = false,
+  suggestedTermMonths,
   billed = false,
   cancelHref,
 }: {
@@ -54,6 +55,7 @@ export function ContractForm({
   initial: ContractValues;
   /** Fills in the usual deposit and term. */
   isNew?: boolean;
+  suggestedTermMonths?: number;
   /** Once there is an invoice, what it is based on cannot change. */
   billed?: boolean;
   cancelHref: string;
@@ -68,13 +70,15 @@ export function ContractForm({
     (state.values?.roomId ?? initial.roomId) === roomId
       ? state
       : { ...state, values: undefined };
-  // So does another start date: a new contract ends six months after it.
+  // So does another start date: update the new contract’s suggested end.
   const endState: FormState =
     (state.values?.startDate ?? initial.startDate) === startDate
       ? state
       : { ...state, values: undefined };
   const suggestedEnd =
-    isNew && startDate ? usualEnd(startDate) : initial.plannedEndDate;
+    isNew && startDate
+      ? usualEnd(startDate, 1, suggestedTermMonths)
+      : initial.plannedEndDate;
   const rent = (isInitialRoom ? initial.rent : undefined) ?? room?.listPrice;
   const meterIndex =
     (isInitialRoom ? initial.startMeterIndex : undefined) ?? room?.meterIndex;
@@ -111,7 +115,7 @@ export function ContractForm({
           label="Tiền cọc thỏa thuận (đ)"
           state={state}
           defaultValue={formatNumber(
-            initial.agreedDeposit ?? initial.deposit ?? USUAL_DEPOSIT,
+            initial.agreedDeposit ?? initial.deposit ?? 0,
           )}
           money
           required

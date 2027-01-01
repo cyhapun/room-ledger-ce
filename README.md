@@ -34,7 +34,7 @@ This edition preserves the development history with private operational material
 
 ### Configuration
 
-Use fictional records and keep local settings out of Git. The example contract starts with no deposit and a twelve-month term. Set `NEXT_PUBLIC_DEFAULT_DEPOSIT` (whole VND) and `NEXT_PUBLIC_TERM_MONTHS` (1–120) before building to change suggestions. These two values are visible in the browser. Individual contracts remain editable.
+Use fictional records and keep local settings out of Git. The example contract starts with no deposit and a twelve-month term. Set `DEFAULT_CONTRACT_DEPOSIT` (whole VND) and `DEFAULT_CONTRACT_TERM_MONTHS` (1–120) in the server environment to change suggestions on authorized screens. Individual contracts remain editable.
 
 For imports, `LEDGER_FIRST_MANAGED_PERIOD` optionally sets the first month for gap warnings and restoration checks on imported contracts. Leave it empty to include all periods. Leave `DEMO_DATABASE_FINGERPRINT` unset for ordinary installations. Demo access requires a separate synthetic database and a matching host.
 
