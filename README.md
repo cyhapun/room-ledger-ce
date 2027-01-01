@@ -1,10 +1,16 @@
 # Room Ledger — Community Edition
 
-Room Ledger is a self-hosted web app that helps rental operators manage rooms, contracts, utility readings, invoices and payments on their own infrastructure. The web interface is in Vietnamese and works on phones and desktops. Built with Next.js, TypeScript and PostgreSQL.
+Room Ledger is a self-hosted rental management app with an optional **Vietnamese AI assistant powered by Google Gemini**. Manage rooms, contracts, utility readings, invoices and payments from a phone or desktop. The interface is in Vietnamese. Built with Next.js, TypeScript and PostgreSQL.
 
 [Try the demo](https://room-ledger-demo.vercel.app) · [Run locally](#run-locally) · [License](#license-and-permitted-use)
 
 Choose **Trải nghiệm ngay** in the demo for a 30-minute read-only session with synthetic data.
+
+## AI assistant
+
+Ask which rooms have unpaid invoices, look up a bill or prepare a new electricity reading or monthly invoice in Vietnamese. The assistant can ask for missing details and show a draft. **You review and confirm before a reading or invoice is saved.**
+
+The assistant requires separate Gemini and administrator access configuration. It is disabled by default and unavailable to read-only demo visitors. When enabled, messages and selected ledger data can be sent to Gemini. Use mentions and masking for personal information.
 
 ## Features
 
