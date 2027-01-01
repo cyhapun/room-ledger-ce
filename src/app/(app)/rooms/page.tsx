@@ -1,11 +1,11 @@
 import { DoorOpen, Eye, KeyRound, Plus, Zap } from "lucide-react";
+import { ledgerView } from "@/assistant/guest-view";
 import { type Column, DataTable } from "@/components/data-table";
 import { FilterLinks } from "@/components/filter-links";
 import { LinkButton } from "@/components/link-button";
 import { ActionLink, RoomTag, Toolbar } from "@/components/list-parts";
 import { PageHeader } from "@/components/page-header";
 import { SearchBox } from "@/components/search-box";
-import { getDatabase } from "@/db/client";
 import { listRooms } from "@/domain/rooms/service";
 import { canWrite, requireUser } from "@/lib/auth/session";
 import { formatMoney, formatNumber } from "@/lib/format";
@@ -101,7 +101,7 @@ export default async function RoomsPage({ searchParams }: PageProps<"/rooms">) {
   const filter =
     FILTERS.find(({ value }) => value === status)?.value ?? "rented";
   const archived = filter === "archived";
-  const rooms = await listRooms(getDatabase(), { archived });
+  const rooms = await ledgerView(user, (db) => listRooms(db, { archived }));
   const shown = rooms.filter(
     (room) =>
       (filter === "all" ||

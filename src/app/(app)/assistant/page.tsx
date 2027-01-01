@@ -1,13 +1,15 @@
 import { redirect } from "next/navigation";
 import { assistantAccess, fixedAssistantPrivacy } from "@/assistant/access";
+import { ledgerView } from "@/assistant/guest-view";
 import { listMentions } from "@/assistant/mentions";
-import { getDatabase } from "@/db/client";
+
 import { requireUser } from "@/lib/auth/session";
 import { runRehearsal } from "./actions";
 import { Lab } from "./lab";
 
 export default async function AssistantPage() {
-  const access = await assistantAccess(await requireUser());
+  const user = await requireUser();
+  const access = await assistantAccess(user);
   if (access === "off") redirect("/");
   if (access === "owner-status")
     return (
@@ -23,11 +25,12 @@ export default async function AssistantPage() {
       mentions={
         process.env.ASSISTANT_GEMINI === "1" &&
         process.env.ASSISTANT_LEDGER === "1"
-          ? await listMentions(getDatabase())
+          ? await ledgerView(user, listMentions)
           : []
       }
       initial={result.threads}
       live={access === "live"}
+      guestRemaining={access === "guest" ? result.remaining : undefined}
       fixedPrivacy={fixedAssistantPrivacy(access)}
       gemini={process.env.ASSISTANT_GEMINI === "1"}
       ledger={process.env.ASSISTANT_LEDGER === "1"}

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
 import { assistantAccessFor, fixedAssistantPrivacy } from "./access";
 
@@ -46,6 +47,26 @@ it("keeps synthetic access separate and honors the emergency switch", () => {
     DATABASE_URL: "postgres://127.0.0.1/test",
     BETTER_AUTH_URL: `http://${local}`,
   } as const;
+  const guest = { ...owner, guest: true, guestUntil: Date.now() + 60000 };
+  const on = {
+    ...test,
+    ASSISTANT_GUEST: "1",
+    ASSISTANT_LEDGER: "1",
+    ASSISTANT_GEMINI: "1",
+    GEMINI_API_KEY: "example",
+  };
+  expect(assistantAccessFor(guest, local, on)).toBe("guest");
+  expect(fixedAssistantPrivacy("guest")).toBe("v1.5");
+  expect(assistantAccessFor(guest, host, { ...on, ...env })).toBe("off");
+  expect(assistantAccessFor({ ...guest, guestUntil: 0 }, local, on)).toBe(
+    "off",
+  );
+  for (const change of [
+    { ASSISTANT_DISABLED: "1" },
+    { ASSISTANT_GUEST: "0" },
+    { GEMINI_API_KEY: "" },
+  ])
+    expect(assistantAccessFor(guest, local, { ...on, ...change })).toBe("off");
   expect(assistantAccessFor(owner, local, test)).toBe("staging");
   expect(assistantAccessFor({ ...owner, guest: true }, local, test)).toBe(
     "off",
@@ -78,5 +99,38 @@ it("requires a separate live credential and locks live privacy to V1.5", () => {
   expect(assistantAccessFor({ ...owner, id: "other" }, host, live)).toBe("off");
   expect(
     assistantAccessFor(owner, host, { ...live, ASSISTANT_DISABLED: "1" }),
+  ).toBe("off");
+});
+
+it("requires the configured demo database identity even with all guest switches enabled", () => {
+  const demo = "room-ledger-demo.vercel.app";
+  const guest = { ...owner, guest: true, guestUntil: Date.now() + 60000 };
+  const demoEnv = {
+    NODE_ENV: "production" as const,
+    VERCEL: "1",
+    VERCEL_ENV: "production",
+    VERCEL_PROJECT_PRODUCTION_URL: demo,
+    BETTER_AUTH_URL: `https://${demo}`,
+    DATABASE_URL: "postgres://fixtures.example/synthetic",
+    DEMO_DATABASE_FINGERPRINT: createHash("sha256")
+      .update("fixtures.example/synthetic")
+      .digest("hex"),
+    ASSISTANT_GUEST: "1",
+    ASSISTANT_LEDGER: "1",
+    ASSISTANT_GEMINI: "1",
+    GEMINI_API_KEY: "example",
+  };
+  expect(assistantAccessFor(guest, demo, demoEnv)).toBe("guest");
+  expect(
+    assistantAccessFor(guest, demo, {
+      ...demoEnv,
+      DATABASE_URL: "postgres://fixtures.example/other",
+    }),
+  ).toBe("off");
+  expect(
+    assistantAccessFor(guest, demo, {
+      ...demoEnv,
+      DEMO_DATABASE_FINGERPRINT: undefined,
+    }),
   ).toBe("off");
 });

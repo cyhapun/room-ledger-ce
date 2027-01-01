@@ -18,10 +18,15 @@ export async function loadNavGroups(): Promise<NavGroup[]> {
     system.push({ href: "/accounts", label: "Tài khoản", icon: "accounts" });
   }
   const assistant = await assistantAccess(user);
-  if (assistant === "staging" || assistant === "live")
+  if (assistant === "guest" || assistant === "staging" || assistant === "live")
     system.push({
       href: "/assistant",
-      label: assistant === "live" ? "Trợ lý" : "Trợ lý thử nghiệm",
+      label:
+        assistant === "guest"
+          ? "Trợ lý AI"
+          : assistant === "live"
+            ? "Trợ lý"
+            : "Trợ lý thử nghiệm",
       icon: "assistant",
     });
   const groups: NavGroup[] = [

@@ -1,5 +1,6 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { guestChatEnabled } from "@/assistant/access";
 import { Logo } from "@/components/logo";
 import { StagingLabel } from "@/components/staging-label";
 import { demoEnabled } from "@/lib/auth/demo";
@@ -11,7 +12,8 @@ export default async function LoginPage() {
   if (await getCurrentUser()) {
     redirect("/");
   }
-  const demo = demoEnabled((await headers()).get("host"));
+  const host = (await headers()).get("host");
+  const demo = demoEnabled(host);
   return (
     <main className="flex min-h-dvh items-center justify-center p-4">
       <div className="w-full max-w-100 overflow-hidden rounded-3xl border border-foreground/4 bg-card shadow-xl shadow-slate-900/8">
@@ -26,7 +28,7 @@ export default async function LoginPage() {
           </p>
         </div>
         <div className="p-8 pt-6">
-          {demo && <TryDemo />}
+          {demo && <TryDemo assistant={guestChatEnabled(host)} />}
           <LoginForm />
         </div>
       </div>

@@ -9,11 +9,12 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { ledgerView } from "@/assistant/guest-view";
 import { LinkButton } from "@/components/link-button";
 import { PageHeader } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { getDatabase } from "@/db/client";
+import type { Database } from "@/db/client";
 import { paymentStatuses, roomHistory } from "@/domain/billing/overview";
 import type { PaymentStatus } from "@/domain/billing/payment-status";
 import { isExpiring, isPastEnd, renewedEnd } from "@/domain/contracts/terms";
@@ -28,8 +29,7 @@ import { PaymentBadge, TermBadges } from "../../contracts/status";
 import { InvoiceList } from "../../invoices/invoice-list";
 import { RoomStatus } from "../status";
 
-async function loadRoom(id: string) {
-  const db = getDatabase();
+async function loadRoom(db: Database, id: string) {
   for (const archived of [false, true]) {
     const room = (await listRooms(db, { archived })).find(
       (other) => other.id === id,
@@ -134,13 +134,25 @@ function CurrentContract({
 }
 
 export default async function RoomPage({ params }: PageProps<"/rooms/[id]">) {
-  const editable = canWrite(await requireUser());
-  const room = await loadRoom((await params).id);
+  const user = await requireUser();
+  const editable = canWrite(user);
+  const { id } = await params;
+  const { room, statuses } = await ledgerView(user, async (db) => {
+    const room = await loadRoom(db, id);
+    return {
+      room,
+      statuses: await paymentStatuses(
+        db,
+        room?.contracts.filter(({ endedOn }) => endedOn === null) ?? [],
+        today(),
+      ),
+    };
+  });
   if (!room) {
     notFound();
   }
   const current = room.contracts.filter(({ endedOn }) => endedOn === null);
-  const statuses = await paymentStatuses(getDatabase(), current, today());
+
   const former = room.contracts.filter(({ endedOn }) => endedOn !== null);
   return (
     <>

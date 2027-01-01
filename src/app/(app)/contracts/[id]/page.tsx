@@ -8,6 +8,7 @@ import {
   Users,
 } from "lucide-react";
 import { notFound } from "next/navigation";
+import { ledgerView } from "@/assistant/guest-view";
 import { LinkButton } from "@/components/link-button";
 import { PageHeader } from "@/components/page-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -36,12 +37,13 @@ export default async function ContractPage({
   if (!contract) {
     notFound();
   }
-  const invoices = await contractInvoices(getDatabase(), contract.id);
+  const { invoices, status } = await ledgerView(user, async (db) => ({
+    invoices: await contractInvoices(db, contract.id),
+    status: (await paymentStatuses(db, [contract], today())).get(contract.id),
+  }));
   const renewals = await listRenewals(getDatabase(), contract.id);
   const day = today();
-  const status = (await paymentStatuses(getDatabase(), [contract], day)).get(
-    contract.id,
-  );
+
   const facts = [
     { label: "Tiền thuê", value: `${formatMoney(contract.rent)}/tháng` },
     {

@@ -1,8 +1,9 @@
 import { ImageDown } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { ledgerView } from "@/assistant/guest-view";
 import { PageHeader } from "@/components/page-header";
-import { getDatabase } from "@/db/client";
+
 import { findInvoice } from "@/domain/billing/overview";
 import { canWrite, requireUser } from "@/lib/auth/session";
 import { getBankAccount } from "@/lib/env";
@@ -15,7 +16,8 @@ export default async function SendInvoicePage({
   searchParams,
 }: PageProps<"/invoices/[id]/send">) {
   const user = await requireUser();
-  const invoice = await findInvoice(getDatabase(), (await params).id);
+  const { id } = await params;
+  const invoice = await ledgerView(user, (db) => findInvoice(db, id));
   if (!invoice || invoice.voidedAt) {
     notFound();
   }
