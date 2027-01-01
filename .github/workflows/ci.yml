@@ -15,7 +15,7 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     services:
       postgres:
         image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
@@ -58,4 +58,8 @@ jobs:
           TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
       - run: npm run build
       - name: Exercise billing and settlement on disposable data at two widths
+        run: npm run test:browser
+      - name: Exercise guest demo entry with synthetic data
+        env:
+          ASSISTANT_GUEST_BROWSER: "1"
         run: npm run test:browser
