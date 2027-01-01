@@ -34,6 +34,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          fetch-depth: 0
+      - name: Check commits for publication
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -eu
+          if [ -n "$BASE" ] && [ "$BASE" != "0000000000000000000000000000000000000000" ]; then
+            python3 -B scripts/publication/scan.py history "$GITHUB_SHA" "$BASE"
+          else
+            python3 -B scripts/publication/scan.py history "$GITHUB_SHA"
+          fi
+          python3 -B -m unittest discover -s scripts/publication
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version-file: .nvmrc
