@@ -52,7 +52,7 @@ jobs:
           repo="repos/$GITHUB_REPOSITORY"
           for attempt in {1..12}; do
             test "$(gh api "$repo/git/ref/heads/staging" --jq .object.sha)" = "$SHA"
-            state=$(gh api "$repo/commits/$SHA/status" --jq '.statuses[] | select(.context == "Vercel – room-ledger-demo") | .state')
+            state=$(gh api "$repo/commits/$SHA/status" --jq '.statuses[] | select((.context == "Vercel" or .context == "Vercel – room-ledger-demo") and ((.target_url // "") | test("^https://vercel[.]com/[^/]+/room-ledger-demo/[^/]+$"))) | .state')
             if [[ "$state" == success ]]; then break; fi
             sleep 10
           done
