@@ -9,13 +9,14 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { ledgerView } from "@/assistant/guest-view";
 import { ConfirmButton } from "@/components/form";
 import { LinkButton } from "@/components/link-button";
 import { Person } from "@/components/list-parts";
 import { PageHeader } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { getDatabase } from "@/db/client";
+
 import { findInvoice } from "@/domain/billing/overview";
 import { canWrite, requireUser } from "@/lib/auth/session";
 import { today, vietnamDate } from "@/lib/dates";
@@ -40,7 +41,8 @@ export default async function InvoicePage({
   params,
 }: PageProps<"/invoices/[id]">) {
   const user = await requireUser();
-  const invoice = await findInvoice(getDatabase(), (await params).id);
+  const { id } = await params;
+  const invoice = await ledgerView(user, (db) => findInvoice(db, id));
   if (!invoice) {
     notFound();
   }

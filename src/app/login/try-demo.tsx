@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 
-export function TryDemo() {
+export function TryDemo({ assistant }: { assistant: boolean }) {
   const [state, setState] = useState<"idle" | "opening" | "failed">("idle");
   async function openDemo() {
     setState("opening");
@@ -12,7 +12,8 @@ export function TryDemo() {
       headers: { "x-room-demo": "1" },
       redirect: "error",
     }).catch(() => null);
-    if (response?.status === 204) window.location.assign("/");
+    if (response?.status === 204)
+      window.location.assign(assistant ? "/assistant" : "/");
     else setState("failed");
   }
 
@@ -27,7 +28,9 @@ export function TryDemo() {
         {state === "opening" ? "Đang mở…" : "Trải nghiệm ngay"}
       </Button>
       <p className="mt-2 text-sm text-muted-foreground">
-        Chỉ xem dữ liệu mẫu trong 30 phút.
+        {assistant
+          ? "Dùng thử trợ lý AI và dữ liệu mẫu riêng trong 30 phút."
+          : "Chỉ xem dữ liệu mẫu trong 30 phút."}
       </p>
       {state === "failed" && (
         <p role="alert" className="mt-2 text-sm text-destructive">

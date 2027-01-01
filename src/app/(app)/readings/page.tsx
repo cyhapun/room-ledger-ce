@@ -1,11 +1,12 @@
 import { TriangleAlert, Zap } from "lucide-react";
+import { ledgerView } from "@/assistant/guest-view";
 import { type Column, DataTable } from "@/components/data-table";
 import { FilterLinks } from "@/components/filter-links";
 import { PeriodLabel, RoomTag, Toolbar } from "@/components/list-parts";
 import { PageHeader } from "@/components/page-header";
 import { SearchBox } from "@/components/search-box";
 import { Badge } from "@/components/ui/badge";
-import { getDatabase } from "@/db/client";
+
 import { meterHistory } from "@/domain/billing/meter-history";
 import { formatPeriod, periodOf } from "@/domain/billing/period";
 import { requireUser } from "@/lib/auth/session";
@@ -114,9 +115,11 @@ export default async function ReadingsPage({
   const search = privateSearch(user.sessionId).read(q);
   const filter = FILTERS.find(({ value }) => value === time)?.value ?? "month";
   const period = periodOf(today());
-  const readings = await meterHistory(
-    getDatabase(),
-    { month: period, year: period.slice(0, 4), all: undefined }[filter],
+  const readings = await ledgerView(user, (db) =>
+    meterHistory(
+      db,
+      { month: period, year: period.slice(0, 4), all: undefined }[filter],
+    ),
   );
   const shown = readings.filter((reading) =>
     matches(search, reading.roomNumber, formatPeriod(reading.period)),

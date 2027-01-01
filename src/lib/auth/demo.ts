@@ -43,10 +43,17 @@ export function demoSessions(secret: string) {
       );
     },
     read(value: string) {
+      return this.details(value)?.id ?? null;
+    },
+    details(value: string) {
       if (!/^v1\.[\w-]{1,256}$/.test(value)) return null;
       try {
         const { id, until } = JSON.parse(vault.decrypt(value));
-        return typeof id === "string" && until > Date.now() ? id : null;
+        return typeof id === "string" &&
+          Number.isSafeInteger(until) &&
+          until > Date.now()
+          ? { id: String(id), until: Number(until) }
+          : null;
       } catch {
         // Expired or invalid cookies are anonymous.
         return null;

@@ -1,7 +1,8 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ImageResponse } from "next/og";
-import { getDatabase } from "@/db/client";
+import { ledgerView } from "@/assistant/guest-view";
+
 import { findInvoice } from "@/domain/billing/overview";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getBankAccount } from "@/lib/env";
@@ -31,10 +32,12 @@ export async function GET(
   _request: Request,
   { params }: RouteContext<"/invoices/[id]/image">,
 ) {
-  if (!(await getCurrentUser())) {
+  const user = await getCurrentUser();
+  if (!user) {
     return new Response(null, { status: 401 });
   }
-  const invoice = await findInvoice(getDatabase(), (await params).id);
+  const { id } = await params;
+  const invoice = await ledgerView(user, (db) => findInvoice(db, id));
   if (!invoice || invoice.voidedAt) {
     return new Response(null, { status: 404 });
   }
