@@ -39,6 +39,11 @@ class ScanTest(unittest.TestCase):
         self.stage(".env.local", "FIXTURE_VALUE=example")
         self.assertEqual(self.scan("staged").returncode, 1)
 
+    def test_example_filename_cannot_bypass_private_directory_rules(self):
+        (self.root / ".data").mkdir()
+        self.stage(".data/.env.example", "EXAMPLE_TOKEN=replace-me")
+        self.assertEqual(self.scan("staged").returncode, 1)
+
     def test_push_blocks_a_secret_removed_in_a_followup_commit(self):
         value = "ghp_" + "x" * 36
         self.stage("fixture.txt", value)

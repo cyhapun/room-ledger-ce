@@ -17,7 +17,7 @@ RULES = {
 }
 FORBIDDEN = re.compile(
     rb"(?:^|/)(?:\.data|\.vercel|\.aws|\.ssh)(?:/|$)|"
-    rb"(?:^|/)\.env(?:\.[^/]+)?$|"
+    rb"(?:^|/)\.env(?!\.example$)(?:\.[^/]+)?$|"
     rb"\.(?:age|agekey|dump|rlbak|sqlite3?|bak|pem|key|p12|pfx|sql\.gz)$",
     re.I,
 )
@@ -50,7 +50,7 @@ class Scanner:
                 self.findings.add(name)
 
     def entry(self, path, oid):
-        if FORBIDDEN.search(path) and path.rsplit(b"/", 1)[-1] != b".env.example":
+        if FORBIDDEN.search(path):
             self.findings.add("restricted path")
         self.content(path)
         if oid not in self.seen_blobs:
