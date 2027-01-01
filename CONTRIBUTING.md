@@ -70,3 +70,12 @@ An AI agent may merge its own pull request when all of these hold:
 Never bypass a failed gate with a web merge or direct push.
 
 Anything else waits for the project owner.
+
+## Publication checks
+
+Install the checks in this clone with
+`git config --local core.hooksPath scripts/publication/hooks`.
+Python 3.10 or newer is required. Run
+`python3 -B -m unittest discover -s scripts/publication` for the scanner tests.
+The scanner reports rule names. Review the entire diff and commit messages
+before publishing, including any binary files and free-form content.
