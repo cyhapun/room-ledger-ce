@@ -150,6 +150,16 @@ async function run() {
             )
           )
             throw new Error("Guest overflow");
+          const forged = await page.request.post(`${baseURL}/api/demo`, {
+            headers: { origin: "https://external.example", "x-room-demo": "1" },
+          });
+          if (forged.status() !== 403 || forged.headers()["set-cookie"])
+            throw new Error("Demo session accepted an external origin");
+          const account = await page.request.get(`${baseURL}/accounts`, {
+            maxRedirects: 0,
+          });
+          if (account.status() !== 307 || account.headers().location !== "/")
+            throw new Error("Demo guest reached administrative accounts");
           await page.close();
           console.log("Guest onboarding passed", width);
         } else if (privacy)
