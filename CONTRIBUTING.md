@@ -2,6 +2,14 @@
 
 These rules apply to people and AI agents alike.
 
+## Contribution terms
+
+You retain copyright in your own work. By intentionally submitting a contribution for inclusion, you offer your original contribution under the [Room Ledger Source Available License 1.0](LICENSE), unless a separate written agreement applies. Only submit work you have authority to license on these terms. This does not assign ownership or automatically authorize separate commercial relicensing of your work.
+
+- Preserve the [copyright notice](NOTICE), [name and logo policy](TRADEMARKS.md) and applicable third-party notices. Label unofficial forks and summarize your changes.
+- Identify reused material, its source, license and modifications in your pull request. Include required license texts and update [third-party notices](THIRD_PARTY_NOTICES.md) when dependencies or assets change.
+- Use fictional examples. Never include credentials, real rental records, conversation exports or private deployment details in commits, screenshots or issue reports.
+
 ## Language
 
 - Code, commits, pull requests and documentation are in English.
