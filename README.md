@@ -1,12 +1,18 @@
-# Room Ledger
+# Room Ledger — Community Edition
 
-A web app for running a rental house, on phones and computers. The interface is in Vietnamese.
+Room Ledger is a self-hosted web app that helps rental operators manage rooms, contracts, utility readings, invoices and payments on their own infrastructure. The web interface is in Vietnamese and works on phones and desktops. Built with Next.js, TypeScript and PostgreSQL.
+
+[Try the demo](https://room-ledger-demo.vercel.app) · [Run locally](#run-locally) · [License](#license-and-permitted-use)
+
+Choose **Trải nghiệm ngay** in the demo for a 30-minute read-only session with synthetic data.
+
+## Features
 
 - **Rooms and tenants**: who lives where, who signed, and where each contract stands with its payments.
 - **Contracts**: photos of the signed paper, reminders before they expire, renewals with their history, and settlement with the deposit.
 - **Electricity and invoices**: one invoice for each room and month, corrections that keep the original, partial payments, and a picture with a transfer QR code to send or print.
 - **Dashboard**: debts, income by month and by contract, electricity, due days and the longest stays.
-- **Accounts**: administrators, managers and read-only users. National IDs, phone numbers and contract photos are encrypted.
+- **Accounts**: administrator, manager and read-only roles, optional two-factor authentication and active session review. National IDs, phone numbers and contract photos are encrypted.
 
 ## License and permitted use
 
@@ -26,31 +32,42 @@ Use fictional records and keep local settings out of Git. The example contract s
 
 For imports, `LEDGER_FIRST_MANAGED_PERIOD` optionally sets the first month for gap warnings and restoration checks on imported contracts. Leave it empty to include all periods. Leave `DEMO_DATABASE_FINGERPRINT` unset for ordinary installations. Demo access requires a separate synthetic database and a matching host.
 
-## Live Demo
-
-[Try Room Ledger](https://room-ledger-demo.vercel.app) and choose **Trải nghiệm ngay** for a 30-minute read-only session. The demo uses synthetic data.
-
 ## Project History
 
 Room Ledger follows an earlier rental application built with FastAPI and MongoDB.
 
 Development moved to Room Ledger in December 2026. The new application uses Next.js, TypeScript and PostgreSQL. The [migration guide](docs/MIGRATION.md) describes how to import records from a legacy backup and reconcile the results.
 
-- **Billing and contracts** — Monthly invoices and move-out settlements have separate breakdowns. Corrections preserve the original invoice, and payments determine the outstanding balance.
-- **Security and recovery** — Role checks protect records. Users can enable two-factor authentication and review active sessions.
+## Run locally
 
-## Development
-
-Requires Node.js 26. The local database is PostgreSQL embedded in Node, so nothing else needs to be installed.
+Install Git and Node.js 26 with npm. The local setup uses PGlite, an embedded PostgreSQL database. Use synthetic records while testing.
 
 ```bash
-npm install
-cp .env.example .env.local   # then set the two secrets
-npm run db:dev               # keep running in its own terminal
+git clone https://github.com/cyhapun/room-ledger-ce.git
+cd room-ledger-ce
+npm ci
+cp .env.example .env.local
+```
+
+Set `BETTER_AUTH_SECRET` and `DATA_ENCRYPTION_KEY` in `.env.local`. Generate a separate value for each with `openssl rand -base64 32`. Keep the encryption key backed up separately from the database. Never commit these values.
+
+Start the local database in one terminal and leave it running.
+
+```bash
+npm run db:dev
+```
+
+In a second terminal, open the same project directory and run the following commands. Choose a password when prompted.
+
+```bash
 npm run db:migrate
-npm run create-admin -- localadmin  # choose a local username
+npm run create-admin -- localadmin
 npm run dev
 ```
+
+Open [Room Ledger on localhost](http://localhost:3000) and sign in as `localadmin`. For a hosted installation, supply your own PostgreSQL database, authentication origin, secrets and backup process. The demo credentials and deployment infrastructure are excluded from this edition.
+
+## Development commands
 
 | Command                | Purpose                                  |
 | ---------------------- | ---------------------------------------- |
