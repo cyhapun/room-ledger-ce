@@ -36,6 +36,10 @@ const PAYMENT = {
   ended: { label: "Đã kết thúc", variant: "muted", icon: CircleCheck },
 } as const;
 
+export function paymentLabel(status: PaymentStatus) {
+  return PAYMENT[status].label;
+}
+
 export function PaymentBadge({ status }: { status: PaymentStatus }) {
   const { label, variant, icon: Icon } = PAYMENT[status];
   return (

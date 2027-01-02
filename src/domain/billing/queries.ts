@@ -19,7 +19,7 @@ import {
   tariffs,
 } from "@/db/schema";
 import { BusinessRuleError } from "@/domain/errors";
-import { invoiceBalance, invoiceTotal } from "./calculate";
+import { invoiceBalance, invoiceTotal, usageOf } from "./calculate";
 import { rateFor } from "./settlement-utilities";
 
 /** Locks the contract, so that its invoices change one request at a time. */
@@ -173,4 +173,40 @@ export function openRefunds(
       period: bill.period,
       amount: -bill.due,
     }));
+}
+
+/** One validated monthly reading per contract for exactly the requested month. */
+export async function monthlyElectricityByContract(
+  db: Database,
+  contractIds: string[],
+  period: string,
+) {
+  if (!contractIds.length)
+    return new Map<string, { index: number; usage: number }>();
+  const rows = await db
+    .select({
+      contractId: meterReadings.contractId,
+      previousIndex: meterReadings.previousIndex,
+      currentIndex: meterReadings.currentIndex,
+      replacedMeterUsage: meterReadings.replacedMeterUsage,
+    })
+    .from(meterReadings)
+    .where(
+      and(
+        inArray(meterReadings.contractId, contractIds),
+        eq(meterReadings.period, period),
+        eq(meterReadings.kind, "monthly"),
+        eq(meterReadings.needsReview, false),
+        isNull(meterReadings.voidedAt),
+      ),
+    );
+  const result = new Map<string, { index: number; usage: number }>();
+  for (const reading of rows) {
+    if (reading.contractId !== null)
+      result.set(reading.contractId, {
+        index: reading.currentIndex,
+        usage: usageOf(reading),
+      });
+  }
+  return result;
 }
