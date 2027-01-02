@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import type { Browser, Page } from "playwright-core";
+import sharp from "sharp";
 import { addMonths, periodOf } from "@/domain/billing/period";
 import { today } from "@/lib/dates";
 
@@ -339,16 +340,30 @@ export async function checkScreens(
   }
   assert.ok((await contractRow.getByText("—", { exact: true }).count()) >= 2);
   const exportButton = page.getByRole("link", { name: "In danh sách (ảnh)" });
-  const exportPath = await exportButton.getAttribute("href");
-  assert.ok(exportPath);
-  const picture = await page.request.get(exportPath);
-  assert.equal(picture.status(), 200);
-  assert.match(picture.headers()["content-type"], /^image\/png/);
-  assert.match(picture.headers()["cache-control"], /no-store/);
-  assert.equal(
-    (await picture.body()).subarray(0, 8).toString("hex"),
-    "89504e470d0a1a0a",
-  );
+  for (const [scheme, background] of [
+    ["light", [244, 247, 251]],
+    ["dark", [11, 17, 32]],
+  ] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await exportButton
+      .and(page.locator(`a[href*="scheme=${scheme}"]`))
+      .waitFor();
+    const exportPath = await exportButton.getAttribute("href");
+    assert.ok(exportPath);
+    const picture = await page.request.get(exportPath);
+    assert.equal(picture.status(), 200);
+    assert.match(picture.headers()["content-type"], /^image\/png/);
+    assert.match(picture.headers()["cache-control"], /no-store/);
+    const bytes = await picture.body();
+    assert.equal(bytes.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+    const pixel = await sharp(bytes)
+      .extract({ left: 0, top: 0, width: 1, height: 1 })
+      .removeAlpha()
+      .raw()
+      .toBuffer();
+    assert.deepEqual([...pixel], [...background]);
+  }
+  await page.emulateMedia({ colorScheme: null });
   assert.equal(await exportButton.getAttribute("target"), "_blank");
   await check("Previous-month electricity and contract list image");
 

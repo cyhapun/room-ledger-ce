@@ -6,7 +6,6 @@ import {
   HandCoins,
   Pencil,
   Plus,
-  Printer,
   ReceiptText,
 } from "lucide-react";
 import { type Column, DataTable } from "@/components/data-table";
@@ -29,7 +28,9 @@ import {
 import { canWrite, requireUser } from "@/lib/auth/session";
 import { formatDate, formatMoney, formatNumber } from "@/lib/format";
 import { privateSearch } from "@/lib/private-search";
+import { readTheme } from "@/lib/theme";
 import { ContractsToRenew } from "./contracts-to-renew";
+import { ContractImageLink } from "./image/link";
 import { contractListData } from "./list-data";
 import { RenewButton } from "./renew-button";
 import { PaymentBadge, TermBadges } from "./status";
@@ -225,15 +226,10 @@ export default async function ContractsPage({
         description="Theo dõi thời hạn và các thông tin thỏa thuận thuê phòng"
       >
         {shown.length > 0 && (
-          <LinkButton
-            href={`/contracts/image?${imageQuery}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            prefetch={false}
-            variant="outline"
-          >
-            <Printer aria-hidden /> In danh sách (ảnh)
-          </LinkButton>
+          <ContractImageLink
+            query={imageQuery.toString()}
+            theme={await readTheme()}
+          />
         )}
         {editable && (
           <LinkButton href="/contracts/new">
