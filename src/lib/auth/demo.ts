@@ -1,7 +1,5 @@
-import { createHash, hkdfSync, randomUUID } from "node:crypto";
-import { createVault } from "@/lib/vault";
+import { createHash } from "node:crypto";
 
-export const DEMO_COOKIE = "ledger-demo";
 export const DEMO_SECONDS = 1800;
 const host = "room-ledger-demo.vercel.app";
 
@@ -30,34 +28,15 @@ export function demoEnabled(
   );
 }
 
-export function demoSessions(secret: string) {
-  const key = hkdfSync("sha256", secret, "", "room-ledger/demo", 32);
-  const vault = createVault(Buffer.from(key).toString("base64"));
-  return {
-    issue() {
-      return vault.encrypt(
-        JSON.stringify({
-          id: randomUUID(),
-          until: Date.now() + DEMO_SECONDS * 1000,
-        }),
-      );
-    },
-    read(value: string) {
-      return this.details(value)?.id ?? null;
-    },
-    details(value: string) {
-      if (!/^v1\.[\w-]{1,256}$/.test(value)) return null;
-      try {
-        const { id, until } = JSON.parse(vault.decrypt(value));
-        return typeof id === "string" &&
-          Number.isSafeInteger(until) &&
-          until > Date.now()
-          ? { id: String(id), until: Number(until) }
-          : null;
-      } catch {
-        // Expired or invalid cookies are anonymous.
-        return null;
-      }
-    },
-  };
+export function trialSession(
+  user: { name: string; role: string },
+  session: { createdAt: Date; expiresAt: Date },
+  now = Date.now(),
+) {
+  if (user.role !== "user" || !/^trial_.+/i.test(user.name)) return {};
+  const guestUntil = Math.min(
+    session.createdAt.getTime() + DEMO_SECONDS * 1000,
+    session.expiresAt.getTime(),
+  );
+  return guestUntil > now ? { guest: true, guestUntil } : null;
 }

@@ -6,7 +6,7 @@ import { createServer } from "node:http";
 import { createInterface } from "node:readline";
 import { PGLiteSocketServer } from "@electric-sql/pglite-socket";
 import { chromium } from "playwright-core";
-import { rooms } from "@/db/schema";
+import { rateLimit, rooms } from "@/db/schema";
 import { createTestDatabase } from "@/db/testing";
 import { createAccount } from "@/domain/accounts/service";
 import { checkAssistantPrivacy, checkScreens } from "./screens";
@@ -30,6 +30,11 @@ async function run() {
     db,
     { id: null, source: "cli" },
     { username: "owner", role: "admin", password },
+  );
+  await createAccount(
+    db,
+    { id: null, source: "cli" },
+    { username: "trial_sample", role: "user", password },
   );
   const host = "127.0.0.1";
   const socket = new PGLiteSocketServer({
@@ -136,13 +141,29 @@ async function run() {
     const browser = await chromium.launch({ channel: "chrome" });
     try {
       for (const width of [375, 1280]) {
+        // Each viewport represents a separate test network in this disposable DB.
+        await db.delete(rateLimit);
         if (guest) {
           const page = await browser.newPage({
             viewport: { width, height: 800 },
           });
           await page.goto(`${baseURL}/login`);
-          await page.getByRole("button", { name: "Trải nghiệm ngay" }).click();
-          await page.waitForURL(`${baseURL}/assistant`);
+          await page.getByText("Liên hệ tác giả").waitFor();
+          for (const origin of [baseURL, "https://external.example"]) {
+            const anonymous = await page.request.post(`${baseURL}/api/demo`, {
+              headers: { origin, "x-room-demo": "1" },
+              maxRedirects: 0,
+            });
+            if (anonymous.status() !== 404 || anonymous.headers()["set-cookie"])
+              throw new Error("Unexpected anonymous demo endpoint");
+          }
+          await page.locator('[name="username"]').fill("trial_sample");
+          await page.locator('[name="password"]').fill(password);
+          await page.getByRole("button", { name: "Đăng nhập" }).click();
+          await page.waitForURL(`${baseURL}/`);
+          await page.waitForLoadState("networkidle");
+          await page.goto(`${baseURL}/assistant`);
+          await page.waitForLoadState("networkidle");
           await page.getByText("Bản thử riêng · Còn 10/10 tin nhắn").waitFor();
           if (
             await page.evaluate(
@@ -150,16 +171,19 @@ async function run() {
             )
           )
             throw new Error("Guest overflow");
-          const forged = await page.request.post(`${baseURL}/api/demo`, {
-            headers: { origin: "https://external.example", "x-room-demo": "1" },
-          });
-          if (forged.status() !== 403 || forged.headers()["set-cookie"])
-            throw new Error("Demo session accepted an external origin");
           const account = await page.request.get(`${baseURL}/accounts`, {
             maxRedirects: 0,
           });
           if (account.status() !== 307 || account.headers().location !== "/")
             throw new Error("Demo guest reached administrative accounts");
+          await page
+            .getByRole("button", { name: "Tài khoản trial_sample" })
+            .click();
+          await page.getByRole("menuitem", { name: "Đăng xuất" }).click();
+          await page.waitForURL(`${baseURL}/login`);
+          await page.goto(`${baseURL}/assistant`);
+          await page.waitForURL(`${baseURL}/login`);
+          await page.waitForLoadState("networkidle");
           await page.close();
           console.log("Guest onboarding passed", width);
         } else if (privacy)

@@ -2,15 +2,15 @@
 
 Room Ledger is a self-hosted rental management app with a **Vietnamese AI assistant**. Manage rooms, contracts, utility readings, invoices and payments from your phone or desktop. The interface is in Vietnamese. Built with Next.js, TypeScript and PostgreSQL.
 
-[Try the demo](https://room-ledger-demo.vercel.app) · [Run locally](#run-locally) · [License](#license-and-permitted-use)
+[Demo sign-in](https://room-ledger-demo.vercel.app) · [Run locally](#run-locally) · [License](#license-and-permitted-use)
 
-Choose **Trải nghiệm ngay** in the demo for a 30-minute session with synthetic data. The assistant can save confirmed changes in your private demo session.
+The hosted demo is by invitation. [Contact the author](https://github.com/cyhapun) for a trial account. Each sign-in opens a 30-minute session with synthetic data. The assistant can save confirmed changes in your private demo session.
 
 ## AI assistant
 
 Ask in Vietnamese which rooms have unpaid invoices, look up a bill or draft a monthly invoice. If a meter reading is missing, the assistant can ask for it and show you the updated draft. **You review and confirm before a reading or invoice is saved.**
 
-The assistant is optional and disabled by default. It requires a configured language model. On the isolated public demo, visitors can ask questions and save a reading or invoice in their own session. Messages and selected ledger data may be sent to the AI provider. Use synthetic data in the demo and use mentions and masking to protect personal information.
+The assistant is optional and disabled by default. It requires a configured language model. On the hosted demo, invited testers can ask questions and save a reading or invoice in their own session. Messages and selected ledger data may be sent to the AI provider. Use synthetic data in the demo and use mentions and masking to protect personal information.
 
 ## Features
 
