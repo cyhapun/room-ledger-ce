@@ -96,6 +96,13 @@ it("commits standalone readings and the corresponding bill only after confirmed 
       index: 1040,
       status: "preview",
     });
+    await turn(4, "Bạn giúp được gì?", { answer: "Tra cứu hóa đơn." });
+    const restored = await turn(5, "xác nhận", {
+      answer: "This model reply must not be used.",
+    });
+    expect(restored.state.status).toBe("preview");
+    expect(restored.state.actions).toContain("confirm");
+    expect(await contractReadings(db, contract.id)).toHaveLength(0);
     const id = randomUUID();
     const send = (id: string, revision: number, event: object) =>
       converse(

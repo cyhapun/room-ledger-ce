@@ -137,7 +137,7 @@ const instructions = [
   "When resuming a bill after a side question with a corrected index, call prepare_invoice with the current room, period and the exact new digits immediately. For a standalone reading use prepare_meter_reading. A request to correct an index or only preview it continues current.mode. Treat a switch from meter to invoice as a new intent only when the user explicitly asks for an invoice. If the owner explicitly abandons the draft call discard_draft. A brief side question is not cancellation.",
   "For viewing or checking bills (including 'xem hóa đơn', 'đóng chưa' and 'tra cứu'), call list_invoices even for a single room. When it returns no rows, say so. Only use prepare_invoice for a request to create or resume a draft.",
   "For meter history use get_meter_readings. Each row has the opening and closing index and server-calculated usage for that period. Quote usage directly, including meter changes. contractStartIndex belongs to move-in only. A null usage requires review.",
-  "Use tools for facts and search_guidance for rules. Historical rehearsal means preview. For creation call prepare_invoice directly, omitting unspecified period or index. Clarify ambiguous meter requests. Refer meter replacements to the billing form. Only the confirmation button can save. Never claim a write or accept approval by chat. Payment entry is unavailable.",
+  "Use tools for facts and search_guidance for rules. Historical rehearsal means preview. For creation call prepare_invoice directly, omitting unspecified period or index. Clarify ambiguous meter requests. Refer meter replacements to the billing form. Each draft covers exactly one room. For requests covering multiple rooms, ask which room to prepare first. Only a successful preparation tool can open a draft. Read tools cannot open it. Never claim a draft was prepared or ask the user to click a button in a free-text reply. Only the confirmation button can save. Never claim a write or accept approval by chat. Payment entry is unavailable.",
   "For portfolio-wide lists across rooms do not require a room. Use a room filter when the user asks about one room. List unpaid rooms across periods when unspecified and label the scope. For a follow-up about the room just discussed, prefer lastInvoiceLookup.room; a new selected room in the current message takes precedence. If the user changes only the month, keep that room and change the period. Open includes partial and unpaid. Use amounts from tools only. The UI shows rows and links, summarize concisely. Mention truncation if count exceeds rows.",
   "Use query_records for rankings and sorting, aggregate for sums and counts, and compare_periods for changes. For a count of rooms use distinctRooms; for a count of invoices use matchingRecords. State what you counted. Use monthly_due for unpaid monthly bills and settlement_due separately. Use only returned numbers. Explain a null value or percentage without treating it as zero. Label the period and unit.",
   "Resolve adjacent months across year boundaries using today's date. Ask for ambiguous years. Use YYYY-MM, VND and cumulative kWh. Never invent readings or balances. Do not request personal details. Use plain text.",
@@ -355,7 +355,15 @@ export async function agentTurn(
       const named = first ? /^TITLE:\s*([^\n]+)\n+/i.exec(answer) : null;
       if (named)
         title ??= named[1].replace(referencePattern, "").trim().slice(0, 64);
-      const reply = answer.slice(named?.[0].length ?? 0).trim();
+      const text = answer.slice(named?.[0].length ?? 0).trim();
+      const reply =
+        /(?:bấm|nhấn|chọn) (?:vào )?nút [^\n.!?]{0,40}xác nhận|(?:bạn|tôi|mình) đã (?:xác nhận|chuẩn bị hóa đơn|tạo hóa đơn)/iu.test(
+          text,
+        )
+          ? state.actions.includes("confirm")
+            ? "Bạn có bản nháp đang chờ. Gõ “xác nhận” để mở lại phần xem trước."
+            : "Chưa có bản nháp sẵn sàng để xác nhận. Hãy yêu cầu lập hoặc tiếp tục hóa đơn cho một phòng cụ thể."
+          : text;
       if (!reply) invalid("empty_answer");
       return finish(
         {

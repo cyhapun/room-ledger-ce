@@ -121,6 +121,14 @@ function activeState(thread?: Thread): State {
     ? { ...previous, list: thread.state.list }
     : previous;
 }
+function isTypedConfirmation(text: string, state: State) {
+  const message = text.trim().normalize("NFC");
+  return (
+    /^xác nhận(?: giúp (?:tôi|mình))?[.!]*$/iu.test(message) ||
+    (state.actions.length > 0 && /^(?:ok(?:ay)?|đồng ý)[.!]*$/iu.test(message))
+  );
+}
+
 export class RehearsalError extends Error {}
 function reject(): never {
   throw new RehearsalError(
@@ -211,7 +219,15 @@ export async function converse(
     const state = activeState(previous);
     const contextWindow = privacy === "v1.5" ? 10 : 4;
     // Expiry is decided by the workflow even if the provider is unavailable.
-    if (ledger || state.expires === undefined || state.expires > Date.now())
+    if (
+      !(
+        ledger &&
+        isTypedConfirmation(command.event.text, state) &&
+        !command.structured &&
+        !references.length
+      ) &&
+      (ledger || state.expires === undefined || state.expires > Date.now())
+    )
       modelText = await interpret(
         {
           ...state,
@@ -303,7 +319,31 @@ export async function converse(
       typeof modelText === "string" ? { text: modelText } : event;
     const now = Date.now();
     let state: State;
-    if (typeof modelText === "object" && "answer" in modelText) {
+    if (
+      ledger &&
+      "text" in event &&
+      isTypedConfirmation(event.text, prior) &&
+      !command.structured &&
+      !command.references?.length
+    ) {
+      state = prior.actions.includes("confirm")
+        ? {
+            ...prior,
+            message:
+              "Hãy kiểm tra bản nháp và bấm nút xác nhận bên dưới để lưu.",
+          }
+        : prior.actions.length
+          ? {
+              ...prior,
+              message:
+                "Bản nháp chưa sẵn sàng. Hãy hoàn tất bước đang hiển thị bên dưới.",
+            }
+          : {
+              ...start,
+              message:
+                "Chưa có bản nháp sẵn sàng để xác nhận. Hãy yêu cầu lập hóa đơn hoặc ghi điện cho từng phòng.",
+            };
+    } else if (typeof modelText === "object" && "answer" in modelText) {
       state = { ...start, message: modelText.answer, list: modelText.list };
     } else if (ledger) {
       const needed: { room?: number; period?: string } = {};
