@@ -1,5 +1,10 @@
 import type { Thread } from "@/assistant/history";
-export type Result = { threads?: Thread[]; error?: string; code?: string };
+export type Result = {
+  remaining?: number;
+  threads?: Thread[];
+  error?: string;
+  code?: string;
+};
 export async function streamText(
   input: unknown,
   progress: (label: string) => void,

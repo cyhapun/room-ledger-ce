@@ -1,4 +1,8 @@
+import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
+import { guestChatEnabled } from "@/assistant/access";
+import { forgetGuest } from "@/assistant/guest";
+import { getDatabase } from "@/db/client";
 import {
   DEMO_COOKIE,
   DEMO_SECONDS,
@@ -6,8 +10,8 @@ import {
   demoSessions,
 } from "@/lib/auth/demo";
 import { getEnv } from "@/lib/env";
-
-export function POST(request: Request) {
+import { getVault } from "@/lib/vault";
+export async function POST(request: Request) {
   if (!demoEnabled(request.headers.get("host")))
     return new Response(null, { status: 404 });
   const env = getEnv();
@@ -18,6 +22,14 @@ export function POST(request: Request) {
   )
     return new Response(null, { status: 403 });
   const exit = new URL(request.url).searchParams.get("exit") === "1";
+  if (guestChatEnabled(request.headers.get("host"))) {
+    const token = (await cookies()).get(DEMO_COOKIE)?.value;
+    const id = token && demoSessions(env.BETTER_AUTH_SECRET).read(token);
+    if (id)
+      await forgetGuest(getDatabase(), getVault(), id).catch(() =>
+        console.warn("Guest workspace cleanup deferred"),
+      );
+  }
   const response = new NextResponse(null, {
     status: 204,
     headers: {

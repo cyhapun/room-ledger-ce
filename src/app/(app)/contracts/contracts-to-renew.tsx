@@ -3,8 +3,9 @@ import Link from "next/link";
 import { RoomTag } from "@/components/list-parts";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { daysBetween } from "@/domain/billing/payment-status";
+import { suggestedRenewalEnd } from "@/domain/contracts/defaults";
 import type { ContractSummary } from "@/domain/contracts/queries";
-import { isPastEnd, renewedEnd } from "@/domain/contracts/terms";
+import { isPastEnd } from "@/domain/contracts/terms";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { RenewButton } from "./renew-button";
@@ -79,7 +80,10 @@ export function ContractsToRenew({
                     contractId={contract.id}
                     roomNumber={contract.roomNumber}
                     currentEnd={contract.plannedEndDate}
-                    suggestedEnd={renewedEnd(contract.plannedEndDate, day)}
+                    suggestedEnd={suggestedRenewalEnd(
+                      contract.plannedEndDate,
+                      day,
+                    )}
                   />
                 )}
               </li>

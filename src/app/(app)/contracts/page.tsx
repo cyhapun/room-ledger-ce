@@ -8,6 +8,7 @@ import {
   Plus,
   ReceiptText,
 } from "lucide-react";
+import { ledgerView } from "@/assistant/guest-view";
 import { type Column, DataTable } from "@/components/data-table";
 import { FilterLinks } from "@/components/filter-links";
 import { LinkButton } from "@/components/link-button";
@@ -15,10 +16,10 @@ import { ActionLink, Person, RoomTag, Toolbar } from "@/components/list-parts";
 import { PageHeader } from "@/components/page-header";
 import { SearchBox } from "@/components/search-box";
 import { Badge } from "@/components/ui/badge";
-import { getDatabase } from "@/db/client";
 import { depositShortfall } from "@/domain/billing/calculate";
 import { paymentStatuses } from "@/domain/billing/overview";
 import type { PaymentStatus } from "@/domain/billing/payment-status";
+import { suggestedRenewalEnd } from "@/domain/contracts/defaults";
 import {
   type ContractSummary,
   listContracts,
@@ -27,7 +28,6 @@ import {
   contractsToRenew,
   isExpiring,
   isPastEnd,
-  renewedEnd,
 } from "@/domain/contracts/terms";
 import { canWrite, requireUser } from "@/lib/auth/session";
 import { today } from "@/lib/dates";
@@ -151,7 +151,7 @@ function Actions({
               contractId={contract.id}
               roomNumber={contract.roomNumber}
               currentEnd={contract.plannedEndDate}
-              suggestedEnd={renewedEnd(contract.plannedEndDate, day)}
+              suggestedEnd={suggestedRenewalEnd(contract.plannedEndDate, day)}
               inList
             />
           ) : (
@@ -192,10 +192,10 @@ export default async function ContractsPage({
   const search = privateSearch(user.sessionId).read(q);
   const day = today();
   const filter = status === "ended" ? "ended" : "active";
-  const contracts = await listContracts(getDatabase(), {
-    ended: filter === "ended",
+  const { contracts, statuses } = await ledgerView(user, async (db) => {
+    const contracts = await listContracts(db, { ended: filter === "ended" });
+    return { contracts, statuses: await paymentStatuses(db, contracts, day) };
   });
-  const statuses = await paymentStatuses(getDatabase(), contracts, day);
   const shown = contracts.filter(({ roomNumber, tenants }) =>
     matches(search, roomNumber, ...tenants.map(({ fullName }) => fullName)),
   );

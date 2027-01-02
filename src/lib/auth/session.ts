@@ -25,6 +25,7 @@ export type CurrentUser = {
   name: string;
   role: Role;
   guest?: boolean;
+  guestUntil?: number;
 };
 
 export async function getCurrentUser(): Promise<CurrentUser | null> {
@@ -35,11 +36,12 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
     if (!demoEnabled(requestHeaders.get("host"))) return null;
     const token = (await cookies()).get(DEMO_COOKIE)?.value;
     const sessionId =
-      token && demoSessions(getEnv().BETTER_AUTH_SECRET).read(token);
+      token && demoSessions(getEnv().BETTER_AUTH_SECRET).details(token);
     return sessionId
       ? {
           id: "demo-guest",
-          sessionId,
+          sessionId: sessionId.id,
+          guestUntil: sessionId.until,
           name: "Khách trải nghiệm",
           role: "user",
           guest: true,

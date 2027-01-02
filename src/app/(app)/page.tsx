@@ -7,10 +7,11 @@ import {
   Wallet,
 } from "lucide-react";
 import Link from "next/link";
+import { ledgerView } from "@/assistant/guest-view";
 import { RoomTag } from "@/components/list-parts";
 import { PageHeader } from "@/components/page-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { getDatabase } from "@/db/client";
+
 import { type Dashboard, loadDashboard } from "@/domain/dashboard/service";
 import { canWrite, requireUser } from "@/lib/auth/session";
 import { today } from "@/lib/dates";
@@ -144,9 +145,10 @@ function RoomsInDebt({
 }
 
 export default async function DashboardPage() {
-  const editable = canWrite(await requireUser());
+  const user = await requireUser();
+  const editable = canWrite(user);
   const day = today();
-  const shown = await loadDashboard(getDatabase(), day);
+  const shown = await ledgerView(user, (db) => loadDashboard(db, day));
   const { rooms, toBill, toRenew, unpaid, debt, income } = shown;
 
   return (

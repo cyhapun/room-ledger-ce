@@ -6,45 +6,25 @@ import {
   periodOf,
 } from "@/domain/billing/period";
 
-/** Editable defaults for new contracts. */
-export function contractDefaults(deposit?: string, months?: string) {
-  const amount = Number(deposit || "0");
-  const term = Number(months || "12");
-  if (
-    !Number.isInteger(amount) ||
-    amount < 0 ||
-    amount > 1_000_000_000 ||
-    !Number.isInteger(term) ||
-    term < 1 ||
-    term > 120
-  ) {
-    throw new Error("Invalid contract defaults");
-  }
-  return { amount, term };
-}
-
-const defaults = contractDefaults(
-  process.env.NEXT_PUBLIC_DEFAULT_DEPOSIT,
-  process.env.NEXT_PUBLIC_TERM_MONTHS,
-);
-export const USUAL_DEPOSIT = defaults.amount;
-const USUAL_MONTHS = defaults.term;
-
 /** The end after a number of usual terms, on the same day of the month. */
-export function usualEnd(from: string, terms = 1): string {
-  return dueDate(from, addMonths(periodOf(from), terms * USUAL_MONTHS));
+export function usualEnd(from: string, terms = 1, months = 12): string {
+  return dueDate(from, addMonths(periodOf(from), terms * months));
 }
 
 /** The first end after the given day, counted on from the agreed one. */
-export function renewedEnd(plannedEndDate: string | null, day: string): string {
+export function renewedEnd(
+  plannedEndDate: string | null,
+  day: string,
+  months = 12,
+): string {
   if (!plannedEndDate) {
-    return usualEnd(day);
+    return usualEnd(day, 1, months);
   }
   let terms = 1;
-  while (usualEnd(plannedEndDate, terms) <= day) {
+  while (usualEnd(plannedEndDate, terms, months) <= day) {
     terms++;
   }
-  return usualEnd(plannedEndDate, terms);
+  return usualEnd(plannedEndDate, terms, months);
 }
 
 type Term = { endedOn: string | null; plannedEndDate: string | null };

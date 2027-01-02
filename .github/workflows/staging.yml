@@ -1,0 +1,61 @@
+name: Stage verified candidate
+on:
+  workflow_run:
+    workflows: [CI, Demo PR lifecycle]
+    types: [completed]
+
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  stage:
+    if: >-
+      github.repository == 'cyhapun/room-ledger-ce' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name != 'workflow_run' ||
+       ((github.event.workflow_run.event == 'pull_request' ||
+         (github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main')) &&
+        github.event.workflow_run.path == '.github/workflows/ci.yml') ||
+       (github.event.workflow_run.event == 'pull_request' &&
+        github.event.workflow_run.path == '.github/workflows/demo-pr-lifecycle.yml'))
+    concurrency:
+      group: shared-staging
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: read
+      actions: read
+      statuses: read
+    steps:
+      # Never fetch a candidate tree or execute PR code with these permissions.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: refs/heads/main
+          persist-credentials: false
+          sparse-checkout: scripts/release
+      - name: Reconcile reservations and ready PRs
+        id: queue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/release/queue.mjs
+      - name: Verify the active staging gateway
+        if: steps.queue.outputs.sha != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.queue.outputs.sha }}
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          for attempt in {1..12}; do
+            test "$(gh api "$repo/git/ref/heads/staging" --jq .object.sha)" = "$SHA"
+            state=$(gh api "$repo/commits/$SHA/status" --jq '.statuses[] | select((.context == "Vercel" or .context == "Vercel – room-ledger-demo") and ((.target_url // "") | test("^https://vercel[.]com/[^/]+/room-ledger-demo/[^/]+$"))) | .state')
+            if [[ "$state" == success ]]; then break; fi
+            sleep 10
+          done
+          test "$state" = success
+          gateway=$(curl -sS --max-time 12 --retry 1 -o /dev/null -w '%{http_code} %{redirect_url}' https://room-ledger-demo.vercel.app/)
+          test "$gateway" = "307 https://room-ledger-demo.vercel.app/login"

@@ -21,7 +21,7 @@ import { ReferenceRegistry } from "./reference-registry";
 import { eventSchema, type State, start, step } from "./workflow";
 
 const version = { id: z.uuid(), revision: z.int().min(0).max(40) };
-const request = z.union([
+export const chatRequest = z.union([
   z.strictObject({ list: z.literal(true) }),
   z.strictObject({ ...version, remove: z.literal(true) }),
   z.strictObject({
@@ -144,7 +144,7 @@ export async function converse(
   fixedPrivacy?: "v1.5",
   live = false,
 ): Promise<Thread[]> {
-  const command = request.parse(input);
+  const command = chatRequest.parse(input);
   let registry: ReferenceRegistry | undefined;
   let modelText: string | AgentResult | undefined;
   if (interpret && "event" in command && "text" in command.event) {

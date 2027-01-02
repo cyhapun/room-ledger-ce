@@ -137,6 +137,7 @@ export function Lab({
   ledger,
   mentions,
   fixedPrivacy,
+  guestRemaining,
   live = false,
 }: {
   initial: Thread[];
@@ -144,8 +145,11 @@ export function Lab({
   ledger: boolean;
   mentions: Mention[];
   fixedPrivacy?: "v1.5";
+  guestRemaining?: number;
   live?: boolean;
 }) {
+  const guest = guestRemaining !== undefined;
+  const [remaining, setRemaining] = useState(guestRemaining);
   const [threads, setThreads] = useState(initial);
   const [selected, select] = useState<string | undefined>(initial[0]?.id);
   const [text, edit] = useState("");
@@ -283,9 +287,11 @@ export function Lab({
 
   const label = (key: keyof typeof buttons) =>
     ledger && key === "confirm"
-      ? live
-        ? "Xác nhận ghi vào sổ"
-        : "Xác nhận ghi vào Staging"
+      ? guest
+        ? "Xác nhận lưu vào bản thử"
+        : live
+          ? "Xác nhận ghi vào sổ"
+          : "Xác nhận ghi vào Staging"
       : ledger && key === "view"
         ? "Xem hóa đơn"
         : buttons[key];
@@ -379,10 +385,11 @@ export function Lab({
           result = await streamText(input, (label) =>
             setPending({ message, caption: label }),
           );
-          if (result.code !== "overload" || attempt >= 2) break;
+          if (guest || result.code !== "overload" || attempt >= 2) break;
           if (!(await waitToRetry(attempt === 0 ? 5 : 10))) return;
         }
       } else result = await runRehearsal(input);
+      if (result.remaining !== undefined) setRemaining(result.remaining);
       if (!result.threads) {
         setFailure(result.code ?? "");
         notify(result.error ?? "Hãy thử lại sau.");
@@ -491,7 +498,9 @@ export function Lab({
           })}
         </div>
         <p className="px-2 pt-3 text-muted-foreground text-xs">
-          Lịch sử lưu trong 30 ngày
+          {guest
+            ? "Lịch sử chỉ có trong phiên 30 phút này."
+            : "Lịch sử lưu trong 30 ngày"}
         </p>
       </aside>
       <div className="grid min-h-0 min-w-0 grid-rows-[auto_minmax(0,1fr)_auto]">
@@ -512,11 +521,13 @@ export function Lab({
               {current?.title ?? "Trợ lý Room Ledger"}
             </h1>
             <p className="truncate text-muted-foreground text-xs">
-              {gemini
-                ? live
-                  ? "Gemini 3.5 Flash-Lite"
-                  : "Gemini 3.5 Flash-Lite · Dữ liệu mẫu"
-                : "Thử nghiệm · Dữ liệu mẫu"}
+              {guest
+                ? `Bản thử riêng · Còn ${remaining}/10 tin nhắn`
+                : gemini
+                  ? live
+                    ? "Gemini 3.5 Flash-Lite"
+                    : "Gemini 3.5 Flash-Lite · Dữ liệu mẫu"
+                  : "Thử nghiệm · Dữ liệu mẫu"}
             </p>
           </div>
           {current && (
@@ -560,11 +571,13 @@ export function Lab({
                     Hôm nay bạn cần làm gì?
                   </h2>
                   <p className="text-muted-foreground text-sm">
-                    {ledger
-                      ? live
-                        ? "Tra cứu hóa đơn, ghi điện và lập hóa đơn."
-                        : "Ghi điện và lập hóa đơn cho các phòng mẫu trên Staging."
-                      : "Thử ghi điện và lập hóa đơn bằng dữ liệu mẫu."}
+                    {guest
+                      ? "Thử ghi điện hoặc lập hóa đơn. Thay đổi chỉ hiển thị trong phiên của bạn."
+                      : ledger
+                        ? live
+                          ? "Tra cứu hóa đơn, ghi điện và lập hóa đơn."
+                          : "Ghi điện và lập hóa đơn cho các phòng mẫu trên Staging."
+                        : "Thử ghi điện và lập hóa đơn bằng dữ liệu mẫu."}
                   </p>
                 </div>
                 <div className="grid gap-2 sm:grid-cols-3">
@@ -622,9 +635,11 @@ export function Lab({
                                 )}
                               />
                               {state.receipt
-                                ? live
-                                  ? "Đã ghi vào sổ"
-                                  : "Đã ghi vào Staging"
+                                ? guest
+                                  ? "Đã lưu vào bản thử riêng"
+                                  : live
+                                    ? "Đã ghi vào sổ"
+                                    : "Đã ghi vào Staging"
                                 : statuses[state.status]}
                             </p>
                           )
@@ -874,10 +889,13 @@ export function Lab({
             )}
             {canCompare && (
               <>
-                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs">
-                  {fixedPrivacy ? (
-                    <span>Quyền riêng tư V1.5</span>
-                  ) : (
+                <div
+                  className={cn(
+                    "flex flex-wrap items-center gap-x-2 gap-y-1 text-xs",
+                    fixedPrivacy ? "justify-end" : "justify-between",
+                  )}
+                >
+                  {!fixedPrivacy && (
                     <label className="inline-flex min-h-8 items-center gap-2">
                       Quyền riêng tư
                       <select
@@ -1115,13 +1133,15 @@ export function Lab({
               id="assistant-privacy-note"
               className="text-center text-muted-foreground text-xs"
             >
-              {ledger && gemini
-                ? privacy
-                  ? "Tin nhắn có thể được gửi tới Gemini. Dùng @ hoặc bôi đen để che thông tin riêng tư."
-                  : "Tin nhắn được gửi nguyên văn tới Gemini. Tránh nhập thông tin riêng tư."
-                : ledger
-                  ? "Staging · Ghi vào sổ dữ liệu mẫu khi xác nhận"
-                  : "Mô phỏng tháng 01/2027 · Không ghi vào sổ trọ"}
+              {guest
+                ? "Chỉ dùng dữ liệu giả. Tin nhắn có thể gửi tới dịch vụ AI. Phiên hết hạn sau 30 phút."
+                : ledger && gemini
+                  ? privacy
+                    ? "Tin nhắn có thể được gửi tới Gemini. Dùng @ hoặc bôi đen để che thông tin riêng tư."
+                    : "Tin nhắn được gửi nguyên văn tới Gemini. Tránh nhập thông tin riêng tư."
+                  : ledger
+                    ? "Staging · Ghi vào sổ dữ liệu mẫu khi xác nhận"
+                    : "Mô phỏng tháng 01/2027 · Không ghi vào sổ trọ"}
             </p>
           </div>
         </footer>

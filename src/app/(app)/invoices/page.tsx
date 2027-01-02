@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { Eye, HandCoins, ImageDown, Plus, ReceiptText } from "lucide-react";
+import { ledgerView } from "@/assistant/guest-view";
 import { type Column, DataTable } from "@/components/data-table";
 import { FilterLinks } from "@/components/filter-links";
 import { LinkButton } from "@/components/link-button";
@@ -12,7 +13,7 @@ import {
 import { PageHeader } from "@/components/page-header";
 import { SearchBox } from "@/components/search-box";
 import { Badge } from "@/components/ui/badge";
-import { getDatabase } from "@/db/client";
+
 import { contractsToBill, listInvoices } from "@/domain/billing/overview";
 import { formatPeriod, periodOf } from "@/domain/billing/period";
 import { canWrite, requireUser } from "@/lib/auth/session";
@@ -153,11 +154,13 @@ export default async function InvoicesPage({
     FILTERS.find(({ value }) => value === status)?.value ?? "month";
   const day = today();
   const period = periodOf(day);
-  const [invoices, open, toBill] = await Promise.all([
-    listInvoices(getDatabase(), filter, period),
-    listInvoices(getDatabase(), "open", period),
-    contractsToBill(getDatabase(), period),
-  ]);
+  const [invoices, open, toBill] = await ledgerView(user, (db) =>
+    Promise.all([
+      listInvoices(db, filter, period),
+      listInvoices(db, "open", period),
+      contractsToBill(db, period),
+    ]),
+  );
   const type = kind === "monthly" || kind === "settlement" ? kind : "all";
   const query: Record<string, string> =
     search && typeof q === "string" ? { q } : {};

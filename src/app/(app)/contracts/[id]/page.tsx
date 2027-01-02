@@ -8,6 +8,7 @@ import {
   Users,
 } from "lucide-react";
 import { notFound } from "next/navigation";
+import { ledgerView } from "@/assistant/guest-view";
 import { LinkButton } from "@/components/link-button";
 import { PageHeader } from "@/components/page-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -15,10 +16,11 @@ import { getDatabase } from "@/db/client";
 import { depositShortfall } from "@/domain/billing/calculate";
 import { paymentStatuses } from "@/domain/billing/overview";
 import { contractInvoices } from "@/domain/billing/queries";
+import { suggestedRenewalEnd } from "@/domain/contracts/defaults";
 import { listPhotos } from "@/domain/contracts/photos";
 import { listRenewals } from "@/domain/contracts/queries";
 import { findContract } from "@/domain/contracts/service";
-import { renewedEnd } from "@/domain/contracts/terms";
+
 import { canWrite, requireUser } from "@/lib/auth/session";
 import { today, vietnamDate } from "@/lib/dates";
 import { formatDate, formatMoney, formatNumber } from "@/lib/format";
@@ -36,12 +38,13 @@ export default async function ContractPage({
   if (!contract) {
     notFound();
   }
-  const invoices = await contractInvoices(getDatabase(), contract.id);
+  const { invoices, status } = await ledgerView(user, async (db) => ({
+    invoices: await contractInvoices(db, contract.id),
+    status: (await paymentStatuses(db, [contract], today())).get(contract.id),
+  }));
   const renewals = await listRenewals(getDatabase(), contract.id);
   const day = today();
-  const status = (await paymentStatuses(getDatabase(), [contract], day)).get(
-    contract.id,
-  );
+
   const facts = [
     { label: "Tiền thuê", value: `${formatMoney(contract.rent)}/tháng` },
     {
@@ -94,7 +97,7 @@ export default async function ContractPage({
               contractId={contract.id}
               roomNumber={contract.roomNumber}
               currentEnd={contract.plannedEndDate}
-              suggestedEnd={renewedEnd(contract.plannedEndDate, day)}
+              suggestedEnd={suggestedRenewalEnd(contract.plannedEndDate, day)}
             />
             <LinkButton
               href={`/contracts/${contract.id}/settle`}
