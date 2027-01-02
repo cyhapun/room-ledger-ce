@@ -70,11 +70,13 @@ export async function runChat(input: unknown, progress?: Progress) {
         input,
         enabled && ledger
           ? async (state, text, recent, first, references, privateTurn) => {
-              const options = references.length ? await listMentions(db) : [];
+              const options =
+                references.length || privateTurn ? await listMentions(db) : [];
               const targets = references.flatMap(({ id, kind, alias }) => {
-                const option = options.find(
+                const matching = options.filter(
                   (item) => item.id === id && item.kind === kind,
                 );
+                const option = matching.length === 1 ? matching[0] : undefined;
                 return option
                   ? [
                       {
@@ -124,7 +126,7 @@ export async function runChat(input: unknown, progress?: Progress) {
                 progress,
                 first,
                 targets,
-                privateTurn,
+                privateTurn && { ...privateTurn, options },
               );
             }
           : undefined,
