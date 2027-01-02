@@ -1,9 +1,9 @@
-import { cookies, headers } from "next/headers";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getDatabase } from "@/db/client";
 import { getEnv } from "@/lib/env";
 import { type Auth, createAuth } from "./auth";
-import { DEMO_COOKIE, demoEnabled, demoSessions } from "./demo";
+import { demoEnabled, trialSession } from "./demo";
 import { hasPermission, type Permission, type Role } from "./permissions";
 
 let auth: Auth | undefined;
@@ -32,24 +32,19 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
   // Read headers first: it marks the page as dynamic, so builds never get here.
   const requestHeaders = await headers();
   const session = await getAuth().api.getSession({ headers: requestHeaders });
-  if (!session) {
-    if (!demoEnabled(requestHeaders.get("host"))) return null;
-    const token = (await cookies()).get(DEMO_COOKIE)?.value;
-    const sessionId =
-      token && demoSessions(getEnv().BETTER_AUTH_SECRET).details(token);
-    return sessionId
-      ? {
-          id: "demo-guest",
-          sessionId: sessionId.id,
-          guestUntil: sessionId.until,
-          name: "Khách trải nghiệm",
-          role: "user",
-          guest: true,
-        }
-      : null;
-  }
+  if (!session) return null;
+  const trial = demoEnabled(requestHeaders.get("host"))
+    ? trialSession(session.user, session.session)
+    : {};
+  if (!trial) return null;
   const { id, name, role } = session.user;
-  return { sessionId: session.session.id, id, name, role: role as Role };
+  return {
+    ...trial,
+    sessionId: session.session.id,
+    id,
+    name,
+    role: role as Role,
+  };
 }
 
 /** For pages: sends visitors without a session to the sign-in page. */

@@ -1,5 +1,5 @@
-import { expect, it, vi } from "vitest";
-import { DEMO_SECONDS, demoEnabled, demoSessions } from "./demo";
+import { expect, it } from "vitest";
+import { DEMO_SECONDS, demoEnabled, trialSession } from "./demo";
 
 it("rejects unrelated databases, hosts and preview builds", () => {
   const host = "room-ledger-demo.vercel.app";
@@ -23,20 +23,21 @@ it("rejects unrelated databases, hosts and preview builds", () => {
   expect(demoEnabled("127.0.0.1:3333", local)).toBe(true);
   expect(demoEnabled("127.0.0.1:3333", { ...local, VERCEL: "1" })).toBe(false);
 });
-it("issues independent expiring visitor sessions and rejects invalid cookies", () => {
-  vi.useFakeTimers();
-  try {
-    const sessions = demoSessions("test secret");
-    const token = sessions.issue();
-    expect(sessions.read(token)).toBeTruthy();
-    expect(sessions.read(token)).not.toBe(sessions.read(sessions.issue()));
-    expect(sessions.read("invalid")).toBeNull();
-    expect(demoSessions("other").read(token)).toBeNull();
-    vi.advanceTimersByTime(DEMO_SECONDS * 1000);
-    expect(sessions.read(token)).toBeNull();
-  } finally {
-    vi.useRealTimers();
-  }
+it("restricts trial workspaces to invited viewers for at most 30 minutes", () => {
+  const session = { createdAt: new Date(0), expiresAt: new Date(86400000) };
+  const viewer = { role: "user", name: "trial_sample" };
+  const end = DEMO_SECONDS * 1000;
+  expect(trialSession(viewer, session, 0)).toEqual({
+    guest: true,
+    guestUntil: end,
+  });
+  expect(trialSession(viewer, session, end)).toBeNull();
+  expect(
+    trialSession(viewer, { ...session, expiresAt: new Date(5) }, 6),
+  ).toBeNull();
+  expect(trialSession({ ...viewer, name: "viewer" }, session, 0)).toEqual({});
+  for (const role of ["admin", "manager"])
+    expect(trialSession({ ...viewer, role }, session, 0)).toEqual({});
 });
 
 it("requires an explicitly pinned demo database on the hosted demo", async () => {

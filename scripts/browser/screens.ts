@@ -85,16 +85,16 @@ export async function checkScreens(
     console.log(width, label);
   };
   await go("/login");
-  await button("Trải nghiệm ngay").click();
-  await page.waitForURL("**/");
-  await see("Kỳ hạn tháng này");
+  await see("Liên hệ tác giả");
+  assert.equal(await button("Trải nghiệm ngay").count(), 0);
+  await login("trial_sample", password);
   await go("/rooms/new");
   assert.equal(new URL(page.url()).pathname, "/rooms");
   for (const path of ["/accounts", "/security", "/assistant"]) {
     await go(path);
     assert.equal(new URL(page.url()).pathname, "/");
   }
-  await button("Tài khoản Khách trải nghiệm").click();
+  await button("Tài khoản trial_sample").click();
   assert.equal(await page.getByText("Bảo mật và thiết bị").count(), 0);
   await page.getByRole("menuitem", { name: "Đăng xuất" }).click();
   await page.waitForURL("**/login");

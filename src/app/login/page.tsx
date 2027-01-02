@@ -1,12 +1,11 @@
+import { ExternalLink } from "lucide-react";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { guestChatEnabled } from "@/assistant/access";
 import { Logo } from "@/components/logo";
 import { StagingLabel } from "@/components/staging-label";
 import { demoEnabled } from "@/lib/auth/demo";
 import { getCurrentUser } from "@/lib/auth/session";
 import { LoginForm } from "./login-form";
-import { TryDemo } from "./try-demo";
 
 export default async function LoginPage() {
   if (await getCurrentUser()) {
@@ -28,8 +27,21 @@ export default async function LoginPage() {
           </p>
         </div>
         <div className="p-8 pt-6">
-          {demo && <TryDemo assistant={guestChatEnabled(host)} />}
           <LoginForm />
+          {demo && (
+            <p className="mt-5 border-t pt-4 text-center text-sm text-muted-foreground">
+              <a
+                href="https://github.com/cyhapun"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 font-semibold text-primary hover:underline"
+              >
+                Liên hệ tác giả{" "}
+                <ExternalLink aria-hidden className="size-3.5" />
+              </a>{" "}
+              để được cấp tài khoản thử nghiệm.
+            </p>
+          )}
         </div>
       </div>
     </main>
