@@ -274,3 +274,100 @@ it("projects the latest invoice room independently of a pending draft", async ()
     });
   }
 });
+
+it("uses the same room reference for a mention and the active draft", () => {
+  const registry = new ReferenceRegistry({
+    owner: "synthetic-owner",
+    threadId: crypto.randomUUID(),
+    revision: 0,
+    expiresAt: Date.now() + 60000,
+  });
+  const target = {
+    alias: "@ref_1_1",
+    kind: "room",
+    room: 71,
+    entityId: "room-a",
+  };
+  const session = privateConversation(
+    {
+      registry,
+      hybrid: true,
+      options: [{ id: "room-a", kind: "room", room: 71, label: "Room A" }],
+    },
+    { ...start, room: 71 },
+    target.alias,
+    [],
+    [target],
+    "2027-02-01",
+  );
+  expect(session.safe.message).toBe(session.safe.current.room);
+});
+
+it("reuses verified aliases across reloads and rejects readings for a different room", async () => {
+  const binding = {
+    owner: "synthetic-owner",
+    threadId: crypto.randomUUID(),
+    revision: 0,
+    expiresAt: Date.now() + 60000,
+  };
+  const registry = new ReferenceRegistry(binding);
+  const old = registry.issue({
+    kind: "ROOM",
+    source: "mention:room-a",
+    purpose: "room",
+    value: 71,
+    version: "71",
+  });
+  const unverifiable = registry.issue({
+    kind: "ROOM",
+    source: "room:71",
+    purpose: "room",
+    value: 71,
+    version: "71",
+  });
+  const snapshot = registry.snapshotForNextRevision();
+  const restored = new ReferenceRegistry(snapshot.binding, snapshot);
+  const options = [
+    { id: "room-a", kind: "room" as const, room: 71, label: "Room A" },
+    { id: "room-b", kind: "room" as const, room: 72, label: "Room B" },
+  ];
+  const targets = options.map((option, i) => ({
+    ...option,
+    alias: `@ref_1_${i}`,
+    entityId: option.id,
+  }));
+  const session = privateConversation(
+    { registry: restored, hybrid: true, options },
+    { ...start, room: 71, period: "2027-02" },
+    "Kỳ này @ref_1_0 thì số mới là 160 còn @ref_1_1 thì 220",
+    [{ question: old, answer: unverifiable }],
+    targets,
+    "2027-02-01",
+  );
+  const a = session.safe.current.room;
+  expect(a).toBeDefined();
+  expect(session.safe.recent[0]).toMatchObject({
+    question: a,
+    answer: "[Tham chiếu cần chọn lại]",
+  });
+  expect(
+    await session.decode("prepare_invoice", {
+      room: a,
+      period: "2027-02",
+      index: "160",
+    }),
+  ).toMatchObject({ indexText: "160" });
+  expect(
+    await session.decode("prepare_invoice", {
+      room: a,
+      period: "2027-02",
+      index: "220",
+    }),
+  ).toMatchObject({ indexText: "" });
+  await expect(
+    session.decode("prepare_invoice", {
+      room: unverifiable,
+      period: "2027-02",
+    }),
+  ).rejects.toThrow();
+});

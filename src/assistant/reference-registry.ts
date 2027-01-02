@@ -115,6 +115,21 @@ export class ReferenceRegistry {
     return token;
   }
 
+  findToken(kind: ReferenceKind, source: string) {
+    const matches = [...this.fields].filter(
+      ([, field]) => field.kind === kind && field.source === source,
+    );
+    return matches.length === 1 ? matches[0][0] : undefined;
+  }
+
+  isScalar(token: string) {
+    const kind = this.fields.get(token)?.kind;
+    return (
+      kind !== undefined &&
+      ["PERIOD", "DATE", "MONEY", "RATE", "READING"].includes(kind)
+    );
+  }
+
   async resolveDisplay(token: string, authorize: Authorization) {
     const field = this.fields.get(token);
     if (!field || !this.active() || !(await authorize(field)) || !this.active())

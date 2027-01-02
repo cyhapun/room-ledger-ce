@@ -3,15 +3,18 @@ import { z } from "zod";
 import type { Database } from "@/db/client";
 import { contracts, invoices, rooms } from "@/db/schema";
 import { invoiceTotal, usageOf } from "@/domain/billing/calculate";
+import { draftMonthlyInvoice } from "@/domain/billing/draft";
 import { PERIOD_PATTERN } from "@/domain/billing/period";
 import {
   contractReadings,
   findTariff,
   loadInvoices,
 } from "@/domain/billing/queries";
+import { BusinessRuleError } from "@/domain/errors";
 import catalog from "../../knowledge/assistant.json";
 import { analytics, analyticsTools, isAnalyticsTool } from "./analytics";
 import { guidanceFor } from "./guidance";
+import { ledgerContext } from "./ledger";
 import type { Proposal, State } from "./workflow";
 
 const room = z.int().min(1).max(99);
@@ -41,6 +44,10 @@ const tools = {
   get_room: [
     target,
     "Read active contract start, rent and utility tariffs in the selected month.",
+  ],
+  quote_electricity: [
+    prepare,
+    "Read recorded electricity usage and price for a billed period or calculate an estimate with the exact user-entered index. Call for each requested room. No draft and no write.",
   ],
   get_meter_readings: [
     target,
@@ -186,6 +193,72 @@ export async function executeTool(
         ask: "Use list_invoices to read this invoice. Ask for a separate room reference before preparing new work.",
       },
     };
+  if (name === "quote_electricity") {
+    const input = prepare.parse(args);
+    if (!input.period) return { data: { ask: "Ask for the billing period." } };
+    const context = await ledgerContext(db, input.room, date, input.period);
+    if (scope?.contractId && scope.contractId !== context.contractId)
+      return { data: { ask: "Select the current contract." } };
+    if (context.existingInvoiceId) {
+      const [bill] = await loadInvoices(
+        db,
+        and(
+          eq(invoices.id, context.existingInvoiceId),
+          isNull(invoices.voidedAt),
+        ),
+      );
+      const line = bill?.lines.find((item) => item.kind === "electricity");
+      return line
+        ? {
+            data: {
+              period: input.period,
+              usage: line.quantity,
+              amount: line.amount,
+              issued: true,
+            },
+          }
+        : {
+            data: { ask: "No electricity line is available on this invoice." },
+          };
+    }
+    if (context.problem || !context.month.utilities)
+      return {
+        data: {
+          ask: "An electricity estimate is unavailable for this period.",
+        },
+      };
+    const entered =
+      input.index &&
+      message
+        .replace(/@ref_\d{1,2}_\d{1,2}(?!\d)/g, "")
+        .match(/\d+(?:[.,]\d+)*/g)
+        ?.includes(input.index);
+    if (input.index && !entered)
+      return { data: { ask: "Ask for the exact index for this room." } };
+    const index = entered
+      ? Number(input.index?.replaceAll(".", ""))
+      : context.recorded;
+    if (index === undefined || index < context.month.utilities.previousIndex)
+      return { data: { ask: "Ask for a valid closing index for this room." } };
+    try {
+      const draft = draftMonthlyInvoice(context.month, { currentIndex: index });
+      const line = draft.lines.find((item) => item.kind === "electricity");
+      if (line)
+        return {
+          data: {
+            period: input.period,
+            usage: line.quantity,
+            amount: line.amount,
+            issued: false,
+          },
+        };
+    } catch (error) {
+      if (!(error instanceof BusinessRuleError)) throw error;
+    }
+    return {
+      data: { ask: "An electricity estimate is unavailable for this period." },
+    };
+  }
   if (name === "prepare_invoice" || name === "prepare_meter_reading") {
     const input = prepare.parse(args);
     const mode = name === "prepare_invoice" ? "invoice" : "meter";
@@ -214,6 +287,7 @@ export async function executeTool(
       data: {},
       proposal: {
         room: input.room,
+        ...(scope?.contractId ? { expectedContractId: scope.contractId } : {}),
         mode: continuing ? undefined : mode,
         month: continuing ? undefined : month,
         year: continuing ? undefined : year,
@@ -243,7 +317,11 @@ export async function executeTool(
       ),
     );
   const contract = active[0];
-  if (active.length !== 1 || contract.start > date)
+  if (
+    active.length !== 1 ||
+    contract.start > date ||
+    (scope?.contractId && scope.contractId !== contract.id)
+  )
     return { data: { active: false } };
   if (name === "get_room") {
     const rate = await findTariff(

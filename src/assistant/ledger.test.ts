@@ -275,3 +275,142 @@ it("discards approvals and readings when changing rooms or periods", () => {
     );
   }
 });
+
+it("keeps two scoped invoice results when the model contradicts the ledger", async () => {
+  const db = await createTestDatabase();
+  try {
+    const { agentTurn } = await import("./llm");
+    const { ReferenceRegistry } = await import("./reference-registry");
+    const current = periodOf(today());
+    const options = [];
+    for (const [room, rent] of [
+      [71, 120000],
+      [72, 80000],
+    ] as const) {
+      const contract = await addContract(db, {
+        startDate: `${current}-01`,
+        rent,
+      });
+      await db
+        .update(rooms)
+        .set({ number: String(room) })
+        .where(eq(rooms.id, contract.roomId));
+      await issueMonthlyInvoice(db, actor, {
+        contractId: contract.id,
+        period: current,
+      });
+      options.push({
+        kind: "room" as const,
+        room,
+        id: contract.roomId,
+        label: `Phòng ${room}`,
+      });
+    }
+    const targets = options.map(({ room, id, kind }, i) => ({
+      room,
+      kind,
+      entityId: id,
+      alias: `@ref_1_${i}`,
+    }));
+    const registry = new ReferenceRegistry({
+      owner: "synthetic-editor",
+      threadId: randomUUID(),
+      revision: 0,
+      expiresAt: Date.now() + 60000,
+    });
+    let round = 0;
+    const result = await agentTurn(
+      db,
+      "mock",
+      start,
+      "Kiểm tra @ref_1_0 và @ref_1_1",
+      [],
+      () => {},
+      async (_, init) => {
+        const body = JSON.parse(String(init?.body));
+        const context = JSON.parse(body.contents[0].parts[0].text);
+        const parts =
+          round < 2
+            ? [
+                {
+                  functionCall: {
+                    name: "list_invoices",
+                    args: {
+                      room: context.references[1 - round].reference,
+                      period: current,
+                    },
+                  },
+                },
+              ]
+            : [{ text: "Không có hóa đơn. Hãy bấm nút xác nhận để lập." }];
+        round++;
+        return Response.json({
+          candidates: [
+            { finishReason: "STOP", content: { role: "model", parts } },
+          ],
+        });
+      },
+      undefined,
+      false,
+      targets,
+      { registry, options, hybrid: true },
+    );
+    expect(result).toMatchObject({
+      answer: expect.stringContaining("đã tìm thấy"),
+      lists: [
+        {
+          filter: { room: 72, period: current },
+          count: 1,
+          rows: [{ room: "72" }],
+        },
+        {
+          filter: { room: 71, period: current },
+          count: 1,
+          rows: [{ room: "71" }],
+        },
+      ],
+    });
+  } finally {
+    await db.$client.close();
+  }
+});
+
+it("quotes electricity using billing calculations without writing a draft", async () => {
+  const db = await createTestDatabase();
+  try {
+    const { executeTool } = await import("./tools");
+    const current = periodOf(today());
+    const previous = addMonths(current, -1);
+    const contract = await addContract(db, { startDate: `${previous}-01` });
+    await db
+      .update(rooms)
+      .set({ number: "71" })
+      .where(eq(rooms.id, contract.roomId));
+    await db.insert(tariffs).values({
+      roomId: contract.roomId,
+      effectiveFrom: `${previous}-01`,
+      electricityPrice: 2000,
+      waterFee: 0,
+    });
+    await issueMonthlyInvoice(db, actor, {
+      contractId: contract.id,
+      period: previous,
+    });
+    const args = { room: 71, period: current, index: "1060" };
+    const result = await executeTool(
+      db,
+      "quote_electricity",
+      args,
+      start,
+      "1060",
+      today(),
+    );
+    expect(result).toEqual({
+      data: { period: current, usage: 60, amount: 120000, issued: false },
+    });
+    expect(await contractReadings(db, contract.id)).toHaveLength(0);
+    expect(await contractInvoices(db, contract.id)).toHaveLength(1);
+  } finally {
+    await db.$client.close();
+  }
+});

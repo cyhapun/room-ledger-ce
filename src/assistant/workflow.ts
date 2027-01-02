@@ -34,6 +34,7 @@ type Input = {
   dotted?: number;
 };
 export type Proposal = Input & {
+  expectedContractId?: string;
   month?: string;
   year?: string;
   lookupOnly?: boolean;
@@ -45,6 +46,7 @@ export const start: State = {
 };
 export type State = Input & {
   list?: import("./tools").BillList;
+  lists?: import("./tools").BillList[];
   status:
     | "idle"
     | "meterFormat"
@@ -503,14 +505,14 @@ export function step(
     if (input.index === undefined)
       return ask(
         "reading",
-        "Chỉ số trước là " +
+        `Phòng ${input.room} · ${formatPeriod(month.period)}. Chỉ số trước là ` +
           formatNumber(month.utilities.previousIndex) +
           ". Chỉ số điện hiện tại là bao nhiêu?",
       );
     if (input.index < month.utilities.previousIndex)
       return ask(
         "falling",
-        `Chỉ số vừa nhập ${formatNumber(input.index)} thấp hơn kỳ trước (${formatNumber(month.utilities.previousIndex)}). Bạn nhập nhầm hay đã thay đồng hồ? Nhập lại số hoặc dùng biểu mẫu thay đồng hồ.`,
+        `Phòng ${input.room} · ${formatPeriod(month.period)}. Chỉ số vừa nhập ${formatNumber(input.index)} thấp hơn kỳ trước (${formatNumber(month.utilities.previousIndex)}). Bạn nhập nhầm hay đã thay đồng hồ? Nhập lại số hoặc dùng biểu mẫu thay đồng hồ.`,
       );
   }
   let draft: MonthlyDraft;
@@ -526,7 +528,7 @@ export function step(
   if (draft.unusual && !input.checked)
     return ask(
       "unusual",
-      "Tiêu thụ " +
+      `Phòng ${input.room} · ${formatPeriod(month.period)}. Tiêu thụ ` +
         draft.unusual.usage +
         " kWh, thường dùng " +
         draft.unusual.usual +
