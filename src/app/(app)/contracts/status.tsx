@@ -36,12 +36,12 @@ const PAYMENT = {
   ended: { label: "Đã kết thúc", variant: "muted", icon: CircleCheck },
 } as const;
 
-export function paymentLabel(status: PaymentStatus) {
-  return PAYMENT[status].label;
+export function paymentBadgeDetails(status: PaymentStatus) {
+  return PAYMENT[status];
 }
 
 export function PaymentBadge({ status }: { status: PaymentStatus }) {
-  const { label, variant, icon: Icon } = PAYMENT[status];
+  const { label, variant, icon: Icon } = paymentBadgeDetails(status);
   return (
     <Badge variant={variant}>
       <Icon aria-hidden />
@@ -50,7 +50,26 @@ export function PaymentBadge({ status }: { status: PaymentStatus }) {
   );
 }
 
-/** What stands out about the term, and nothing for an ordinary contract. */
+export function termBadgeDetails(contract: ContractSummary, day: string) {
+  const badges: {
+    label: string;
+    variant: "secondary" | "warning" | "destructive";
+  }[] = [];
+  const { endedOn, startDate, needsReview } = contract;
+  if (!endedOn && startDate > day)
+    badges.push({
+      variant: "secondary",
+      label: `Vào ở ${formatDate(startDate)}`,
+    });
+  if (isExpiring(contract, day))
+    badges.push({ variant: "warning", label: "Sắp hết hạn" });
+  if (isPastEnd(contract, day))
+    badges.push({ variant: "destructive", label: "Đã hết hạn" });
+  if (needsReview)
+    badges.push({ variant: "destructive", label: "Cần kiểm tra" });
+  return badges;
+}
+
 export function TermBadges({
   contract,
   day,
@@ -58,19 +77,9 @@ export function TermBadges({
   contract: ContractSummary;
   day: string;
 }) {
-  const { endedOn, startDate, needsReview } = contract;
-  return (
-    <>
-      {!endedOn && startDate > day && (
-        <Badge variant="secondary">Vào ở {formatDate(startDate)}</Badge>
-      )}
-      {isExpiring(contract, day) && (
-        <Badge variant="warning">Sắp hết hạn</Badge>
-      )}
-      {isPastEnd(contract, day) && (
-        <Badge variant="destructive">Đã hết hạn</Badge>
-      )}
-      {needsReview && <Badge variant="destructive">Cần kiểm tra</Badge>}
-    </>
-  );
+  return termBadgeDetails(contract, day).map(({ label, variant }) => (
+    <Badge key={label} variant={variant}>
+      {label}
+    </Badge>
+  ));
 }
