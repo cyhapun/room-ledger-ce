@@ -14,6 +14,11 @@ import { BusinessRuleError } from "@/domain/errors";
 import catalog from "../../knowledge/assistant.json";
 import { analytics, analyticsTools, isAnalyticsTool } from "./analytics";
 import { guidanceFor } from "./guidance";
+import {
+  guidanceArguments,
+  type KnowledgeReader,
+  type KnowledgeStamp,
+} from "./knowledge/retrieve";
 import { ledgerContext } from "./ledger";
 import type { Proposal, State } from "./workflow";
 
@@ -54,19 +59,8 @@ const tools = {
     "Read recent electricity indices for the active contract, optionally by period.",
   ],
   search_guidance: [
-    z.strictObject({
-      topic: z.enum([
-        "invoice",
-        "existing",
-        "reading",
-        "replacement",
-        "warning",
-        "missing",
-        "payment",
-        "settlement",
-      ]),
-    }),
-    "Read approved guidance by topic. Use invoice for rent and water billing, reading for electricity.",
+    guidanceArguments,
+    "Use one argument: ids for up to three exact catalog IDs, topic for a single legacy ID, or query to discover IDs. Read guidance for policy questions, not for ledger facts.",
   ],
   prepare_invoice: [
     prepare,
@@ -153,6 +147,7 @@ export type ToolResult = {
   proposal?: Proposal;
   contractId?: string;
   statistics?: Awaited<ReturnType<typeof analytics>>;
+  knowledge?: KnowledgeStamp[];
 };
 export async function executeTool(
   db: Database,
@@ -162,6 +157,7 @@ export async function executeTool(
   message: string,
   date: string,
   scope?: ReferenceScope,
+  knowledge?: KnowledgeReader,
 ): Promise<ToolResult> {
   if (isAnalyticsTool(name)) {
     if (scope?.invoiceId)
@@ -177,11 +173,23 @@ export async function executeTool(
     };
   }
   if (name === "search_guidance") {
-    const { topic } = tools.search_guidance[0].parse(args);
+    if (knowledge) {
+      const result = await knowledge.read(args, state);
+      return { data: result.data, knowledge: result.stamps };
+    }
+    const { topic, ids, query } = guidanceArguments.parse(args);
+    const selected = ids ?? (topic ? [topic] : []);
+    if (query)
+      return {
+        data: {
+          rules: [],
+          matches: catalog.map((guide) => ({ id: guide.id, title: guide.id })),
+        },
+      };
     return {
       data: {
         rules: [
-          ...catalog.filter((g) => g.id === topic).map((g) => g.rule),
+          ...catalog.filter((g) => selected.includes(g.id)).map((g) => g.rule),
           ...guidanceFor(state).rules.map((rule) => rule.label),
         ],
       },

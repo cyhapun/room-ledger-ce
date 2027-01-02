@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { isAnalyticsTool } from "./analytics";
+import { guidanceResult } from "./knowledge/retrieve";
 import type { AgentContext, Exchange, Target } from "./llm";
 import type { Mention, structuredInputSchema } from "./privacy";
 import type { ReferenceRegistry } from "./reference-registry";
@@ -656,8 +657,7 @@ export function privateConversation(
         })),
       };
     }
-    if (name === "search_guidance")
-      return z.strictObject({ rules: z.array(z.string()) }).parse(data);
+    if (name === "search_guidance") return guidanceResult.parse(data);
     if ("active" in data) return { active: false };
     const source = JSON.stringify([args.room, args.period]);
     if (name === "get_room") {

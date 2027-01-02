@@ -63,3 +63,7 @@ jobs:
         env:
           ASSISTANT_GUEST_BROWSER: "1"
         run: npm run test:browser
+      - name: Exercise knowledge administration at two widths
+        env:
+          KNOWLEDGE_BROWSER: "1"
+        run: npm run test:browser

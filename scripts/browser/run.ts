@@ -9,12 +9,14 @@ import { chromium } from "playwright-core";
 import { rateLimit, rooms } from "@/db/schema";
 import { createTestDatabase } from "@/db/testing";
 import { createAccount } from "@/domain/accounts/service";
+import { checkKnowledge } from "./knowledge";
 import { checkAssistantPrivacy, checkScreens } from "./screens";
 
 const secret = () => randomBytes(32).toString("base64");
 
 // Isolated ports and random credentials. Never connect to a configured database.
 async function run() {
+  const knowledge = process.env.KNOWLEDGE_BROWSER === "1";
   const guest = process.env.ASSISTANT_GUEST_BROWSER === "1";
   const privacy = process.env.ASSISTANT_PRIVACY_BROWSER === "1";
   const db = await createTestDatabase();
@@ -143,7 +145,8 @@ async function run() {
       for (const width of [375, 1280]) {
         // Each viewport represents a separate test network in this disposable DB.
         await db.delete(rateLimit);
-        if (guest) {
+        if (knowledge) await checkKnowledge(browser, baseURL, password, width);
+        else if (guest) {
           const page = await browser.newPage({
             viewport: { width, height: 800 },
           });

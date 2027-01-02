@@ -2,6 +2,7 @@
 
 import { Dialog } from "@base-ui/react/dialog";
 import {
+  BookOpen,
   ChartPie,
   DoorOpen,
   FileSignature,
@@ -29,6 +30,7 @@ const ICONS = {
   invoices: ReceiptText,
   prices: Tag,
   accounts: ShieldUser,
+  knowledge: BookOpen,
   assistant: MessagesSquare,
 };
 export type NavIcon = keyof typeof ICONS;

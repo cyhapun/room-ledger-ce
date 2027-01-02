@@ -8,6 +8,7 @@ import {
   geminiCredentialTransport,
 } from "@/assistant/gemini-credentials";
 import { chatRequest, converse, RehearsalError } from "@/assistant/history";
+import { knowledgeReader } from "@/assistant/knowledge/retrieve";
 import {
   agentTurn,
   GeminiError,
@@ -127,6 +128,9 @@ export async function runChat(input: unknown, progress?: Progress) {
                 first,
                 targets,
                 privateTurn && { ...privateTurn, options },
+                process.env.ASSISTANT_KNOWLEDGE_DB === "1"
+                  ? knowledgeReader(db, vault, guest ? "trial" : "staff")
+                  : undefined,
               );
             }
           : undefined,

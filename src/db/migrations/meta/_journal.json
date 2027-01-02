@@ -113,6 +113,20 @@
       "when": 1798633881594,
       "tag": "0015_assistant_rehearsals",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1798907725765,
+      "tag": "0016_assistant_knowledge",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1798908415944,
+      "tag": "0017_knowledge_publication_history",
+      "breakpoints": true
     }
   ]
 }
