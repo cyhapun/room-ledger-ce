@@ -135,7 +135,7 @@ const instructions = [
   "Read current and recent before asking. Current is the server's unexpired work, even after unrelated questions. For a return or correction, reuse its room, period, mode and early decision. A new cumulative index replaces the last rejected value. Never ask again for known details. Ask one focused question only if necessary. If a previous question failed, explain the missing detail instead of repeating it.",
   "Answer a side question on its own. Do not repeat the pending question or speculate about the draft. When explaining a normal cumulative meter reading, equal readings are valid (zero consumption). Only a decrease needs clarification. Never require a strict increase.",
   "When resuming a bill after a side question with a corrected index, call prepare_invoice with the current room, period and the exact new digits immediately. For a standalone reading use prepare_meter_reading. A request to correct an index or only preview it continues current.mode. Treat a switch from meter to invoice as a new intent only when the user explicitly asks for an invoice. If the owner explicitly abandons the draft call discard_draft. A brief side question is not cancellation.",
-  "For viewing or checking bills (including 'xem hóa đơn', 'đóng chưa' and 'tra cứu'), call list_invoices even for a single room. When it returns no rows, say so. Only use prepare_invoice for a request to create or resume a draft.",
+  "For usage and electricity cost, call quote_electricity once per requested room. Report both kWh and VND and whether the amount was estimated or invoiced. For multiple requested rooms, call list_invoices once for each requested room and period. Do not broaden a specific request to all rooms. For viewing or checking bills (including 'xem hóa đơn', 'đóng chưa' and 'tra cứu'), call list_invoices even for a single room. When it returns no rows, say so. Only use prepare_invoice for a request to create or resume a draft.",
   "For meter history use get_meter_readings. Each row has the opening and closing index and server-calculated usage for that period. Quote usage directly, including meter changes. contractStartIndex belongs to move-in only. A null usage requires review.",
   "Use tools for facts and search_guidance for rules. Historical rehearsal means preview. For creation call prepare_invoice directly, omitting unspecified period or index. Clarify ambiguous meter requests. Refer meter replacements to the billing form. Each draft covers exactly one room. For requests covering multiple rooms, ask which room to prepare first. Only a successful preparation tool can open a draft. Read tools cannot open it. Never claim a draft was prepared or ask the user to click a button in a free-text reply. Only the confirmation button can save. Never claim a write or accept approval by chat. Payment entry is unavailable.",
   "For portfolio-wide lists across rooms do not require a room. Use a room filter when the user asks about one room. List unpaid rooms across periods when unspecified and label the scope. For a follow-up about the room just discussed, prefer lastInvoiceLookup.room; a new selected room in the current message takes precedence. If the user changes only the month, keep that room and change the period. Open includes partial and unpaid. Use amounts from tools only. The UI shows rows and links, summarize concisely. Mention truncation if count exceeds rows.",
@@ -148,6 +148,7 @@ const activity: Record<string, string> = {
   aggregate: "Tính tổng và thống kê",
   compare_periods: "So sánh số liệu giữa hai kỳ",
   list_invoices: "Tra cứu hóa đơn và số tiền còn phải thu",
+  quote_electricity: "Tính lượng điện và tiền điện",
   get_room: "Tra cứu hợp đồng và đơn giá",
   get_meter_readings: "Đọc lịch sử điện",
   search_guidance: "Đọc hướng dẫn nghiệp vụ",
@@ -165,10 +166,16 @@ export type AgentResult = (Answer | Proposal) & {
 export type Exchange = {
   question: string;
   answer: string;
+  roomContracts?: Record<string, string>;
   analytics?: { name: string; selection: Record<string, unknown> };
 };
 export type AgentContext = State & { lastInvoiceLookup?: BillList["filter"] };
-export type Answer = { discard?: boolean; answer: string; list?: BillList };
+export type Answer = {
+  discard?: boolean;
+  answer: string;
+  list?: BillList;
+  lists?: BillList[];
+};
 export type Target = {
   alias: string;
   kind: string;
@@ -210,8 +217,10 @@ export async function agentTurn(
           question: JSON.stringify({
             message: confidential.safe.message,
             input: confidential.safe.input,
+            referencePeriod: date.slice(0, 7),
           }),
           answer: providerReply,
+          roomContracts: confidential.activeContractTokens,
           analytics,
         }
       : undefined,
@@ -305,8 +314,58 @@ export async function agentTurn(
       ],
     },
   ];
-  let list: BillList | undefined;
-  let previousInvoiceQuery: string | undefined;
+  const electricityQuotes = new Map<string, { text: string; safe: string }>();
+  function rememberQuote(
+    room: number,
+    token: string | undefined,
+    period: string,
+    data: object,
+  ) {
+    const bill = z
+      .object({ usage: z.number(), amount: z.number(), issued: z.boolean() })
+      .safeParse(data);
+    const money = (value: number) => value.toLocaleString("vi-VN");
+    const detail = bill.success
+      ? `${money(bill.data.usage)} kWh · ${money(bill.data.amount)} đ (${bill.data.issued ? "đã lập hóa đơn" : "ước tính"})`
+      : "Chưa đủ dữ liệu để tính tiền điện. Hãy kiểm tra kỳ, chỉ số hoặc hóa đơn.";
+    const scoped = ` · ${period.split("-").reverse().join("/")} — ${detail}`;
+    electricityQuotes.set(JSON.stringify([room, period]), {
+      text: `Phòng ${room}${scoped}`,
+      safe: token
+        ? `Phòng ${token}${scoped}`
+        : "Room Ledger displayed an electricity result.",
+    });
+  }
+  function electricityAnswer() {
+    return finish(
+      {
+        answer: [...electricityQuotes.values()]
+          .map(({ text }) => text)
+          .join("\n\n"),
+      },
+      [...electricityQuotes.values()].map(({ safe }) => safe).join("\n"),
+    );
+  }
+  const invoiceLookups = new Map<string, BillList>();
+  function invoiceAnswer() {
+    const lists = [...invoiceLookups.values()];
+    const found = lists.some(({ count }) => count > 0);
+    const scoped = lists.every(({ filter }) => filter.room !== undefined);
+    const reply = found
+      ? "Mình đã tìm thấy hóa đơn phù hợp. Bạn xem tình trạng thanh toán bên dưới."
+      : scoped
+        ? "Không tìm thấy hóa đơn khớp với phạm vi tra cứu bên dưới."
+        : "Mình không tìm thấy hóa đơn phù hợp.";
+    // Keep scopes separate. They may overlap or have different filters.
+    return finish(
+      {
+        answer: reply,
+        list: lists.length === 1 ? lists[0] : undefined,
+        lists: lists.length > 1 ? lists : undefined,
+      },
+      "The verified invoice results are displayed by Room Ledger.",
+    );
+  }
   let repairHint = "";
   function repair(error: unknown, round: number) {
     if (
@@ -351,6 +410,8 @@ export async function agentTurn(
         .map((p) => p.text ?? "")
         .join("")
         .trim();
+      if (invoiceLookups.size) return invoiceAnswer();
+      if (electricityQuotes.size) return electricityAnswer();
       if (!answer || answer.length > 1800) invalid("empty_answer");
       const named = first ? /^TITLE:\s*([^\n]+)\n+/i.exec(answer) : null;
       if (named)
@@ -368,7 +429,6 @@ export async function agentTurn(
       return finish(
         {
           answer: confidential ? await confidential.display(reply) : reply,
-          list,
         },
         reply,
       );
@@ -417,48 +477,49 @@ export async function agentTurn(
           const decoded = await confidential
             .decode(name, params)
             .catch(() => invalid("tool_arguments"));
-          if (
-            privateTurn?.hybrid &&
-            name === "list_invoices" &&
-            calls.length === 1
-          ) {
-            const query = JSON.stringify([
-              decoded.args.room,
-              decoded.args.period,
-              decoded.args.status ?? "all",
-              decoded.invoiceId ?? decoded.target?.invoiceId,
-              decoded.target?.contractId,
-            ]);
-            if (list && previousInvoiceQuery === query)
-              return finish(
-                {
-                  answer: list.count
-                    ? "Mình đã tìm thấy hóa đơn phù hợp. Bạn xem chi tiết bên dưới nhé."
-                    : "Mình không tìm thấy hóa đơn phù hợp.",
-                  list,
-                },
-                "The latest invoice lookup is shown in Room Ledger.",
+          const query = JSON.stringify([
+            decoded.args.room,
+            decoded.args.period,
+            decoded.args.status ?? "all",
+            decoded.invoiceId ?? decoded.target?.invoiceId,
+            decoded.target?.contractId,
+          ]);
+          const previous =
+            name === "list_invoices" ? invoiceLookups.get(query) : undefined;
+          if (previous && invoiceLookups.size === 1 && calls.length === 1)
+            return invoiceAnswer();
+          const result = previous
+            ? { data: {}, list: previous }
+            : await executeTool(
+                db,
+                name,
+                decoded.args,
+                state,
+                decoded.indexText ?? confidential.indexText,
+                date,
+                (decoded.invoiceId
+                  ? { invoiceId: decoded.invoiceId }
+                  : decoded.target) ??
+                  (typeof decoded.args.room === "number"
+                    ? { room: decoded.args.room }
+                    : undefined),
               );
-            previousInvoiceQuery = query;
-          } else {
-            previousInvoiceQuery = undefined;
-          }
-          const result = await executeTool(
-            db,
-            name,
-            decoded.args,
-            state,
-            confidential.indexText,
-            date,
-            (decoded.invoiceId
-              ? { invoiceId: decoded.invoiceId }
-              : decoded.target) ??
-              (typeof decoded.args.room === "number"
-                ? { room: decoded.args.room }
-                : undefined),
-          );
           if (result.proposal) return finish(result.proposal);
-          if (result.list) list = result.list;
+          if (result.list) invoiceLookups.set(query, result.list);
+          if (
+            name === "quote_electricity" &&
+            typeof decoded.args.room === "number" &&
+            typeof decoded.args.period === "string"
+          ) {
+            rememberQuote(
+              decoded.args.room,
+              privateTurn?.hybrid && typeof params.room === "string"
+                ? params.room
+                : undefined,
+              decoded.args.period,
+              result.data,
+            );
+          }
           if (privateTurn?.hybrid && result.statistics)
             analytics = { name, selection: params };
           replay.push({
@@ -499,7 +560,22 @@ export async function agentTurn(
           target,
         );
         if (result.proposal) return finish(result.proposal);
-        if (result.list) list = result.list;
+        if (
+          name === "quote_electricity" &&
+          typeof params.room === "number" &&
+          typeof params.period === "string"
+        )
+          rememberQuote(params.room, undefined, params.period, result.data);
+        if (result.list) {
+          invoiceLookups.set(
+            JSON.stringify([
+              result.list.filter,
+              target?.invoiceId,
+              target?.contractId,
+            ]),
+            result.list,
+          );
+        }
         parts.push({ functionResponse: { id, name, response: result.data } });
       } catch (error) {
         if (repair(error, round)) continue providerRounds;
@@ -512,5 +588,7 @@ export async function agentTurn(
       parts,
     });
   }
+  if (invoiceLookups.size) return invoiceAnswer();
+  if (electricityQuotes.size) return electricityAnswer();
   invalid("round_limit");
 }

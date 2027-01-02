@@ -344,7 +344,12 @@ export async function converse(
                 "Chưa có bản nháp sẵn sàng để xác nhận. Hãy yêu cầu lập hóa đơn hoặc ghi điện cho từng phòng.",
             };
     } else if (typeof modelText === "object" && "answer" in modelText) {
-      state = { ...start, message: modelText.answer, list: modelText.list };
+      state = {
+        ...start,
+        message: modelText.answer,
+        list: modelText.list,
+        lists: modelText.lists,
+      };
     } else if (ledger) {
       const needed: { room?: number; period?: string } = {};
       // The workflow parses the proposal first. Read context only once it
@@ -376,7 +381,21 @@ export async function converse(
           today(),
           needed.period,
         );
-        state = step(prior, resolved, now, () => context, true, proposal);
+        state = step(
+          prior,
+          resolved,
+          now,
+          () =>
+            proposal?.expectedContractId &&
+            proposal.expectedContractId !== context.contractId
+              ? {
+                  month: context.month,
+                  problem: "Hợp đồng đã thay đổi. Hãy chọn lại hợp đồng.",
+                }
+              : context,
+          true,
+          proposal,
+        );
       }
       if (
         "button" in event &&

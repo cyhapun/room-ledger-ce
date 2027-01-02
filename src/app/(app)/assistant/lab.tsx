@@ -621,6 +621,16 @@ export function Lab({
                     {turn.sequence === current.revision && state && (
                       <>
                         {state.list && <InvoiceResults list={state.list} />}
+                        {state.lists?.map((list, index) => (
+                          <InvoiceResults
+                            key={JSON.stringify([
+                              list.filter,
+                              list.rows[0]?.id,
+                              index,
+                            ])}
+                            list={list}
+                          />
+                        ))}
                         {state.context?.existingInvoiceId ? (
                           <ExistingInvoices state={state} />
                         ) : (
