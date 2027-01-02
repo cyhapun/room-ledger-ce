@@ -40,6 +40,7 @@ import { formatPeriod } from "@/domain/billing/period";
 import { formatMoney, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { runRehearsal } from "./actions";
+import { AssistantAnswer } from "./answer";
 import { type Result, streamText } from "./stream";
 
 const examples = [
@@ -608,9 +609,7 @@ export function Lab({
                   <Logo className="mt-0.5 size-8" />
                   <div className="min-w-0 flex-1 space-y-2.5 leading-relaxed">
                     <Activity steps={turn.activity ?? []} />
-                    <p className="whitespace-pre-wrap">
-                      {display(turn.answer, current)}
-                    </p>
+                    <AssistantAnswer text={display(turn.answer, current)} />
                     {turn.contactTenantId && (
                       <Link
                         className="text-primary underline"

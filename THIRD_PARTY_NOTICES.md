@@ -15,6 +15,8 @@ The [Room Ledger license](LICENSE) covers original project material. Each third-
 
 [package.json](package.json) identifies direct dependencies. [package-lock.json](package-lock.json) records the complete resolved dependency tree including development tools, optional binaries and platform variants. Each package entry specifies its version and declared license. The lockfile is the version-specific inventory for this checkout.
 
+Assistant responses use [react-markdown](https://github.com/remarkjs/react-markdown) ([MIT](licenses/react-markdown.txt)).
+
 The application uses Next.js, React, Base UI, Better Auth, PostgreSQL client libraries, Drizzle ORM, Sharp and other packages. Some platform builds of Sharp include libvips under LGPL terms. Lightning CSS uses MPL terms. Check bundled notices as well as the package metadata because embedded components may have separate terms.
 
 ## Preparing a build

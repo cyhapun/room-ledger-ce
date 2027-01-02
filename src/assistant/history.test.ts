@@ -330,3 +330,36 @@ it("enforces fixed V1.5 even when the mode is omitted or tampered with", () => {
     expect(() => chatPrivacy({ privacy: mode }, undefined, "v1.5")).toThrow();
   }
 });
+
+it("answers typed confirmation without the model or a ledger write when no draft exists", async () => {
+  const db = await createTestDatabase();
+  try {
+    const vault = createVault(randomBytes(32).toString("base64"));
+    const owner = "confirmation-admin";
+    await db.insert(user).values({
+      id: owner,
+      username: owner,
+      name: owner,
+      role: "admin",
+      email: "confirmation@example.invalid",
+    });
+    const id = randomUUID();
+    const consult = async () => {
+      throw Error("Typed confirmation must not call the model");
+    };
+    const [thread] = await converse(
+      db,
+      vault,
+      owner,
+      { id, revision: 0, event: { text: "xác nhận" } },
+      consult,
+      true,
+    );
+    expect(thread.state.actions).toEqual([]);
+    expect(thread.state.message).toContain("Chưa có bản nháp");
+    expect(await db.select().from(invoices)).toHaveLength(0);
+    expect(await db.select().from(meterReadings)).toHaveLength(0);
+  } finally {
+    await db.$client.close();
+  }
+});

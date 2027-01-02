@@ -432,3 +432,19 @@ it("returns the verified invoice list when hybrid Gemini repeats the same lookup
     await database.$client.close();
   }
 });
+
+it("does not show a confirmation instruction from a text-only reply", async () => {
+  const reply = await agentTurn(
+    db,
+    "fake",
+    start,
+    "Lập hóa đơn phòng 8 và phòng 9",
+    [],
+    vi.fn(),
+    async () =>
+      result({ text: "Tôi đã chuẩn bị hóa đơn. Hãy bấm nút xác nhận." }),
+  );
+  expect(reply).toMatchObject({
+    answer: expect.stringContaining("Chưa có bản nháp sẵn sàng"),
+  });
+});
