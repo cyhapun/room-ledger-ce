@@ -1,31 +1,13 @@
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
 import { ImageResponse } from "next/og";
 import { ledgerView } from "@/assistant/guest-view";
 
 import { findInvoice } from "@/domain/billing/overview";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getBankAccount } from "@/lib/env";
+import { imageFonts } from "@/lib/image-fonts";
 import { InvoiceImage, imageHeight, WIDTH } from "./invoice-image";
 
 const SCALE = 2;
-
-// `next.config.ts` leaves the other files of this folder out of the build.
-const fonts = Promise.all([
-  font("Inter latin", 400, "inter-latin-400-normal.woff"),
-  font("Inter latin", 700, "inter-latin-700-normal.woff"),
-  font("Inter vietnamese", 400, "inter-vietnamese-400-normal.woff"),
-  font("Inter vietnamese", 700, "inter-vietnamese-700-normal.woff"),
-]);
-
-async function font(name: string, weight: 400 | 700, file: string) {
-  const path = join(
-    process.cwd(),
-    "node_modules/@fontsource/inter/files",
-    file,
-  );
-  return { name, weight, style: "normal" as const, data: await readFile(path) };
-}
 
 /** The invoice as a picture, to send to the tenant or to print. */
 export async function GET(
@@ -49,7 +31,7 @@ export async function GET(
     {
       width: WIDTH * SCALE,
       height: imageHeight(invoice, bank !== null) * SCALE,
-      fonts: await fonts,
+      fonts: await imageFonts(),
       headers: { "Cache-Control": "private, no-store" },
     },
   );

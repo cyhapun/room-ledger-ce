@@ -40,9 +40,15 @@ const nextConfig: NextConfig = {
       },
     },
   },
+  outputFileTracingIncludes: {
+    "{/invoices/*/image,/contracts/image}": [
+      "node_modules/@fontsource/inter/files/inter-{latin,vietnamese}-{400,700}-normal.woff",
+    ],
+    "/contracts/image": ["public/logo.png"],
+  },
   outputFileTracingExcludes: {
-    // The invoice image needs only the .woff files in two weights.
-    "/invoices/*/image": [
+    // Both image exports only use Latin and Vietnamese .woff fonts.
+    "{/invoices/*/image,/contracts/image}": [
       "node_modules/@fontsource/inter/files/*.woff2",
       "node_modules/@fontsource/inter/files/*-{100,200,300,500,600,800,900}-*",
       "node_modules/@fontsource/inter/files/*-italic.woff",

@@ -6,9 +6,9 @@ import {
   HandCoins,
   Pencil,
   Plus,
+  Printer,
   ReceiptText,
 } from "lucide-react";
-import { ledgerView } from "@/assistant/guest-view";
 import { type Column, DataTable } from "@/components/data-table";
 import { FilterLinks } from "@/components/filter-links";
 import { LinkButton } from "@/components/link-button";
@@ -17,24 +17,20 @@ import { PageHeader } from "@/components/page-header";
 import { SearchBox } from "@/components/search-box";
 import { Badge } from "@/components/ui/badge";
 import { depositShortfall } from "@/domain/billing/calculate";
-import { paymentStatuses } from "@/domain/billing/overview";
 import type { PaymentStatus } from "@/domain/billing/payment-status";
+import { formatPeriod } from "@/domain/billing/period";
 import { suggestedRenewalEnd } from "@/domain/contracts/defaults";
-import {
-  type ContractSummary,
-  listContracts,
-} from "@/domain/contracts/queries";
+import type { ContractSummary } from "@/domain/contracts/queries";
 import {
   contractsToRenew,
   isExpiring,
   isPastEnd,
 } from "@/domain/contracts/terms";
 import { canWrite, requireUser } from "@/lib/auth/session";
-import { today } from "@/lib/dates";
-import { formatDate, formatMoney } from "@/lib/format";
+import { formatDate, formatMoney, formatNumber } from "@/lib/format";
 import { privateSearch } from "@/lib/private-search";
-import { matches } from "@/lib/search";
 import { ContractsToRenew } from "./contracts-to-renew";
+import { contractListData } from "./list-data";
 import { RenewButton } from "./renew-button";
 import { PaymentBadge, TermBadges } from "./status";
 
@@ -46,6 +42,7 @@ const FILTERS = [
 function columns(
   day: string,
   statuses: Map<string, PaymentStatus>,
+  electricity: Awaited<ReturnType<typeof contractListData>>["electricity"],
 ): Column<ContractSummary>[] {
   return [
     {
@@ -93,6 +90,30 @@ function columns(
           )}
         </span>
       ),
+    },
+    {
+      header: "Chỉ số điện tháng trước",
+      align: "right",
+      cell: ({ id }) => {
+        const reading = electricity.get(id);
+        return (
+          <span className="tabular-nums">
+            {reading ? formatNumber(reading.index) : "—"}
+          </span>
+        );
+      },
+    },
+    {
+      header: "Tiêu thụ tháng trước",
+      align: "right",
+      cell: ({ id }) => {
+        const reading = electricity.get(id);
+        return (
+          <span className="tabular-nums">
+            {reading ? `${formatNumber(reading.usage)} kWh` : "—"}
+          </span>
+        );
+      },
     },
     {
       header: "Tình trạng",
@@ -190,15 +211,11 @@ export default async function ContractsPage({
   const editable = canWrite(user);
   const { status, q } = await searchParams;
   const search = privateSearch(user.sessionId).read(q);
-  const day = today();
   const filter = status === "ended" ? "ended" : "active";
-  const { contracts, statuses } = await ledgerView(user, async (db) => {
-    const contracts = await listContracts(db, { ended: filter === "ended" });
-    return { contracts, statuses: await paymentStatuses(db, contracts, day) };
-  });
-  const shown = contracts.filter(({ roomNumber, tenants }) =>
-    matches(search, roomNumber, ...tenants.map(({ fullName }) => fullName)),
-  );
+  const { contracts, shown, statuses, electricity, day, previousMonth } =
+    await contractListData(user, filter === "ended", search);
+  const imageQuery = new URLSearchParams({ status: filter });
+  if (search && typeof q === "string") imageQuery.set("q", q);
 
   return (
     <>
@@ -207,6 +224,17 @@ export default async function ContractsPage({
         title="Quản lý hợp đồng"
         description="Theo dõi thời hạn và các thông tin thỏa thuận thuê phòng"
       >
+        {shown.length > 0 && (
+          <LinkButton
+            href={`/contracts/image?${imageQuery}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            prefetch={false}
+            variant="outline"
+          >
+            <Printer aria-hidden /> In danh sách (ảnh)
+          </LinkButton>
+        )}
         {editable && (
           <LinkButton href="/contracts/new">
             <Plus aria-hidden /> Tạo hợp đồng
@@ -228,9 +256,12 @@ export default async function ContractsPage({
         />
         <SearchBox current={search} placeholder="Tìm khách thuê, phòng..." />
       </Toolbar>
+      <p className="text-muted-foreground text-sm">
+        Số điện tháng trước · {formatPeriod(previousMonth)}
+      </p>
       <DataTable
         rows={shown}
-        columns={columns(day, statuses)}
+        columns={columns(day, statuses, electricity)}
         empty="Không có hợp đồng nào."
         actions={(contract) => (
           <Actions contract={contract} day={day} editable={editable} />

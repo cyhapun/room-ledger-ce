@@ -329,6 +329,29 @@ export async function checkScreens(
   await image.evaluate((node: HTMLImageElement) => node.decode());
   await check("Invoice image");
 
+  await go("/contracts");
+  const contractRow = page.getByRole("row").filter({ hasText: signer });
+  // The reading just saved belongs to the current billing period.
+  // There was no separate monthly reading on the initial invoice.
+  for (const label of ["Chỉ số điện tháng trước", "Tiêu thụ tháng trước"]) {
+    const section = contractRow.getByRole("cell").filter({ hasText: label });
+    if (width < 1280) await section.getByText("—", { exact: true }).waitFor();
+  }
+  assert.ok((await contractRow.getByText("—", { exact: true }).count()) >= 2);
+  const exportButton = page.getByRole("link", { name: "In danh sách (ảnh)" });
+  const exportPath = await exportButton.getAttribute("href");
+  assert.ok(exportPath);
+  const picture = await page.request.get(exportPath);
+  assert.equal(picture.status(), 200);
+  assert.match(picture.headers()["content-type"], /^image\/png/);
+  assert.match(picture.headers()["cache-control"], /no-store/);
+  assert.equal(
+    (await picture.body()).subarray(0, 8).toString("hex"),
+    "89504e470d0a1a0a",
+  );
+  assert.equal(await exportButton.getAttribute("target"), "_blank");
+  await check("Previous-month electricity and contract list image");
+
   await go("/prices");
   await price.click();
   await price.click();
@@ -441,6 +464,21 @@ export async function checkScreens(
     await page.waitForURL((url) => url.searchParams.has("q"));
     assert.ok(!decodeURIComponent(page.url()).includes("khach"));
     await see(signer);
+    if (path === "/contracts") {
+      const href = await page
+        .getByRole("link", { name: "In danh sách (ảnh)" })
+        .getAttribute("href");
+      assert.ok(href);
+      assert.equal(
+        new URL(href, page.url()).searchParams.get("q"),
+        new URL(page.url()).searchParams.get("q"),
+      );
+      assert.equal((await page.request.get(href)).status(), 200);
+      assert.equal(
+        (await page.request.get("/contracts/image?q=invalid")).status(),
+        400,
+      );
+    }
     await check(`Search ${path}`);
   }
   await go(`${roomPath}/edit`);
@@ -637,6 +675,7 @@ export async function checkScreens(
   await page.getByRole("menuitem", { name: "Đăng xuất" }).click();
   await page.waitForURL("**/login");
   assert.equal((await page.request.get(`${corrected}/image`)).status(), 401);
+  assert.equal((await page.request.get("/contracts/image")).status(), 401);
   await check("Sign out and private invoice access");
   await context.close();
 }
