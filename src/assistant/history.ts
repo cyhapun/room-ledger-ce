@@ -6,6 +6,7 @@ import { hasPermission } from "@/lib/auth/permissions";
 import { today } from "@/lib/dates";
 import type { Vault } from "@/lib/vault";
 import { guidanceFor } from "./guidance";
+import { knowledgeIsCurrent } from "./knowledge/retrieve";
 import { buttons } from "./labels";
 import { confirmLedger, ledgerContext } from "./ledger";
 import type { AgentContext, AgentResult, Exchange } from "./llm";
@@ -81,7 +82,10 @@ function publicThread({
   providerHistory: _history,
   ...thread
 }: StoredThread): Thread {
-  return thread;
+  const { knowledge: _knowledge, ...state } = thread.state;
+  const suspended = thread.suspended && { ...thread.suspended };
+  if (suspended) delete suspended.knowledge;
+  return { ...thread, state, suspended };
 }
 const retentionMs = 30 * 24 * 60 * 60 * 1000;
 function registryFor(
@@ -304,6 +308,11 @@ export async function converse(
     const prior =
       "text" in event ? activeState(previous) : (previous?.state ?? start);
     if ("button" in event && !prior.actions.includes(event.button)) reject();
+    const staleKnowledge =
+      ledger &&
+      "button" in event &&
+      event.button === "confirm" &&
+      !(await knowledgeIsCurrent(tx, prior.knowledge ?? []));
     if (!ledger && previous && !prior.actions.length) reject();
     if (revision >= 40)
       throw new RehearsalError("Đã đạt 40 lượt. Hãy mở cuộc trò chuyện mới.");
@@ -319,7 +328,14 @@ export async function converse(
       typeof modelText === "string" ? { text: modelText } : event;
     const now = Date.now();
     let state: State;
-    if (
+    if (staleKnowledge) {
+      state = {
+        ...start,
+        status: "blocked",
+        message:
+          "Tài liệu nghiệp vụ đã thay đổi. Hãy yêu cầu lập bản nháp mới.",
+      };
+    } else if (
       ledger &&
       "text" in event &&
       isTypedConfirmation(event.text, prior) &&
@@ -412,6 +428,27 @@ export async function converse(
         "Cuộc trò chuyện đã dài. Hãy bắt đầu lượt thử mới.",
       );
     const result = typeof modelText === "object" ? modelText : undefined;
+    // Preserve the sources of a still-pending action. Unrelated answers and
+    // actions for a different room or period do not inherit old guidance.
+    const sameDraft =
+      state.room === prior.room &&
+      state.period === prior.period &&
+      state.mode === prior.mode;
+    const stamps = new Map(
+      (sameDraft ? (prior.knowledge ?? []) : []).map((stamp) => [
+        stamp.key,
+        stamp,
+      ]),
+    );
+    if (proposal)
+      for (const stamp of result?.knowledge ?? []) stamps.set(stamp.key, stamp);
+    state = {
+      ...state,
+      knowledge:
+        state.actions.length && state.mode && stamps.size
+          ? [...stamps.values()]
+          : undefined,
+    };
     const question = result?.localContact
       ? "Xem giấy tờ và liên hệ"
       : "text" in event

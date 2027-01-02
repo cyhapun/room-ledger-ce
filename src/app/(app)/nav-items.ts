@@ -14,8 +14,13 @@ export type NavGroup = { title: string; items: NavItem[] };
 export async function loadNavGroups(): Promise<NavGroup[]> {
   const user = await requireUser();
   const system: NavItem[] = [];
-  if (hasPermission(user.role, "accounts:manage")) {
+  if (!user.guest && hasPermission(user.role, "accounts:manage")) {
     system.push({ href: "/accounts", label: "Tài khoản", icon: "accounts" });
+    system.push({
+      href: "/knowledge",
+      label: "Kiến thức AI",
+      icon: "knowledge",
+    });
   }
   const assistant = await assistantAccess(user);
   if (assistant === "guest" || assistant === "staging" || assistant === "live")

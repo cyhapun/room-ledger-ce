@@ -9,6 +9,7 @@ import { formatPeriod } from "@/domain/billing/period";
 import { BusinessRuleError } from "@/domain/errors";
 import { formatDate, formatNumber } from "@/lib/format";
 import type { GuidanceReason } from "./guidance";
+import type { KnowledgeStamp } from "./knowledge/retrieve";
 import { buttons, invoiceStatusText } from "./labels";
 
 function sameSnapshot(a: unknown, b: unknown) {
@@ -45,6 +46,7 @@ export const start: State = {
   actions: [],
 };
 export type State = Input & {
+  knowledge?: KnowledgeStamp[];
   list?: import("./tools").BillList;
   lists?: import("./tools").BillList[];
   status:
